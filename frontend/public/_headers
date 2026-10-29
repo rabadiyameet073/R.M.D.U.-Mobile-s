@@ -1,0 +1,17 @@
+# Cache policy for the build's static media.
+#
+# Honoured by Netlify and Cloudflare Pages, which copy this file to the site
+# root and turn it into response headers. Vite's own dev/preview servers apply
+# the same policy from the plugin in `vite.config.js`; nginx and Vercel need the
+# equivalent rule in their own configuration.
+#
+# /assets filenames are content-hashed by the build, so a change always changes
+# the URL and the old copy can be cached forever.
+/assets/*
+  Cache-Control: public, max-age=31536000, immutable
+
+# /media filenames are stable — the admin console stores these URLs in
+# `categories.hero_video_url` — so they get a long window that a replace can
+# still invalidate, instead of `immutable`.
+/media/*
+  Cache-Control: public, max-age=2592000, stale-while-revalidate=86400

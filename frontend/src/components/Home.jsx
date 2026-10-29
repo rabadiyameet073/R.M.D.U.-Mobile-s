@@ -13,6 +13,7 @@ import offerVid from '/media/offer.mp4';
 
 import FeaturedPhones from './sections/FeaturedPhones';
 import LiveCategories from './sections/LiveCategories';
+import LazyVideo from './LazyVideo';
 import { categoryHref } from '../lib/api';
 import { useApi } from '../lib/useApi';
 
@@ -679,9 +680,7 @@ export default function Home() {
         {/* ─── SECTION 1: HERO ─── */}
         <section className="section hero-section" id="hero">
           <div className="hero-bg">
-            <video autoPlay loop muted playsInline className="section-video">
-              <source src={bgv5} type="video/mp4" />
-            </video>
+            <LazyVideo src={bgv5} className="section-video" priority />
           </div>
           <div className="section-overlay hero-gradient"></div>
 
@@ -703,9 +702,7 @@ export default function Home() {
         {/* ─── SECTION 2: THE PROBLEM ─── */}
         <section className="section" id="problem">
           <div className="section-bg">
-            <video autoPlay loop muted playsInline className="section-video">
-              <source src={bgv3} type="video/mp4" />
-            </video>
+            <LazyVideo src={bgv3} className="section-video" />
           </div>
           <div className="section-overlay dark-gradient"></div>
 
@@ -727,9 +724,7 @@ export default function Home() {
         {/* ─── SECTION 3: CATEGORIES ─── */}
         <section className="section section-categories" id="categories">
           <div className="section-bg">
-            <video autoPlay loop muted playsInline className="section-video">
-              <source src={bgv4} type="video/mp4" />
-            </video>
+            <LazyVideo src={bgv4} className="section-video" />
           </div>
           <div className="section-overlay dark-gradient"></div>
 
@@ -769,9 +764,7 @@ export default function Home() {
         {/* ─── SECTION 4: TRUST ─── */}
         <section className="section" id="trust">
           <div className="section-bg">
-            <video autoPlay loop muted playsInline className="section-video">
-              <source src={bgv2} type="video/mp4" />
-            </video>
+            <LazyVideo src={bgv2} className="section-video" />
           </div>
           <div className="section-overlay dark-gradient"></div>
 
@@ -809,9 +802,7 @@ export default function Home() {
         {/* ─── SECTION 5: OFFERS ─── */}
         <section className="section" id="offers">
           <div className="section-bg">
-            <video autoPlay loop muted playsInline className="section-video">
-              <source src={offerVid} type="video/mp4" />
-            </video>
+            <LazyVideo src={offerVid} className="section-video" />
           </div>
           <div className="section-overlay radial-gradient"></div>
 
