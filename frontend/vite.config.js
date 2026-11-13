@@ -1,9 +1,53 @@
 import { defineConfig } from 'vite'
 import react from '@vitejs/plugin-react'
 
+/*
+ * Static-media caching.
+ *
+ * The storefront's heaviest requests are the background clips under /media
+ * (1.1 MB to 24 MB each) and a browser only re-uses them when the response
+ * carries a cache directive. Two rules, because the two trees differ:
+ *
+ * - /assets is content-hashed by the build, so it can be cached forever.
+ * - /media keeps stable filenames — the admin console stores those URLs in
+ *   `categories.hero_video_url` and `site_settings` — so it gets a long but
+ *   replaceable window instead of `immutable`.
+ *
+ * In dev a replaced clip must still show up on the next reload, so /media
+ * revalidates there and the long window only applies to preview/production.
+ * Hosts that ignore middleware (Netlify, Cloudflare Pages) get the same policy
+ * from `public/_headers`.
+ */
+const PRODUCTION_CACHE = [
+  { test: /^\/assets\//, header: 'public, max-age=31536000, immutable' },
+  { test: /^\/media\//, header: 'public, max-age=2592000, stale-while-revalidate=86400' },
+]
+
+const DEV_CACHE = [
+  { test: /^\/media\//, header: 'public, max-age=0, must-revalidate' },
+]
+
+function cacheHeaders(rules) {
+  return (server) => {
+    server.middlewares.use((req, res, next) => {
+      const path = (req.url || '').split('?')[0]
+      const rule = rules.find((entry) => entry.test.test(path))
+      if (rule) res.setHeader('Cache-Control', rule.header)
+      next()
+    })
+  }
+}
+
 // https://vitejs.dev/config/
 export default defineConfig({
-  plugins: [react()],
+  plugins: [
+    react(),
+    {
+      name: 'rmdu-static-cache-headers',
+      configureServer: cacheHeaders(DEV_CACHE),
+      configurePreviewServer: cacheHeaders(PRODUCTION_CACHE),
+    },
+  ],
   server: {
     port: 5100,
     strictPort: true, // Forces Vite to always use 5100 (fails if 5100 is unavailable instead of changing port)

@@ -12,6 +12,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import logoImg from '/media/logo.png';
 
 import DataState, { EmptyState } from './DataState';
+import LazyVideo from './LazyVideo';
 import PhoneCard from './PhoneCard';
 import { useApi } from '../lib/useApi';
 
@@ -89,9 +90,12 @@ export default function CategoryPage({ slug }) {
         <>
           <section className="category-hero">
             {data?.hero_video_url ? (
-              <video className="category-hero-video" autoPlay loop muted playsInline poster={data?.cover_image_url || undefined}>
-                <source src={data.hero_video_url} type="video/mp4" />
-              </video>
+              <LazyVideo
+                className="category-hero-video"
+                src={data.hero_video_url}
+                poster={data?.cover_image_url}
+                priority
+              />
             ) : data?.cover_image_url ? (
               <img className="category-hero-video" src={data.cover_image_url} alt="" aria-hidden="true" />
             ) : null}

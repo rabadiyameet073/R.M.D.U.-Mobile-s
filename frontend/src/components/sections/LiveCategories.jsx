@@ -11,6 +11,7 @@ import React from 'react';
 
 import { categoryHref } from '../../lib/api';
 import DataState, { EmptyState } from '../DataState';
+import LazyVideo from '../LazyVideo';
 
 export default function LiveCategories({ categories, loading, error, onRetry, limit = 6 }) {
   const tiles = (categories || []).slice(0, limit);
@@ -41,9 +42,9 @@ export default function LiveCategories({ categories, loading, error, onRetry, li
               >
                 {category.hero_video_url ? (
                   <div className="live-category-media">
-                    <video autoPlay loop muted playsInline poster={category.cover_image_url || undefined}>
-                      <source src={category.hero_video_url} type="video/mp4" />
-                    </video>
+                    {/* Up to six tiles a page, and a single clip here can be
+                        24 MB: none of them is fetched until it is on screen. */}
+                    <LazyVideo src={category.hero_video_url} poster={category.cover_image_url} />
                   </div>
                 ) : category.cover_image_url ? (
                   <div className="live-category-media">
