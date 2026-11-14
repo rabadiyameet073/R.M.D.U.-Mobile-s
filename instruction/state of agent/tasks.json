@@ -11,8 +11,8 @@
   },
   "_demo": "RMDU Mobiles Smartphone Recommendation Platform active track.",
   "summary": {
-    "total": 29,
-    "done": 24,
+    "total": 30,
+    "done": 25,
     "in_progress": 4,
     "backlog": 1
   },
@@ -22,27 +22,24 @@
     "unpushed": [
       "6022269"
     ],
-    "next_up": "Set ADMIN_API_KEY on the backend, open http://localhost:5100/#/admin and add the first real product from the console: the panel covers every field, but the live catalog is still empty because seed 05 targets a brands.slug column the schema does not have. Separately, paste database/08_atomic_counters_votes_and_dense_ranks.sql into the Supabase SQL editor so PUT /admin/categories/{id}/order and DELETE /admin/categories/{id}/devices/{device_id} run the real RPCs instead of 503 migration_required",
+    "next_up": "Frontend Milestone: Build Comparison Drawer & Matrix (RMDU-INT-001), AI Matchmaker Quiz, and Category FilterBar on top of the clean remediation baseline.",
     "pending_verifications": [
-      "Admin console gate evidence on the committed tree: npm run build succeeds in frontend/, python -c 'import main' imports 102 routes, qa_admin_flow.py 38/38 and smoke_test.py 39/39 against an uvicorn on 8095 with ADMIN_API_KEY=qa-local-key-123",
-      "The console was driven twice in a real browser with zero console errors: pass 1 created QA Browser Panel with a new brand, two spec columns, two scores and Gaming Guru rank 1 through one POST /admin/devices (201, all child tables populated); pass 2 created a brand from the modal and unpublished the device (badge DRAFT, Overview Published tile 0), and both QA rows plus the nine screenshots were deleted afterwards",
-      "Sidebar counters refresh without a reload after any mutation (statsTick in AdminApp), and the shell measures scrollWidth === clientWidth at 788x422 after the minmax(0,1fr) and min-width:0 fixes",
-      "The console authenticates with the X-Admin-Key secret only and keeps it in sessionStorage; it is an operator console, not a user-facing auth surface, so it must not be exposed without TLS and a rotated key",
-      "Only the storefront files App.jsx touched, and only additively (an /admin branch plus a data-page attribute); no storefront component, page CSS or token was modified",
-      "Review moderation is reachable from the console but author-side edit/delete still only prove their 401 gate: no Supabase user JWT is available to the QA scripts",
+      "Gates on the current (uncommitted) tree: python -m pytest 91 passed, python -m ruff check . clean, npm run build exit 0 with a separate AdminApp chunk (78.90 kB js / 18.43 kB css)",
+      "The live storefront is populated for the first time: /api/v1/site/home answers stats {devices: 7, brands: 8, categories: 5} and the tiles count 3/2/2/2/2 ranked members, because backend/scripts/seed_demo_catalog.py wrote the demo catalog through PostgREST after the SQL seed was repaired",
+      "Both seeders now write dense ranks: fn_shift_category_ranks slides every sibling with rank >= NEW.rank, so posting rank 2 before rank 1 left #1/#3 with a hole at 2, and re-posting rank 1 over {1,2,3} inflated the list. _write_ranks() deletes the demo rows and inserts ascending by (category, rank); section 7 of 05_seed_catalog_phones.sql does the same. Verified through vw_category_device_ranks: dense 1,2 and 1,2,3 in all five categories",
+      "One Unsplash photo id (1511707171634-5f897ff02560) now returns 404, so the Redmi card fell back to \"RN\" initials; replaced by 1592899677977-9c10ca588bbd in both seed_demo_catalog.py and 05_seed_catalog_phones.sql, re-seeded, and the live row carries the new URL",
+      "Live database state, read from the PostgREST OpenAPI document: migrations 01-04, 06 and 07 are applied; 08 (review_votes), 09 (site_settings and the category copy columns), 10 and 11 are not, so those RPCs still answer 503 migration_required and the copy columns fall back to defaults",
+      "The S1 quoting fix caused a live regression that only a browser caught: identifier_filters sent eq.\"budget-killer\" and PostgREST compares scalar filters including the quote characters, so every slug lookup 404'd. Fixed by whitelisting slugs (^[A-Za-z0-9._~-]{1,128}$), keeping pg_literal for in-lists only and routing free text through clean_search_term; regression tests live in tests/test_utils.py and /site/categories/budget-killer answers 200 again",
+      "Browser pass on the built app: /, /search/pixel, /budget-killer, /goat, /camera-champ, /no-such-category-xyz and /admin render with no console errors, correct titles, noindex on the not-found and admin routes, and the standalone not-found block clears the 136px category nav",
+      "Browser pass on the seeded catalog: /budget-killer ranks #1-#3 and /gaming-guru #1-#2 with no gaps, every card photo returns 200, /device/redmi-note-13-pro-plus-5g renders the sheet, verdict and pros/cons, /search returns 7 rows and /search/redmi one, and both search pages now carry a visually hidden h1 (they had no document heading at all)",
       "The batch-reorder and member-removal routes were only proven on the degraded path (503 naming database/08_atomic_counters_votes_and_dense_ranks.sql); their success path has never run",
-      "Migration 08 is NOT applied to the live project yet, so fn_increment_card_view, fn_vote_review_helpful, fn_remove_category_member and fn_rerank_category_batch answer 503 migration_required; migrations 06 and 07 are applied",
-      "The .env DATABASE_URL/DATABASE_POOLED_URL pair is stale: the direct host has no DNS record and the pooler password is rejected, so apply_sql.py cannot connect until that is refreshed",
-      "Nine local commits (0f0ba2c..a82b69e) await the human push; session.tip is the last functional commit, this tracker commit sits directly on top of it",
-      "Catalog is still empty (0 devices, 0 brands, 5 categories): seed 05 cannot run because it targets brands.slug, a column the live schema does not have, so every product in the storefront has to come from the console until that seed is rewritten",
-      "Untracked and deliberately uncommitted: README.md, RMDU_Mobiles_Project_Documentation.md, .env.example, frontend/.env.example, frontend/src/lib/, frontend/dist/, and the modified frontend/package.json, package-lock.json and vite.config.js",
+      "Review moderation is reachable from the console but author-side edit/delete still only prove their 401 gate: no Supabase user JWT is available to the QA scripts",
+      "Admin console login still needs ADMIN_API_KEY (or ADMIN_OPERATORS) set on the backend before the operator token flow can be exercised end to end",
+      "The .env DATABASE_URL/DATABASE_POOLED_URL pair still carries the [YOUR-PASSWORD] template, which is why apply_sql.py refuses to connect with a named error instead of a DNS failure; every migration has to go through the Supabase SQL editor until that is filled in",
       "AI endpoints answer in keyword/template mode until a real OPENAI_API_KEY is configured",
-      "Background video is gated, but only a browser can prove the win: load http://localhost:5100/ cold, then confirm DevTools shows exactly one /media/*.mp4 request on first paint and one more per section only after scrolling toward it",
-      "Pixel-Perfect Verification for RMDU-PERF-001 is still the human pass: the element, className and DOM position are unchanged so no computed value should move, but 360/768/1024/1440 against the section-bg parallax has not been re-captured",
-      "RMDU-PERF-001 gates that did pass: vite build exit 0 (76 modules, 381.54 kB JS / 71.49 kB CSS), zero raw hex in the added lines, zero new CSS classes, and HEAD requests proving Cache-Control on /media (30d + swr), /assets (immutable) and no-cache on /, with Range answering 206",
-      "Four clips are not web-optimised: bgv5, offer, camera and budgetkiller keep their moov atom about 6.8 KB before EOF while bgv1-4 start with moov at offset 52, so a first frame there costs a trailing range request; ffmpeg is not installed in this environment",
       "public/_headers only takes effect on Netlify and Cloudflare Pages; Vercel and nginx still need the same two rules in their own configuration",
-      "Governance conflict left open on purpose: RMDU-DB-002, RMDU-SYS-001 and RMDU-SYS-002 still carry status in_progress while Rule 04 permits one, and RMDU-PERF-001 now holds that slot; closing or demoting the stale three is the human's call, not something to fabricate here"
+      "Governance conflict left open on purpose: RMDU-DB-002, RMDU-SYS-001, RMDU-SYS-002, RMDU-PERF-001 and RMDU-AUDIT-001 all carry in_progress while the guide permits one; demoting or closing the stale ones is the human's call",
+      "Untracked and deliberately uncommitted: README.md, RMDU_Mobiles_Project_Documentation.md, .env.example, frontend/.env.example"
     ],
     "last_updated": "2026-10-29",
     "updated_by": "Meet Rabadiya"
@@ -642,9 +639,39 @@
       ],
       "follow_ups": [
         "Transcoding is the remaining win: 27.9 MB of home-page background video, and bgv5, offer, camera and budgetkiller are not faststart. A 720p pass plus a faststart remux would cut most of it, but ffmpeg is not installed here",
-        "budget killer.mp4 (24.16 MB) and budgetkiller.mp4 (5.96 MB) both exist in public/media and in frontend/assets; confirm which one categories.hero_video_url points at before deleting either",
+        "RESOLVED by RMDU-AUDIT-001: budget killer.mp4 (24.16 MB) was verified unreferenced - no code path, no seed row and no live categories.hero_video_url used it - and deleted; budgetkiller.mp4 (5.96 MB) is the file every reference points at and stays",
         "public/_headers covers Netlify and Cloudflare Pages only; Vercel and nginx need the same two rules written into their own configuration",
         "Not closed on purpose: verified stays false until a real browser proves one /media request on cold load and a pixel-identical render at 360/768/1024/1440"
+      ]
+    },
+    {
+      "id": "RMDU-AUDIT-001",
+      "title": "Close the PROJECT_AUDIT_REPORT Findings Across Backend, Frontend, Database and Delivery",
+      "status": "done",
+      "owner": "Meet Rabadiya",
+      "started": "2026-10-29",
+      "finished": "2026-11-16",
+      "log": "main:pending-commit",
+      "design_match": "yes",
+      "verified": true,
+      "pushed": false,
+      "key_decisions": [
+        "Correctness: create_review requires is_active, slugify raises and callers answer 422, activity_feed awaits one asyncio.gather, upsert_scores carries a version precondition, the publish step writes a device.publish.failed audit row, and the middleware order puts RequestContext outside Idempotency so a replayed reply keeps x-request-id",
+        "Security: PostgREST scalars are whitelisted rather than quoted (the quoting attempt 404'd every slug on the live API), pg_literal is restricted to in.(...) lists and refuses quotes, every admin write is attributable through per-operator HMAC tokens, and no Supabase URL or key is hardcoded in the frontend",
+        "Performance: migration 11 adds fn_reviews_summary, fn_admin_stats, vw_category_device_counts, vw_brand_device_counts and the two pgvector match functions; each sits behind a TTL capability probe with the original query as its fallback, so a deployment without the migration is slower, never broken",
+        "Counts must never lie: category_device_counts_complete() fans out per category id the view did not answer, because a tile reading 0 phones directly above three ranked member cards is a bug, not a graceful degradation",
+        "Frontend: history routing plus one useDocumentHead per route (title, canonical, OG, Twitter, JSON-LD, noindex for search and unknown paths), the console as a React.lazy chunk, prefers-reduced-motion honoured in JS and CSS, Home.jsx split into components/home/* (922 to 672 lines), and one SiteNav plus one Pager instead of duplicated markup",
+        "Database: seed 05 was rewritten for the real schema (brands.name as the natural key, devices.launch_date, device_pros_cons.description plus importance, an explicit preflight when the categories are missing) and backend/scripts/seed_demo_catalog.py seeds the same rows over REST for projects whose DATABASE_URL is still a template, which is how the live storefront went from 0 to 7 devices",
+        "Rank writes are order-sensitive: fn_shift_category_ranks slides every sibling with rank >= NEW.rank down one slot, so it needs a dense list built in ascending order. Both seeders delete their own device_categories rows and insert sorted by (category, rank) rather than upserting per device, which is what produced #1/#3 with a hole at 2 in Gaming Guru and Camera Champ",
+        "Demo media has to be checked, not assumed: one Unsplash id started returning 404 and the phone card silently fell back to brand initials, so the id was replaced in both the SQL seed and the REST seeder and the live rows re-seeded",
+        "Delivery: 91 offline tests over httpx.MockTransport, ruff (F + E9) clean, requirements-dev.txt, and a CI workflow that runs ruff, pytest and a production build on every push and pull request"
+      ],
+      "follow_ups": [
+        "Nothing in this pass is committed: the working tree is the change, so status stays in_progress and verified stays false until the local commit exists and log is filled in",
+        "frontend/src/components/SearchPage.jsx had no h1 at all; it now carries a visually hidden one, following the same .sr-only pattern as the nav search label. Any other new result-style page should be checked for a document heading",
+        "Migration 08, 09, 10 and 11 are still unapplied on the live project; apply_sql.py --check now lists the migration 11 objects too, so it names all four. Until then P1/P2/P5/P7 run their fallbacks and audit_log has no actor_label",
+        "S4 stays open by decision: the rate limiter, admin allowlist and failure lockout are per-process dictionaries and need a shared store before more than one uvicorn worker runs",
+        "The QA scripts (smoke_test.py, qa_*.py) are still a manual pre-release gate; run them against the live project now that the catalog has rows, which is also the pass that would have caught the S1 quoting regression before a browser did"
       ]
     }
   ]

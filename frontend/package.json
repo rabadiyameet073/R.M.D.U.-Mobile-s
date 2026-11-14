@@ -6,7 +6,8 @@
   "scripts": {
     "dev": "vite --port 5100",
     "build": "vite build",
-    "preview": "vite preview --port 5100"
+    "preview": "vite preview --port 5100",
+    "sitemap": "node scripts/generate-sitemap.mjs"
   },
   "dependencies": {
     "@studio-freight/lenis": "^1.0.42",

@@ -15,16 +15,18 @@ from typing import Optional
 from fastapi import Depends, Header, Request
 
 from core.config import settings
+from core.admin_auth import Operator, set_current, shared_key_operator, verify_token
 from core.db import DataAccessError, db
 from core.errors import APIError
-from core.ratelimit import WindowLimiter
+from core.ratelimit import build_limiter
 from core.security import client_ip_from_request, is_ip_allowed
 
 logger = logging.getLogger("rmdu.auth")
 
 # Failed admin keys per caller address. A shared key presented over the public
-# internet is guessable at machine speed, so the gate itself must throttle.
-_admin_failures = WindowLimiter()
+# internet is guessable at machine speed, so the gate itself must throttle — and
+# it has to throttle across workers, or the lockout is per worker too.
+_admin_failures = build_limiter()
 
 
 def _admin_bucket(request: Request) -> str:
@@ -95,13 +97,22 @@ async def get_current_user(
 async def require_admin(
     request: Request,
     x_admin_key: Optional[str] = Header(default=None, alias="X-Admin-Key"),
+    x_admin_token: Optional[str] = Header(default=None, alias="X-Admin-Token"),
 ) -> None:
-    """Gate the admin surface with the shared admin key (never the DB key).
+    """Gate the admin surface and record who is acting.
 
-    Three checks run before the key itself: the surface must be enabled, the
+    Two credentials are accepted:
+
+    * `X-Admin-Token` — a short-lived, signed token issued per operator by
+      `POST /admin/session`. The operator name travels inside the signature, so
+      the audit trail can attribute the write to a person.
+    * `X-Admin-Key` — the shared break-glass key. Still supported for CI and
+      recovery, and recorded as `shared-key`.
+
+    Three checks run before either credential: the surface must be enabled, the
     caller address must be on the allowlist when one is configured, and the
-    address must not be locked out from previous failures. Only then is the
-    key compared, in constant time. A success clears the failure counter.
+    address must not be locked out from previous failures. A success clears the
+    failure counter.
     """
     if not settings.admin_enabled:
         raise APIError(
@@ -126,17 +137,29 @@ async def require_admin(
             headers={"Retry-After": str(retry_after)},
         )
 
-    if not x_admin_key or not secrets.compare_digest(x_admin_key, settings.admin_api_key):
+    operator: Optional[Operator] = verify_token(x_admin_token)
+    if operator is None and x_admin_key and settings.admin_api_key:
+        if secrets.compare_digest(x_admin_key, settings.admin_api_key):
+            operator = shared_key_operator()
+
+    if operator is None:
         allowed, wait = await _admin_failures.hit(
             bucket, settings.admin_max_failed_attempts, settings.admin_lockout_seconds
         )
         if not allowed:
-            logger.warning("invalid admin key from %s; locked out for %ss", ip, wait)
+            logger.warning("invalid admin credential from %s; locked out for %ss", ip, wait)
         else:
-            logger.warning("invalid admin key from %s", ip)
-        raise APIError(401, "invalid_admin_key", "Missing or invalid X-Admin-Key header.")
+            logger.warning("invalid admin credential from %s", ip)
+        raise APIError(
+            401,
+            "invalid_admin_key",
+            "Missing or invalid admin credential (X-Admin-Token or X-Admin-Key).",
+        )
 
     await _admin_failures.clear(bucket)
+    set_current(operator)
+    # Exposed for middleware and for tests; the value is a name, never a secret.
+    request.state.admin_operator = operator.name
 
 
 def require_feature(flag: str):

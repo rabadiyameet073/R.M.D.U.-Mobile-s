@@ -16,12 +16,27 @@ from typing import Any, List, Optional, Tuple
 
 from core.ai_client import chat_completion, embed_text
 from core.config import settings
-from core.db import db
+from core.db import DataAccessError, db
+from core.probes import probe
 from core.utils import clean_search_term
 from services.catalog_service import cards_by_ids
 
 MAX_CONTEXT_DEVICES = 6
 MAX_CONTEXT_CHUNKS = 6
+
+#: RAG grounding floor. Below this a chunk is noise next to the catalog facts.
+MIN_CHUNK_SIMILARITY = 0.2
+
+#: Migration 11 moves similarity into pgvector (`fn_match_*`), which uses the
+#: HNSW indexes already defined on these columns. Without it the API keeps the
+#: in-process scan: correct, just O(rows) per request.
+_device_vectors = probe("rpc.fn_match_device_embeddings")
+_chunk_vectors = probe("rpc.fn_match_knowledge_chunks")
+
+
+def vector_literal(vector: List[float]) -> str:
+    """pgvector's text form ('[0.1,0.2,...]'), which an RPC can cast."""
+    return "[" + ",".join(f"{value:.8f}" for value in vector) + "]"
 
 
 def parse_vector(raw: Any) -> Optional[List[float]]:
@@ -82,7 +97,31 @@ async def _fallback_device_ids(limit: int) -> List[str]:
 async def semantic_device_ids(query: str, limit: int) -> Tuple[List[str], str]:
     """Return (device_ids, mode). Semantic when embeddings + AI are available."""
     query_vector = await embed_text(query)
-    if query_vector:
+    if query_vector and _device_vectors.last_known() is not False:
+        try:
+            rows = await db.rpc(
+                "fn_match_device_embeddings",
+                {
+                    "p_embedding": vector_literal(query_vector),
+                    "p_limit": limit,
+                    "p_min_similarity": 0.0,
+                },
+            )
+        except DataAccessError:
+            # Missing function, revoked grant or a dimension mismatch: mark it
+            # and use the scan below. The probe re-asks after one TTL, so
+            # applying migration 11 needs no restart.
+            _device_vectors.mark_missing()
+        else:
+            _device_vectors.mark(True)
+            ids = [
+                row.get("device_id")
+                for row in rows or []
+                if isinstance(row, dict) and row.get("device_id")
+            ]
+            if ids:
+                return ids, "semantic"
+
         rows = await db.select(
             "device_embeddings",
             columns="device_id,embedding",
@@ -114,6 +153,35 @@ async def rag_chunks(query: str, limit: int = MAX_CONTEXT_CHUNKS) -> List[dict]:
     query_vector = await embed_text(query)
     if not query_vector:
         return []
+
+    if _chunk_vectors.last_known() is not False:
+        try:
+            rows = await db.rpc(
+                "fn_match_knowledge_chunks",
+                {
+                    "p_embedding": vector_literal(query_vector),
+                    "p_limit": limit,
+                    "p_min_similarity": MIN_CHUNK_SIMILARITY,
+                },
+            )
+        except DataAccessError:
+            _chunk_vectors.mark_missing()
+        else:
+            _chunk_vectors.mark(True)
+            chunks = [
+                {
+                    "source_type": row.get("source_type"),
+                    "source_id": row.get("source_id"),
+                    "chunk_text": row.get("chunk_text"),
+                    "metadata": row.get("metadata") or {},
+                    "score": round(float(row.get("similarity") or 0.0), 4),
+                }
+                for row in rows or []
+                if isinstance(row, dict)
+            ]
+            if chunks:
+                return chunks
+
     rows = await db.select(
         "rag_knowledge_chunks",
         columns="id,source_type,source_id,chunk_text,metadata,embedding",
@@ -134,7 +202,7 @@ async def rag_chunks(query: str, limit: int = MAX_CONTEXT_CHUNKS) -> List[dict]:
             }
         )
     scored.sort(key=lambda item: item["score"], reverse=True)
-    return [item for item in scored[:limit] if item["score"] > 0.2]
+    return [item for item in scored[:limit] if item["score"] > MIN_CHUNK_SIMILARITY]
 
 
 def _device_fact_line(card: dict) -> str:

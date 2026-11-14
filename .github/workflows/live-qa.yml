@@ -1,0 +1,160 @@
+# Live QA — the pre-release gate, automated.
+#
+# The findings that only a real database can prove (the RPC-first paths, the
+# storefront sync contract, the read-only lock) used to be a manual checklist
+# item. They still cannot run on a pull request — they need a Supabase project
+# and an admin credential — so this workflow boots the API in the runner against
+# the project named by the repository secrets and drives it end to end.
+#
+# Nothing here is required for a contribution to be merged: when the secrets are
+# absent (every fork, and a fresh clone before setup) the gate step skips and the
+# job goes green with a notice, instead of failing on someone else's machine.
+#
+# Required repository secrets:
+#   SUPABASE_URL, SUPABASE_SECRET_KEY, SUPABASE_PUBLISHABLE_KEY, SUPABASE_ANON_KEY
+#   ADMIN_API_KEY   (set the same value on the project the workflow boots against)
+name: Live QA
+
+on:
+  workflow_dispatch:
+    inputs:
+      run_admin_flow:
+        description: Also run the admin write/cleanup flow (creates and deletes QA rows)
+        type: boolean
+        default: true
+  schedule:
+    # Weekly, so a migration applied on a Monday is proven before the next release.
+    - cron: '0 3 * * 1'
+
+concurrency:
+  group: live-qa
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  live-qa:
+    name: Live QA — smoke, sync, concurrency, read-only
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    env:
+      SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+      SUPABASE_SECRET_KEY: ${{ secrets.SUPABASE_SECRET_KEY }}
+      SUPABASE_PUBLISHABLE_KEY: ${{ secrets.SUPABASE_PUBLISHABLE_KEY }}
+      SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
+      ADMIN_API_KEY: ${{ secrets.ADMIN_API_KEY }}
+      APP_ENV: ci
+      # The suite below drives the API over loopback; budgets are irrelevant here.
+      RATE_LIMIT_ENABLED: 'false'
+
+    steps:
+      - uses: actions/checkout@v4
+
+      # `secrets` is not available in a job-level `if`, so the decision is made
+      # here and every later step reads the output.
+      - name: Check credentials
+        id: gate
+        run: |
+          if [ -n "$SUPABASE_URL" ] && [ -n "$SUPABASE_SECRET_KEY" ]; then
+            echo "ok=true" >> "$GITHUB_OUTPUT"
+            echo "Live QA will run against $SUPABASE_URL"
+          else
+            echo "ok=false" >> "$GITHUB_OUTPUT"
+            echo "::notice::SUPABASE_URL / SUPABASE_SECRET_KEY are not configured; live QA skipped."
+          fi
+          if [ -n "$DATABASE_URL" ]; then
+            echo "migrations=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "migrations=false" >> "$GITHUB_OUTPUT"
+          fi
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+
+      - uses: actions/setup-python@v5
+        if: steps.gate.outputs.ok == 'true'
+        with:
+          python-version: '3.12'
+          cache: pip
+          cache-dependency-path: backend/requirements.txt
+
+      - name: Install dependencies
+        if: steps.gate.outputs.ok == 'true'
+        working-directory: backend
+        run: pip install -r requirements.txt
+
+      # `apply_sql.py --check` needs a direct Postgres connection, which needs a
+      # password. When DATABASE_URL is configured it runs here; otherwise the
+      # capability probes at runtime are the only evidence, and the step says so.
+      - name: Migrations applied
+        if: steps.gate.outputs.ok == 'true' && steps.gate.outputs.migrations == 'true'
+        working-directory: backend
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+        run: |
+          pip install "psycopg[binary]"
+          python scripts/apply_sql.py --check
+
+      - name: Start API
+        if: steps.gate.outputs.ok == 'true'
+        working-directory: backend
+        run: |
+          python -m uvicorn main:app --host 127.0.0.1 --port 8000 > api.log 2>&1 &
+          for _ in $(seq 1 30); do
+            if curl -fsS http://127.0.0.1:8000/health > /dev/null; then
+              echo "API is up"; exit 0
+            fi
+            sleep 1
+          done
+          echo "API did not start"; cat api.log; exit 1
+
+      - name: Smoke test
+        if: steps.gate.outputs.ok == 'true'
+        working-directory: backend
+        run: python scripts/smoke_test.py --base http://127.0.0.1:8000
+
+      - name: Storefront sync
+        if: steps.gate.outputs.ok == 'true' && env.ADMIN_API_KEY != ''
+        working-directory: backend
+        run: python scripts/qa_storefront_sync.py --admin-key "$ADMIN_API_KEY"
+
+      - name: Admin flow
+        if: steps.gate.outputs.ok == 'true' && env.ADMIN_API_KEY != '' && (github.event_name != 'workflow_dispatch' || inputs.run_admin_flow)
+        working-directory: backend
+        run: python scripts/qa_admin_flow.py --admin-key "$ADMIN_API_KEY"
+
+      - name: Concurrency matrix
+        if: steps.gate.outputs.ok == 'true'
+        working-directory: backend
+        run: python scripts/qa_concurrency.py
+
+      # A second server is the only honest way to prove the write lock: the
+      # script asserts that reads answer and every mutation is refused, so the
+      # process must be started in the locked configuration.
+      - name: Start API in read-only mode
+        if: steps.gate.outputs.ok == 'true'
+        working-directory: backend
+        run: |
+          DB_READ_ONLY=true python -m uvicorn main:app --host 127.0.0.1 --port 8027 > api-readonly.log 2>&1 &
+          for _ in $(seq 1 30); do
+            if curl -fsS http://127.0.0.1:8027/health > /dev/null; then
+              echo "read-only API is up"; exit 0
+            fi
+            sleep 1
+          done
+          echo "read-only API did not start"; cat api-readonly.log; exit 1
+
+      - name: Read-only mode
+        if: steps.gate.outputs.ok == 'true' && env.ADMIN_API_KEY != ''
+        working-directory: backend
+        run: python scripts/qa_read_only_mode.py --admin-key "$ADMIN_API_KEY" --base http://127.0.0.1:8027
+
+      - name: Upload server logs
+        if: failure() && steps.gate.outputs.ok == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: live-qa-logs
+          path: |
+            backend/api.log
+            backend/api-readonly.log
+          if-no-files-found: ignore

@@ -3,12 +3,58 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-    <title>RMDU Mobile — Inspiring Excellence</title>
+    <title>RMDU Mobiles — Find the right phone, not the newest one</title>
 
-    <meta name="description" content="RMDU Mobile — Don't Just Upgrade Your Phone, Upgrade Your Statement. Honest guidance, zero bias." />
+    <!--
+      These tags are the defaults for a cold load. `useDocumentHead` in
+      src/lib/head.js rewrites every one of them, per route, on the client:
+      a device page publishes a Product node, a category publishes a breadcrumb
+      trail, and a broken URL publishes `noindex`.
+    -->
+    <meta
+      name="description"
+      content="Score-driven phone recommendations for the Indian market. Real benchmarks, zero brand deals, and one clear answer to which phone you should actually buy."
+    />
+    <meta name="robots" content="index, follow" />
+    <link rel="canonical" href="https://rmdumobiles.com/" />
+
     <meta name="theme-color" content="#000000" />
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
-    <link rel="icon" type="image/png" href="/assets/logo.png" />
+    <link rel="icon" type="image/png" href="/media/logo.png" />
+    <link rel="apple-touch-icon" href="/media/logo.png" />
+
+    <meta property="og:site_name" content="RMDU Mobiles" />
+    <meta property="og:type" content="website" />
+    <meta property="og:title" content="RMDU Mobiles — Find the right phone, not the newest one" />
+    <meta
+      property="og:description"
+      content="Score-driven phone recommendations for the Indian market. Real benchmarks, zero brand deals."
+    />
+    <meta property="og:url" content="https://rmdumobiles.com/" />
+    <meta property="og:image" content="https://rmdumobiles.com/media/logo.png" />
+
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content="RMDU Mobiles — Find the right phone, not the newest one" />
+    <meta
+      name="twitter:description"
+      content="Score-driven phone recommendations for the Indian market. Real benchmarks, zero brand deals."
+    />
+    <meta name="twitter:image" content="https://rmdumobiles.com/media/logo.png" />
+
+    <script type="application/ld+json" id="rmdu-jsonld">
+      {
+        "@context": "https://schema.org",
+        "@type": "WebSite",
+        "name": "RMDU Mobiles",
+        "url": "https://rmdumobiles.com/",
+        "description": "Score-driven phone recommendations for the Indian market.",
+        "potentialAction": {
+          "@type": "SearchAction",
+          "target": "https://rmdumobiles.com/search/{search_term_string}",
+          "query-input": "required name=search_term_string"
+        }
+      }
+    </script>
   </head>
   <body>
     <div id="root"></div>

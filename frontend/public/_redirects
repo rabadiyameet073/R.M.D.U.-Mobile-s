@@ -1,0 +1,11 @@
+# Single-page app fallback.
+#
+# Every route the storefront knows — `/`, `/<category>`, `/device/<slug>`,
+# `/search/...`, `/admin/...` — is resolved in the browser, so a cold request for
+# any of them must return index.html instead of a 404. Hosts that honour this
+# file (Netlify, Cloudflare Pages) serve an existing file first and only fall
+# back to this rule, so `/media/*`, `/assets/*`, `/robots.txt` and
+# `/sitemap.xml` are still served untouched.
+#
+# nginx needs the equivalent: `try_files $uri $uri/ /index.html;`
+/*    /index.html   200

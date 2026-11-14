@@ -57,15 +57,3 @@ export function useApi(path, { params, skip = false } = {}) {
 
   return { ...state, refetch };
 }
-
-/** Debounce a value — used so a search box issues one request, not one per key. */
-export function useDebounced(value, delay = 280) {
-  const [debounced, setDebounced] = useState(value);
-
-  useEffect(() => {
-    const timer = setTimeout(() => setDebounced(value), delay);
-    return () => clearTimeout(timer);
-  }, [value, delay]);
-
-  return debounced;
-}

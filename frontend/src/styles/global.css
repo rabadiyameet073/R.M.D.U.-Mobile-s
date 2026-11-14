@@ -1537,6 +1537,15 @@ body[data-page='home'] .rrmc-carousel-nav-item button {
   margin: 0 auto;
 }
 
+/* The navigation bar is fixed, so the hero is what normally sits under it. A
+   standalone block (the "no such category" state) has no hero and would
+   otherwise render its heading beneath the bar, unreadable. The selector is
+   doubled so the narrower-viewport `.category-content-wrap` padding below
+   cannot win on source order and re-bury the block. */
+.category-content-wrap.category-content-wrap--standalone {
+  padding-top: calc(var(--category-nav-height, 136px) + 32px);
+}
+
 .category-content-card {
   border: 1px solid var(--category-card-border, rgba(255, 255, 255, 0.12));
   background: var(--category-card-bg, linear-gradient(160deg, rgba(255, 255, 255, 0.07) 0%, rgba(255, 255, 255, 0.02) 100%));
@@ -1577,6 +1586,10 @@ body[data-page='home'] .rrmc-carousel-nav-item button {
 }
 
 @media (max-width: 600px) {
+  .category-page {
+    --category-nav-height: 100px;
+  }
+
   .category-nav {
     padding: 14px 12px;
   }
@@ -1701,4 +1714,36 @@ body[data-page='home'] .rrmc-carousel-nav-item button {
   .footer-feature-card p { font-size: 0.72rem; }
   .footer-logo-section { padding: var(--space-md); }
   .footer-logo-section .footer-logo { height: 45px; }
+}
+
+/* ── Reduced motion ────────────────────────────────────────────
+   The homepage choreography is GSAP, not CSS: `Home.jsx` returns before it
+   builds a single timeline when this query matches. What is left for CSS is the
+   initial hidden state those timelines would have cleared.
+
+   `.reveal` and `.hero-description` ship at `opacity: 0` on purpose; without
+   this block a motion-sensitive visitor would get a blank hero and every
+   scrolled section would stay invisible forever. */
+@media (prefers-reduced-motion: reduce) {
+  .reveal,
+  .hero-description {
+    opacity: 1 !important;
+    transform: none !important;
+    filter: none !important;
+  }
+
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.001ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.001ms !important;
+    scroll-behavior: auto !important;
+  }
+
+  /* Video backgrounds are the heaviest motion on the page and cannot be tamed
+     with a shorter duration: stop them entirely. */
+  video {
+    animation-play-state: paused !important;
+  }
 }

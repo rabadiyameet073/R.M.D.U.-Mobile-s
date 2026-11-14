@@ -12,7 +12,15 @@ from typing import Any, Dict, Iterable, List, Optional, Tuple
 
 from core.db import DataAccessError, db
 from core.errors import APIError
-from core.utils import as_float, identifier_filters, in_filter, is_uuid, pagination_meta, slugify
+from core.probes import probe
+from core.utils import (
+    as_float,
+    identifier_filters,
+    in_filter,
+    is_uuid,
+    pagination_meta,
+    safe_slugify,
+)
 from schemas.catalog import ReviewsSummary
 
 BRAND_COLUMNS = "id,name,logo_url,country,is_active,created_at"
@@ -22,31 +30,26 @@ CATEGORY_COLUMNS = "id,name,slug,description,icon,color_hex,display_order,is_act
 # Display copy added by migration 09. A deployment that has not applied it yet
 # keeps serving the catalog; the copy fields simply stay absent.
 CATEGORY_COPY_COLUMNS = "subtitle,hero_video_url,cover_image_url,highlights"
-_category_copy_state: Optional[bool] = None
-_category_copy_lock = asyncio.Lock()
+_copy_probe = probe("categories.copy_columns")
+
+#: Nil UUID, used to prove a migration-11 RPC exists without touching real data.
+NIL_UUID = "00000000-0000-0000-0000-000000000000"
+_summary_rpc = probe("rpc.fn_reviews_summary")
+_counts_view = probe("view.vw_category_device_counts")
+_brand_counts_view = probe("view.vw_brand_device_counts")
 
 
 async def category_copy_available() -> bool:
     """Whether this database has the migration-09 category copy columns.
 
-    Probed once per process, on first use, by every reader and writer that
-    touches a category. The previous design learned the answer only from a
-    failed wide read, so which routes worked depended on request order: a cold
-    process answered `POST /admin/categories` and `GET /site/categories/{slug}`
-    with a raw `400 column categories.subtitle does not exist` until something
-    else had warmed the flag.
+    The answer is cached for `CAPABILITY_PROBE_TTL_SECONDS` rather than for the
+    life of the process. That is what lets a running deployment pick up a newly
+    applied migration without a restart, and what lets a single transient probe
+    failure heal instead of downgrading the process until someone restarts it.
     """
-    global _category_copy_state
-    if _category_copy_state is not None:
-        return _category_copy_state
-    async with _category_copy_lock:
-        if _category_copy_state is None:
-            try:
-                await db.select("categories", columns=CATEGORY_COPY_COLUMNS, limit=1)
-                _category_copy_state = True
-            except DataAccessError:
-                _category_copy_state = False
-    return _category_copy_state
+    return await _copy_probe.available(
+        lambda: db.select("categories", columns=CATEGORY_COPY_COLUMNS, limit=1)
+    )
 
 
 async def category_projection() -> str:
@@ -100,24 +103,25 @@ def category_columns() -> str:
     Prefer `category_projection()`: it proves the columns exist first. This one
     is only a convenience for code that runs after `category_copy_available()`.
     """
-    if _category_copy_state is False:
+    if _copy_probe.last_known() is False:
         return CATEGORY_COLUMNS
     return f"{CATEGORY_COLUMNS},{CATEGORY_COPY_COLUMNS}"
 
 
 def supports_category_copy() -> bool:
-    """Whether the copy columns are readable (`False` once proven absent)."""
-    return _category_copy_state is not False
+    """Whether the copy columns were readable as of the last probe."""
+    return _copy_probe.last_known() is not False
 
 
 def note_missing_category_copy() -> None:
     """Record that a copy-column read failed, so later reads stop asking for it.
 
-    The admin surface calls this after its own failed projection attempt, which
-    means the flag is learned by whichever surface reads first.
+    The admin surface calls this after its own failed projection attempt. The
+    answer is only trusted for one probe TTL, so applying migration 09 to a
+    running deployment is picked up on the next request instead of the next
+    restart.
     """
-    global _category_copy_state
-    _category_copy_state = False
+    _copy_probe.mark_missing()
 
 
 async def resolve_brand(identifier: str) -> Optional[dict]:
@@ -136,10 +140,10 @@ async def resolve_brand(identifier: str) -> Optional[dict]:
     result = await db.select(
         "brands", columns=BRAND_COLUMNS, filters=active, order="name.asc", limit=500
     )
-    wanted = slugify(identifier)
+    wanted = safe_slugify(identifier)
     lowered = identifier.strip().lower()
     for row in result.rows:
-        if row["name"].lower() == lowered or slugify(row["name"]) == wanted:
+        if row["name"].lower() == lowered or (wanted and safe_slugify(row["name"]) == wanted):
             return row
     return None
 
@@ -357,7 +361,47 @@ async def cards_by_ids(device_ids: Iterable[str]) -> Dict[str, dict]:
     return {row["id"]: shape_device(row) for row in result.rows}
 
 
+def _summary_from_payload(payload: Any) -> Optional[ReviewsSummary]:
+    """Accept the RPC's JSON directly, or a one-row list from PostgREST."""
+    if isinstance(payload, list):
+        payload = payload[0] if payload else None
+    if not isinstance(payload, dict):
+        return None
+    distribution = {str(star): 0 for star in range(1, 6)}
+    raw_distribution = payload.get("distribution") or {}
+    if isinstance(raw_distribution, dict):
+        for star, value in raw_distribution.items():
+            distribution[str(star)] = int(value or 0)
+    average = payload.get("average_rating")
+    return ReviewsSummary(
+        count=int(payload.get("count") or 0),
+        average_rating=as_float(average),
+        distribution=distribution,
+    )
+
+
 async def reviews_summary(device_id: str) -> ReviewsSummary:
+    """Review count, average and star distribution for one device.
+
+    The aggregate result is three numbers, so the database computes it
+    (`fn_reviews_summary`, migration 11) instead of shipping up to 1,000 rating
+    rows to this process on the hottest page in the product. A deployment
+    without migration 11 falls back to the previous read, and the probe is
+    re-asked after one TTL so applying the migration needs no restart.
+    """
+    if await _summary_rpc.available(
+        lambda: db.rpc("fn_reviews_summary", {"p_device_id": NIL_UUID})
+    ):
+        try:
+            summary = _summary_from_payload(
+                await db.rpc("fn_reviews_summary", {"p_device_id": device_id})
+            )
+            if summary is not None:
+                return summary
+        except DataAccessError:
+            # Fall through to the row scan for this request only.
+            pass
+
     result = await db.select(
         "reviews",
         columns="rating",
@@ -383,15 +427,102 @@ async def category_device_count(category_id: str) -> int:
     return result.total or 0
 
 
-async def categories_with_counts() -> List[dict]:
-    rows = await load_active_categories()
-    counts = await asyncio.gather(
-        *(category_device_count(row["id"]) for row in rows), return_exceptions=True
+async def category_device_counts(category_ids: Iterable[str]) -> Dict[str, int]:
+    """Device counts for many categories in one read (migration 11 view).
+
+    Returns `{}` when the view is unavailable, which is the caller's signal to
+    fall back to one count per category.
+    """
+    ids = [category_id for category_id in category_ids if category_id]
+    if not ids:
+        return {}
+    available = await _counts_view.available(
+        lambda: db.select("vw_category_device_counts", columns="category_id", limit=1)
     )
+    if not available:
+        return {}
+    try:
+        result = await db.select(
+            "vw_category_device_counts",
+            columns="category_id,device_count",
+            filters={"category_id": in_filter(ids)},
+            limit=len(ids),
+        )
+    except DataAccessError:
+        _counts_view.mark_missing()
+        return {}
+    return {
+        row["category_id"]: int(row.get("device_count") or 0)
+        for row in result.rows
+        if row.get("category_id")
+    }
+
+
+async def brand_device_counts(brand_ids: Iterable[str]) -> Dict[str, int]:
+    """Device counts for many brands in one read (migration 11 view).
+
+    Returns `{}` when the view is unavailable, which is the caller's signal to
+    fall back to one count per brand. Counts deactivated devices too: a brand
+    that still holds deactivated devices must not look empty in the console.
+    """
+    ids = [brand_id for brand_id in brand_ids if brand_id]
+    if not ids:
+        return {}
+    available = await _brand_counts_view.available(
+        lambda: db.select("vw_brand_device_counts", columns="brand_id", limit=1)
+    )
+    if not available:
+        return {}
+    try:
+        result = await db.select(
+            "vw_brand_device_counts",
+            columns="brand_id,device_count",
+            filters={"brand_id": in_filter(ids)},
+            limit=len(ids),
+        )
+    except DataAccessError:
+        _brand_counts_view.mark_missing()
+        return {}
+    return {
+        row["brand_id"]: int(row.get("device_count") or 0)
+        for row in result.rows
+        if row.get("brand_id")
+    }
+
+
+async def category_device_counts_complete(category_ids: Iterable[str]) -> Dict[str, int]:
+    """Counts for *every* given category: grouped read first, fan-out for the rest.
+
+    A missing migration-11 view must never read as "this category is empty" —
+    the tile would say "0 phones" directly above three member cards. The
+    fallback is one count query per category, i.e. exactly the old cost, and it
+    only runs for the ids the view did not answer.
+    """
+    ids = [category_id for category_id in category_ids if category_id]
+    counts = await category_device_counts(ids)
+    missing = [category_id for category_id in ids if category_id not in counts]
+    if missing:
+        fallback = await asyncio.gather(
+            *(category_device_count(category_id) for category_id in missing),
+            return_exceptions=True,
+        )
+        for category_id, count in zip(missing, fallback):
+            counts[category_id] = 0 if isinstance(count, Exception) else count
+    return counts
+
+
+async def categories_with_counts() -> List[dict]:
+    """Active categories, each with its device count.
+
+    One grouped read replaces the previous one-count-query-per-category fan-out
+    (a home page used to issue 8–12 round trips before it could render).
+    """
+    rows = await load_active_categories()
+    counts = await category_device_counts_complete(row["id"] for row in rows)
     payload = []
-    for row, count in zip(rows, counts):
+    for row in rows:
         row = dict(row)
-        row["device_count"] = 0 if isinstance(count, Exception) else count
+        row["device_count"] = counts.get(row["id"], 0)
         payload.append(row)
     return payload
 

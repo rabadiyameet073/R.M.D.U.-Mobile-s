@@ -9,11 +9,13 @@
  */
 
 import React, { useEffect, useMemo, useState } from 'react';
-import logoImg from '/media/logo.png';
 
 import DataState, { EmptyState } from './DataState';
 import LazyVideo from './LazyVideo';
+import Pager from './Pager';
 import PhoneCard from './PhoneCard';
+import SiteNav from './SiteNav';
+import { breadcrumbJsonLd, useDocumentHead } from '../lib/head';
 import { useApi } from '../lib/useApi';
 
 const PAGE_SIZE = 12;
@@ -60,28 +62,51 @@ export default function CategoryPage({ slug }) {
   const members = data?.devices || [];
   const meta = data?.meta;
   const highlights = data?.highlights || [];
+  const path = `/${encodeURIComponent(slug)}`;
+
+  /* Module 02 §6: a category with fewer than three ranked phones is thin
+   * content, so it stays `noindex, follow` and out of the sitemap until it has
+   * something worth indexing. The check waits for `data` — before it arrives
+   * every page looks empty, and flipping a real page to noindex mid-flight is
+   * worse than the one render of delay. */
+  const deviceCount = meta?.total ?? members.length;
+  const thin = Boolean(data) && !notFound && deviceCount < 3;
+
+  /* A slug that resolved to nothing is not a category page: it must not claim a
+   * category title (the URL segment is the only thing there is to call it) and
+   * it must stay out of the index. */
+  useDocumentHead({
+    title: notFound ? 'Nothing found' : data?.name ? `${data.name} — ranked phones` : `${slug} — category`,
+    description: notFound
+      ? 'That address does not match a published RMDU Mobiles category. Browse the full catalog instead.'
+      : data?.subtitle ||
+        data?.description ||
+        `Every ${data?.name || slug} phone RMDU Mobiles has scored, ranked by how it actually performs.`,
+    path,
+    image: notFound ? undefined : data?.cover_image_url || undefined,
+    noindex: notFound || thin,
+    jsonLd:
+      data?.name && !notFound
+        ? breadcrumbJsonLd([
+            { name: 'Home', path: '/' },
+            { name: data.name, path },
+          ])
+        : undefined,
+  });
 
   return (
     <div className="category-page" style={themeVars}>
-      <header className="category-nav">
-        <a href="#/" className="category-back-link" aria-label="Back to homepage">
-          Home
-        </a>
-        <img src={logoImg} alt="RMDU Mobile" className="category-nav-logo" />
-        <a href="#/" className="category-back-link" aria-label="Go to contact section on homepage">
-          Contact
-        </a>
-      </header>
+      <SiteNav action={{ label: 'Contact', href: '/', ariaLabel: 'Go to contact section on homepage' }} />
 
       {notFound ? (
-        <section className="category-content-wrap">
+        <section className="category-content-wrap category-content-wrap--standalone">
           <article className="category-content-card">
             <h2>Nothing here yet</h2>
             <p>
               No category matches <strong>{slug}</strong>. It may have been unpublished, or the address
               is mistyped.
             </p>
-            <a href="#/" className="category-cta">
+            <a href="/" className="category-cta">
               Back to all categories
             </a>
           </article>
@@ -105,7 +130,7 @@ export default function CategoryPage({ slug }) {
               <p className="category-eyebrow">{data?.icon ? `${data.icon} ` : ''}RMDU Category</p>
               <h1>{data?.name || slug}</h1>
               <p>{data?.subtitle || data?.description || 'Curated by how the phone actually performs.'}</p>
-              <a href="#/" className="category-cta">
+              <a href="/" className="category-cta">
                 Explore More Categories
               </a>
             </div>
@@ -183,19 +208,7 @@ export default function CategoryPage({ slug }) {
                     ))}
                   </div>
 
-                  {meta && meta.total_pages > 1 ? (
-                    <nav className="category-pager" aria-label="Category pages">
-                      <button type="button" disabled={page <= 1} onClick={() => setPage((value) => Math.max(1, value - 1))}>
-                        Previous
-                      </button>
-                      <span className="category-pager-status">
-                        Page {meta.page} / {meta.total_pages}
-                      </span>
-                      <button type="button" disabled={!meta.has_next} onClick={() => setPage((value) => value + 1)}>
-                        Next
-                      </button>
-                    </nav>
-                  ) : null}
+                  <Pager meta={meta} page={page} onChange={setPage} label="Category pages" />
                 </>
               ) : (
                 <EmptyState

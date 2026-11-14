@@ -1,23 +1,25 @@
 """Request budgets — the fast, non-authoritative half of abuse control.
 
-Module 11 §11.3 lists a starting budget per surface. Those budgets live here as
-fixed windows in process memory, which means N replicas grant roughly N times
-the configured allowance. That is acceptable because a limiter is never the
-thing that protects correctness: one review per user-device is a UNIQUE
-constraint, one holder per slot is a partial unique index, one claim per
-idempotency key is a unique row. This module only stops a single caller from
-burning the catalog, the AI budget or the admin audit log.
+Module 11 §11.3 lists a starting budget per surface. Those budgets are counted
+either in process memory (`RATE_LIMIT_STORE=memory`, the default) or in
+`public.rate_limit_counters` through migration 12 (`RATE_LIMIT_STORE=postgres`),
+which is what makes them mean the same thing when more than one worker runs.
+
+A limiter is never the thing that protects correctness: one review per
+user-device is a UNIQUE constraint, one holder per slot is a partial unique
+index, one claim per idempotency key is a unique row. This module only stops a
+single caller from burning the catalog, the AI budget or the admin audit log.
 
 Identity is derived from the presented credential (bearer token or admin key),
-never from a body/query field, and only a hash of it is kept in memory so the
-bucket table cannot leak secrets. Anonymous callers fall back to the socket
-peer address.
+never from a body/query field, and only a hash of it is kept so the bucket table
+cannot leak secrets. Anonymous callers fall back to the socket peer address.
 """
 
 from __future__ import annotations
 
 import asyncio
 import hashlib
+import logging
 import math
 import time
 from typing import Dict, Optional, Tuple
@@ -25,8 +27,12 @@ from typing import Dict, Optional, Tuple
 from fastapi import Request
 
 from core.config import settings
+from core.db import DataAccessError, db
 from core.errors import APIError
+from core.probes import probe
 from core.security import client_ip_from_request
+
+logger = logging.getLogger("rmdu.ratelimit")
 
 
 def request_identity(request: Request, *, scope: str = "credential") -> str:
@@ -49,7 +55,7 @@ class _Window:
 
 
 class WindowLimiter:
-    """Fixed-window counters with opportunistic pruning."""
+    """Fixed-window counters with opportunistic pruning, in process memory."""
 
     PRUNE_EVERY_S = 120.0
 
@@ -103,7 +109,121 @@ class WindowLimiter:
             self._windows.pop(key, None)
 
 
-limiter = WindowLimiter()
+class PostgresLimiter:
+    """Fixed-window counters in `public.rate_limit_counters` (migration 12).
+
+    Each call is one RPC, and the function does the read and the increment in a
+    single statement, so two workers cannot both observe `hits = limit - 1` and
+    both decide the caller is still inside the budget.
+    """
+
+    TABLE = "rate_limit_counters"
+
+    async def _present(self) -> None:
+        """Probe body: the table exists and the service role may read it."""
+        await db.select(self.TABLE, columns="bucket", limit=1)
+
+    async def available(self) -> bool:
+        return await probe("rate_limit_store").available(self._present)
+
+    @staticmethod
+    def _row(result: object) -> dict:
+        """PostgREST answers a `RETURNS TABLE` function with a one-row list."""
+        if isinstance(result, list):
+            return result[0] if result else {}
+        return result if isinstance(result, dict) else {}
+
+    async def hit(self, key: str, limit: int, window_seconds: float) -> Tuple[bool, int]:
+        row = self._row(
+            await db.rpc(
+                "fn_rate_limit_hit",
+                {
+                    "p_bucket": key,
+                    "p_limit": int(limit),
+                    "p_window_seconds": max(1, int(round(window_seconds))),
+                },
+            )
+        )
+        return bool(row.get("allowed")), int(row.get("retry_after") or 0)
+
+    async def blocked_for(self, key: str, limit: int) -> int:
+        wait = await db.rpc(
+            "fn_rate_limit_peek", {"p_bucket": key, "p_limit": int(limit)}
+        )
+        return int(wait or 0)
+
+    async def clear(self, key: str) -> None:
+        await db.rpc("fn_rate_limit_clear", {"p_bucket": key})
+
+
+class SharedLimiter:
+    """Shared counters first, this process's counters when the store is absent.
+
+    A deployment that has not applied migration 12, or that is running with
+    `DB_READ_ONLY=true`, still has to answer requests, so the fallback is the
+    same fixed-window limiter the single-worker default uses. Degrading is
+    logged once per process rather than once per request.
+    """
+
+    def __init__(
+        self, shared: Optional[PostgresLimiter] = None, fallback: Optional[WindowLimiter] = None
+    ) -> None:
+        self._shared = shared or PostgresLimiter()
+        self._fallback = fallback or WindowLimiter()
+        self._warned = False
+        self._used_shared = False
+
+    @property
+    def shared(self) -> bool:
+        """True once a call has actually used the shared store."""
+        return self._used_shared
+
+    def _degrade(self, action: str, exc: BaseException) -> None:
+        if not self._warned:
+            self._warned = True
+            detail = getattr(exc, "message", None) or str(exc)
+            logger.warning(
+                "shared rate-limit store unavailable (%s on %s); counting per process instead",
+                detail,
+                action,
+            )
+
+    async def hit(self, key: str, limit: int, window_seconds: float) -> Tuple[bool, int]:
+        if await self._shared.available():
+            try:
+                allowed, retry_after = await self._shared.hit(key, limit, window_seconds)
+            except DataAccessError as exc:
+                self._degrade("hit", exc)
+            else:
+                self._used_shared = True
+                return allowed, retry_after
+        return await self._fallback.hit(key, limit, window_seconds)
+
+    async def blocked_for(self, key: str, limit: int) -> int:
+        if await self._shared.available():
+            try:
+                return await self._shared.blocked_for(key, limit)
+            except DataAccessError as exc:
+                self._degrade("blocked_for", exc)
+        return await self._fallback.blocked_for(key, limit)
+
+    async def clear(self, key: str) -> None:
+        if await self._shared.available():
+            try:
+                await self._shared.clear(key)
+            except DataAccessError as exc:
+                self._degrade("clear", exc)
+        await self._fallback.clear(key)
+
+
+def build_limiter() -> "WindowLimiter | SharedLimiter":
+    """The limiter this deployment asked for, built once per process."""
+    if settings.rate_limit_shared:
+        return SharedLimiter()
+    return WindowLimiter()
+
+
+limiter = build_limiter()
 
 
 def rate_limit(

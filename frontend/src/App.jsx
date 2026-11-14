@@ -1,61 +1,30 @@
-import React, { useEffect, useState } from 'react';
+import React, { Suspense, useEffect, lazy } from 'react';
 
-import AdminApp from './admin/AdminApp';
 import CategoryPage from './components/CategoryPage';
 import DevicePage from './components/DevicePage';
 import Home from './components/Home';
 import SearchPage from './components/SearchPage';
+import { useDocumentHead } from './lib/head';
+import { useRoute, useScrollToTopOnRouteChange } from './lib/router';
 
 /**
- * Hash router.
+ * The console is only reachable by typing `/admin` and is never linked from the
+ * storefront, so shipping it in the same chunk made every visitor download code
+ * they cannot use. Loading it on demand keeps the storefront bundle small.
+ */
+const AdminApp = lazy(() => import('./admin/AdminApp'));
+
+/**
+ * Route dispatch.
  *
  * There is no route table for content: anything that is not `/admin`, `/device`
  * or `/search` is treated as a category slug and resolved against the database.
  * That is what lets a category created in the console — or inserted in SQL —
  * have a working page immediately, with no code change.
  */
-function parseRoute() {
-  const hash = window.location.hash.startsWith('#/') ? window.location.hash.slice(1) : '';
-  const raw = hash || window.location.pathname || '/';
-  const segments = raw
-    .split('?')[0]
-    .split('/')
-    .filter(Boolean)
-    .map((segment) => {
-      try {
-        return decodeURIComponent(segment);
-      } catch {
-        return segment;
-      }
-    });
-
-  const [first, ...rest] = segments;
-
-  if (!first) return { kind: 'home', pageKey: 'home' };
-  if (first.toLowerCase() === 'admin') return { kind: 'admin', pageKey: 'admin' };
-  if (first.toLowerCase() === 'search') return { kind: 'search', pageKey: 'search', query: rest.join('/') };
-  if (first.toLowerCase() === 'device') return { kind: 'device', pageKey: 'device', identifier: rest[0] || '' };
-
-  return { kind: 'category', pageKey: first, slug: first };
-}
-
 function App() {
-  const [route, setRoute] = useState(parseRoute);
-
-  useEffect(() => {
-    const handleRouteChange = () => {
-      setRoute(parseRoute());
-      window.scrollTo({ top: 0, behavior: 'auto' });
-    };
-
-    window.addEventListener('hashchange', handleRouteChange);
-    window.addEventListener('popstate', handleRouteChange);
-
-    return () => {
-      window.removeEventListener('hashchange', handleRouteChange);
-      window.removeEventListener('popstate', handleRouteChange);
-    };
-  }, []);
+  const route = useRoute();
+  useScrollToTopOnRouteChange(route);
 
   useEffect(() => {
     document.body.setAttribute('data-page', route.pageKey || 'home');
@@ -65,7 +34,11 @@ function App() {
   }, [route.pageKey]);
 
   if (route.kind === 'admin') {
-    return <AdminApp />;
+    return (
+      <Suspense fallback={<ConsoleSplash />}>
+        <AdminApp />
+      </Suspense>
+    );
   }
 
   if (route.kind === 'search') {
@@ -82,7 +55,49 @@ function App() {
     return <CategoryPage slug={route.slug} />;
   }
 
+  if (route.kind === 'not_found') {
+    return <NotFound />;
+  }
+
   return <Home />;
+}
+
+/** Shown while the console chunk downloads. */
+function ConsoleSplash() {
+  return (
+    <div className="data-state" role="status" aria-live="polite">
+      <p className="data-state-label">Loading the console…</p>
+    </div>
+  );
+}
+
+/**
+ * A path that matches nothing.
+ *
+ * The shell previously fell through to the home page, so a mistyped URL looked
+ * like a working page and search engines indexed it as a duplicate of `/`.
+ */
+function NotFound() {
+  useDocumentHead({
+    title: 'Page not found',
+    description: 'That page does not exist on RMDU Mobiles.',
+    noindex: true,
+  });
+
+  return (
+    <div className="device-wrap">
+      <div className="empty-state">
+        <h1 className="empty-state-title">Page not found.</h1>
+        <p className="empty-state-hint">
+          The address you opened does not match a page on this site. It may have been moved, or the
+          link is mistyped.
+        </p>
+        <a className="button" href="/">
+          Back to the homepage
+        </a>
+      </div>
+    </div>
+  );
 }
 
 export default App;

@@ -75,6 +75,23 @@ EXPECTED = [
     # The two policies migration 10 removed. Present again = the hole is back.
     ("users: update own record",     "public", "Users can update own record", "no_policy"),
     ("cards: public dump policy",    "public", "Public can view cards by short_code", "no_policy"),
+    # Migration 11: aggregates that replace in-process scans, pgvector ordering,
+    # and the audit actor column the per-operator tokens write into.
+    ("audit_log.actor_label",        "public", "audit_log.actor_label",      "col"),
+    ("vw_category_device_counts",    "public", "vw_category_device_counts",  "view"),
+    ("vw_brand_device_counts",       "public", "vw_brand_device_counts",     "view"),
+    ("idx_audit_log_actor_created",  "public", "idx_audit_log_actor_created", "index"),
+    ("idx_reviews_device_approved",  "public", "idx_reviews_device_approved", "index"),
+    ("fn_reviews_summary",           "public", "fn_reviews_summary",         "function"),
+    ("fn_admin_stats",               "public", "fn_admin_stats",             "function"),
+    ("fn_match_device_embeddings",   "public", "fn_match_device_embeddings", "function"),
+    ("fn_match_knowledge_chunks",    "public", "fn_match_knowledge_chunks",  "function"),
+    # Migration 12: shared rate-limit counters, so N workers enforce one budget.
+    ("rate_limit_counters",             "public", "rate_limit_counters",              "table"),
+    ("idx_rate_limit_counters_expires", "public", "idx_rate_limit_counters_expires",  "index"),
+    ("fn_rate_limit_hit",               "public", "fn_rate_limit_hit",                "function"),
+    ("fn_rate_limit_peek",              "public", "fn_rate_limit_peek",               "function"),
+    ("fn_rate_limit_clear",             "public", "fn_rate_limit_clear",              "function"),
 ]
 
 PROBES = {
@@ -98,6 +115,12 @@ PROBES = {
     "table": """
         SELECT EXISTS (
             SELECT 1 FROM information_schema.tables
+             WHERE table_schema = %(schema)s AND table_name = %(name)s
+        )
+    """,
+    "view": """
+        SELECT EXISTS (
+            SELECT 1 FROM information_schema.views
              WHERE table_schema = %(schema)s AND table_name = %(name)s
         )
     """,
@@ -191,6 +214,12 @@ def sanitize(conninfo: str) -> str:
     return f"{base}?{'&'.join(kept)}" if kept else base
 
 
+# Supabase's dashboard hands out a URL with the password still templated. Passing
+# it to libpq fails at DNS/tenant lookup, which reads like an outage rather than
+# the missing step it is.
+UNFILLED_PASSWORD_MARKERS = ("[YOUR-PASSWORD]", "[YOUR_PASSWORD]", "YOUR-PASSWORD", "[PASSWORD]")
+
+
 def connect() -> psycopg.Connection:
     """Try DATABASE_URL, then DATABASE_POOLED_URL.
 
@@ -208,6 +237,12 @@ def connect() -> psycopg.Connection:
 
     failures = []
     for key, conninfo in candidates:
+        if any(marker in conninfo for marker in UNFILLED_PASSWORD_MARKERS):
+            failures.append(
+                f"{key}: still the template from .env.example - replace [YOUR-PASSWORD] "
+                "with the database password (Supabase dashboard > Project Settings > Database)"
+            )
+            continue
         try:
             conn = psycopg.connect(sanitize(conninfo), connect_timeout=15, autocommit=True)
         except (psycopg.OperationalError, psycopg.ProgrammingError) as exc:

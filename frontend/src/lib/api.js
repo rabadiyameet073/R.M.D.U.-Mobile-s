@@ -70,16 +70,22 @@ export async function apiGet(path, { params, signal } = {}) {
   return data;
 }
 
-/** `#/device/<slug>` when the row has a slug, otherwise the uuid. */
+/** `/device/<slug>` when the row has a slug, otherwise the uuid. */
 export function deviceHref(device) {
-  if (!device) return '#/';
-  return `#/device/${encodeURIComponent(device.slug || device.id)}`;
+  if (!device) return '/';
+  return `/device/${encodeURIComponent(device.slug || device.id)}`;
 }
 
-/** `#/category-slug` — a new category row gets a working page with no code change. */
+/** `/<category-slug>` — a new category row gets a working page with no code change. */
 export function categoryHref(category) {
-  if (!category?.slug) return '#categories';
-  return `#/${encodeURIComponent(category.slug)}`;
+  if (!category?.slug) return '/';
+  return `/${encodeURIComponent(category.slug)}`;
+}
+
+/** `/search/<query>` — one segment so the query is crawlable and shareable. */
+export function searchHref(query) {
+  const trimmed = (query || '').trim();
+  return trimmed ? `/search/${encodeURIComponent(trimmed)}` : '/search';
 }
 
 const currencyFormatters = new Map();
