@@ -11,24 +11,16 @@
   },
   "_demo": "RMDU Mobiles Smartphone Recommendation Platform active track.",
   "summary": {
-    "total": 28,
+    "total": 29,
     "done": 24,
-    "in_progress": 3,
+    "in_progress": 4,
     "backlog": 1
   },
   "session": {
     "branch": "main",
-    "tip": "a82b69e",
+    "tip": "6022269",
     "unpushed": [
-      "0f0ba2c",
-      "1a904a8",
-      "e5626ac",
-      "d34951f",
-      "877f1a3",
-      "c80b383",
-      "b635ac8",
-      "5c669b4",
-      "a82b69e"
+      "6022269"
     ],
     "next_up": "Set ADMIN_API_KEY on the backend, open http://localhost:5100/#/admin and add the first real product from the console: the panel covers every field, but the live catalog is still empty because seed 05 targets a brands.slug column the schema does not have. Separately, paste database/08_atomic_counters_votes_and_dense_ranks.sql into the Supabase SQL editor so PUT /admin/categories/{id}/order and DELETE /admin/categories/{id}/devices/{device_id} run the real RPCs instead of 503 migration_required",
     "pending_verifications": [
@@ -44,7 +36,13 @@
       "Nine local commits (0f0ba2c..a82b69e) await the human push; session.tip is the last functional commit, this tracker commit sits directly on top of it",
       "Catalog is still empty (0 devices, 0 brands, 5 categories): seed 05 cannot run because it targets brands.slug, a column the live schema does not have, so every product in the storefront has to come from the console until that seed is rewritten",
       "Untracked and deliberately uncommitted: README.md, RMDU_Mobiles_Project_Documentation.md, .env.example, frontend/.env.example, frontend/src/lib/, frontend/dist/, and the modified frontend/package.json, package-lock.json and vite.config.js",
-      "AI endpoints answer in keyword/template mode until a real OPENAI_API_KEY is configured"
+      "AI endpoints answer in keyword/template mode until a real OPENAI_API_KEY is configured",
+      "Background video is gated, but only a browser can prove the win: load http://localhost:5100/ cold, then confirm DevTools shows exactly one /media/*.mp4 request on first paint and one more per section only after scrolling toward it",
+      "Pixel-Perfect Verification for RMDU-PERF-001 is still the human pass: the element, className and DOM position are unchanged so no computed value should move, but 360/768/1024/1440 against the section-bg parallax has not been re-captured",
+      "RMDU-PERF-001 gates that did pass: vite build exit 0 (76 modules, 381.54 kB JS / 71.49 kB CSS), zero raw hex in the added lines, zero new CSS classes, and HEAD requests proving Cache-Control on /media (30d + swr), /assets (immutable) and no-cache on /, with Range answering 206",
+      "Four clips are not web-optimised: bgv5, offer, camera and budgetkiller keep their moov atom about 6.8 KB before EOF while bgv1-4 start with moov at offset 52, so a first frame there costs a trailing range request; ffmpeg is not installed in this environment",
+      "public/_headers only takes effect on Netlify and Cloudflare Pages; Vercel and nginx still need the same two rules in their own configuration",
+      "Governance conflict left open on purpose: RMDU-DB-002, RMDU-SYS-001 and RMDU-SYS-002 still carry status in_progress while Rule 04 permits one, and RMDU-PERF-001 now holds that slot; closing or demoting the stale three is the human's call, not something to fabricate here"
     ],
     "last_updated": "2026-10-29",
     "updated_by": "Meet Rabadiya"
@@ -618,6 +616,35 @@
         "Wire idempotency_requests into mutating endpoints when the first retry-sensitive write (checkout or hold claim) ships",
         "Schedule fn_sweep_concurrency_state via pg_cron or the deployment scheduler",
         "RESOLVED by RMDU-API-010: retail.py now calls fn_increment_card_view and fails closed on the expiry parse"
+      ]
+    },
+    {
+      "id": "RMDU-PERF-001",
+      "title": "Gate Background Video Loading and Cache Static Media",
+      "status": "in_progress",
+      "owner": "Meet Rabadiya",
+      "started": "2026-10-29",
+      "finished": null,
+      "log": "main:6022269",
+      "design_match": null,
+      "verified": false,
+      "pushed": false,
+      "key_decisions": [
+        "Measured the cause instead of guessing: five autoplay clips mounted at once put 27.9 MB into one connection on first paint (offer 16.16 MB, bgv5 7.65, bgv4 1.57, bgv3 1.42, bgv2 1.10) and the only clip on screen finished last",
+        "components/LazyVideo.jsx renders the same <video> element with the same className in the same DOM position, so computed layout, object-fit and stacking cannot move; only the moment src is assigned changes",
+        "The observer margin is 600px, so a section buffers one screen early, and playback pauses when the element leaves, releasing the decoder without discarding the buffer",
+        "The hero and the category hero take the priority path, so first paint behaves exactly as before",
+        "A play() interrupted by pause() rejects with AbortError; it is swallowed so fast scrolling never produces a console error",
+        "prefers-reduced-motion gets preload=metadata and one decoded frame, never motion, which closes the single-media-query gap without touching any other animation",
+        "Decorative clips carry aria-hidden, matching the alt=/aria-hidden convention the image fallbacks in the same components already use",
+        "Cache policy splits the two trees: /assets is content-hashed so it is immutable for a year, /media keeps stable filenames because categories.hero_video_url stores them, so it gets 30 days plus stale-while-revalidate, and index.html stays no-cache so a deploy still lands",
+        "Applied twice on purpose: a vite plugin for dev and preview (dev keeps /media revalidating so a replaced clip shows immediately) and public/_headers for hosts that read it"
+      ],
+      "follow_ups": [
+        "Transcoding is the remaining win: 27.9 MB of home-page background video, and bgv5, offer, camera and budgetkiller are not faststart. A 720p pass plus a faststart remux would cut most of it, but ffmpeg is not installed here",
+        "budget killer.mp4 (24.16 MB) and budgetkiller.mp4 (5.96 MB) both exist in public/media and in frontend/assets; confirm which one categories.hero_video_url points at before deleting either",
+        "public/_headers covers Netlify and Cloudflare Pages only; Vercel and nginx need the same two rules written into their own configuration",
+        "Not closed on purpose: verified stays false until a real browser proves one /media request on cold load and a pixel-identical render at 360/768/1024/1440"
       ]
     }
   ]
