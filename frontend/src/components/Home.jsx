@@ -12,9 +12,9 @@ import offerVid from '/media/offer.mp4';
 
 import FeaturedPhones from './sections/FeaturedPhones';
 import LiveCategories from './sections/LiveCategories';
-import HomeFooter from './home/HomeFooter';
 import { CustomCursor, HomeNavbar, HomeSidebar, Preloader, SectionDots } from './home/HomeChrome';
 import LazyVideo from './LazyVideo';
+import AiMatchmakerModal from './quiz/AiMatchmakerModal';
 import { categoryHref, searchHref } from '../lib/api';
 import { useDocumentHead, websiteJsonLd } from '../lib/head';
 import { navigate } from '../lib/router';
@@ -44,6 +44,7 @@ export default function Home() {
   const [isMenuOpen, setIsMenuOpen] = useState(false);
   const [isSearchActive, setIsSearchActive] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
+  const [isQuizOpen, setIsQuizOpen] = useState(false);
 
   /* The home page renders only what `/site/home` returns: category tiles, their
    * members, featured devices and the hero/footer copy. Adding a row in SQL or
@@ -615,9 +616,19 @@ export default function Home() {
             <p className="hero-subtitle">{heroCopy.eyebrow || "Don't Just Upgrade Your Phone"}</p>
             <h1 className="hero-title hero-title--live">{heroCopy.title || 'Upgrade Your Statement'}</h1>
             <p className="hero-description">{heroCopy.subtitle || 'Honest guidance. Full transparency. Zero bias.'}</p>
-            <a href={heroCopy.primary_cta?.href || '#problem'} className="btn-cta magnetic-btn">
-              {heroCopy.primary_cta?.label || 'Discover More'} <span className="arrow">→</span>
-            </a>
+            <div className="hero-actions">
+              <a href={heroCopy.primary_cta?.href || '#problem'} className="btn-cta magnetic-btn">
+                {heroCopy.primary_cta?.label || 'Discover More'} <span className="arrow">→</span>
+              </a>
+              <button
+                type="button"
+                onClick={() => setIsQuizOpen(true)}
+                className="btn-quiz-hero"
+                aria-label="Open AI Recommendation Quiz"
+              >
+                ✨ AI Recommendation Quiz
+              </button>
+            </div>
           </div>
 
           <div className="scroll-indicator">
@@ -750,7 +761,7 @@ export default function Home() {
 
       </main>
 
-      <HomeFooter categories={categories} logoImg={logoImg} />
+      <AiMatchmakerModal isOpen={isQuizOpen} onClose={() => setIsQuizOpen(false)} />
     </>
   );
 }

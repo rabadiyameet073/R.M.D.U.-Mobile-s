@@ -7,21 +7,6 @@ import React from 'react';
 
 import { categoryHref } from '../../lib/api';
 
-const FEATURE_CARDS = [
-  {
-    title: 'Data-Backed Buying Advice',
-    body: 'Every recommendation is based on practical testing, performance benchmarks, and transparent evaluation criteria.',
-  },
-  {
-    title: 'Category-Specific Expertise',
-    body: 'From value devices to flagship performers, we map each model to real user needs and budgets.',
-  },
-  {
-    title: 'Independent & Transparent',
-    body: 'No paid rankings, no hidden influence. Just clear, unbiased guidance to help you buy with confidence.',
-  },
-];
-
 const SOCIAL = [
   {
     label: 'YouTube',
@@ -48,15 +33,6 @@ export default function HomeFooter({ categories, logoImg }) {
       <div className="footer-spacer" aria-hidden="true"></div>
 
       <footer className="footer" id="footer">
-        <div className="footer-features">
-          {FEATURE_CARDS.map((card) => (
-            <div className="footer-feature-card" key={card.title}>
-              <h3>{card.title}</h3>
-              <p>{card.body}</p>
-            </div>
-          ))}
-        </div>
-
         <div className="footer-logo-section">
           <img src={logoImg} alt="RMDU Mobile" className="footer-logo" />
           <p className="footer-tagline">Independent Mobile Intelligence</p>

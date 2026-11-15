@@ -10,6 +10,7 @@
 import React, { useState } from 'react';
 
 import { deviceHref, formatPrice } from '../lib/api';
+import { useCompare } from '../lib/useCompare';
 
 /* Preferred spec order, with the label each chip prints. Keeps `key_specs`
  * (a free-form jsonb column) from dictating the tile's layout. */
@@ -52,11 +53,19 @@ function initials(name = '') {
 
 export default function PhoneCard({ device, rank = null, secondaryScore = null, className = '' }) {
   const [imageFailed, setImageFailed] = useState(false);
+  const { isPinned, togglePin } = useCompare();
   if (!device) return null;
 
   const chips = specChips(device.key_specs);
   const showImage = Boolean(device.image_url) && !imageFailed;
   const score = device.overall_score ?? secondaryScore;
+  const pinned = isPinned(device.id) || isPinned(device.slug);
+
+  const handleCompareClick = (e) => {
+    e.preventDefault();
+    e.stopPropagation();
+    togglePin(device);
+  };
 
   return (
     <article className={`phone-card ${className}`.trim()}>
@@ -78,6 +87,16 @@ export default function PhoneCard({ device, rank = null, secondaryScore = null, 
 
           {rank ? <span className="phone-card-rank">#{rank}</span> : null}
           {device.is_featured ? <span className="phone-card-badge">Editor&rsquo;s pick</span> : null}
+
+          <button
+            type="button"
+            onClick={handleCompareClick}
+            className={`phone-card-compare-btn ${pinned ? 'pinned' : ''}`}
+            aria-label={pinned ? `Remove ${device.name} from comparison` : `Add ${device.name} to comparison`}
+            title={pinned ? 'Remove from comparison' : 'Add to compare'}
+          >
+            {pinned ? '✓ Pinned' : '+ Compare'}
+          </button>
         </div>
 
         <div className="phone-card-body">

@@ -4,6 +4,10 @@ import CategoryPage from './components/CategoryPage';
 import DevicePage from './components/DevicePage';
 import Home from './components/Home';
 import SearchPage from './components/SearchPage';
+import ComparisonDrawer from './components/compare/ComparisonDrawer';
+import ComparisonModal from './components/compare/ComparisonModal';
+import AmbientCanvas from './components/canvas/AmbientCanvas';
+import { CompareProvider } from './lib/useCompare';
 import { useDocumentHead } from './lib/head';
 import { useRoute, useScrollToTopOnRouteChange } from './lib/router';
 
@@ -41,25 +45,30 @@ function App() {
     );
   }
 
-  if (route.kind === 'search') {
-    return <SearchPage initialQuery={route.query} />;
-  }
+  const renderPublicView = () => {
+    if (route.kind === 'search') {
+      return <SearchPage initialQuery={route.query} />;
+    }
+    if (route.kind === 'device') {
+      return <DevicePage identifier={route.identifier} />;
+    }
+    if (route.kind === 'category') {
+      return <CategoryPage slug={route.slug} />;
+    }
+    if (route.kind === 'not_found') {
+      return <NotFound />;
+    }
+    return <Home />;
+  };
 
-  if (route.kind === 'device') {
-    /* An empty identifier still renders the page: it shows the "not found"
-     * state instead of silently falling back to the home page. */
-    return <DevicePage identifier={route.identifier} />;
-  }
-
-  if (route.kind === 'category') {
-    return <CategoryPage slug={route.slug} />;
-  }
-
-  if (route.kind === 'not_found') {
-    return <NotFound />;
-  }
-
-  return <Home />;
+  return (
+    <CompareProvider>
+      <AmbientCanvas />
+      {renderPublicView()}
+      <ComparisonDrawer />
+      <ComparisonModal />
+    </CompareProvider>
+  );
 }
 
 /** Shown while the console chunk downloads. */

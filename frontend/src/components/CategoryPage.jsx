@@ -15,6 +15,7 @@ import LazyVideo from './LazyVideo';
 import Pager from './Pager';
 import PhoneCard from './PhoneCard';
 import SiteNav from './SiteNav';
+import FilterBar from './filters/FilterBar';
 import { breadcrumbJsonLd, useDocumentHead } from '../lib/head';
 import { useApi } from '../lib/useApi';
 
@@ -36,12 +37,18 @@ function hexToRgba(hex, alpha = 1) {
 export default function CategoryPage({ slug }) {
   const [page, setPage] = useState(1);
   const [ranking, setRanking] = useState('manual');
+  const [selectedBrand, setSelectedBrand] = useState('');
+  const [maxPrice, setMaxPrice] = useState(160000);
+  const [sortBy, setSortBy] = useState('relevance');
 
   /* A new slug is a new page: both controls reset rather than carrying a page
    * number that may not exist in the next category. */
   useEffect(() => {
     setPage(1);
     setRanking('manual');
+    setSelectedBrand('');
+    setMaxPrice(160000);
+    setSortBy('relevance');
   }, [slug]);
 
   const { data, error, loading, refetch } = useApi(`/site/categories/${encodeURIComponent(slug)}`, {
@@ -63,6 +70,27 @@ export default function CategoryPage({ slug }) {
   const meta = data?.meta;
   const highlights = data?.highlights || [];
   const path = `/${encodeURIComponent(slug)}`;
+
+  const filteredMembers = useMemo(() => {
+    let list = [...members];
+    if (selectedBrand) {
+      list = list.filter((item) => {
+        const brand = (item.device?.brand?.name || item.device?.brand || '').toLowerCase();
+        return brand === selectedBrand.toLowerCase();
+      });
+    }
+    if (maxPrice < 160000) {
+      list = list.filter((item) => (item.device?.price || 0) <= maxPrice);
+    }
+    if (sortBy === 'price_asc') {
+      list.sort((a, b) => (a.device?.price || 0) - (b.device?.price || 0));
+    } else if (sortBy === 'price_desc') {
+      list.sort((a, b) => (b.device?.price || 0) - (a.device?.price || 0));
+    } else if (sortBy === 'score_desc') {
+      list.sort((a, b) => (b.device?.overall_score || 0) - (a.device?.overall_score || 0));
+    }
+    return list;
+  }, [members, selectedBrand, maxPrice, sortBy]);
 
   /* Module 02 §6: a category with fewer than three ranked phones is thin
    * content, so it stays `noindex, follow` and out of the sitemap until it has
@@ -187,6 +215,21 @@ export default function CategoryPage({ slug }) {
               </div>
             </div>
 
+            <FilterBar
+              selectedBrand={selectedBrand}
+              onBrandChange={setSelectedBrand}
+              maxPrice={maxPrice}
+              onMaxPriceChange={setMaxPrice}
+              sortBy={sortBy}
+              onSortChange={setSortBy}
+              totalResults={filteredMembers.length}
+              onReset={() => {
+                setSelectedBrand('');
+                setMaxPrice(160000);
+                setSortBy('relevance');
+              }}
+            />
+
             <DataState
               loading={loading}
               error={error}
@@ -195,10 +238,10 @@ export default function CategoryPage({ slug }) {
               rows={4}
               label="Loading ranked devices…"
             >
-              {members.length ? (
+              {filteredMembers.length ? (
                 <>
                   <div className="phone-grid">
-                    {members.map((item) => (
+                    {filteredMembers.map((item) => (
                       <PhoneCard
                         key={item.device?.id || `${item.rank}-${item.device?.name}`}
                         device={{ ...item.device, brand_name: item.device?.brand?.name }}
@@ -212,8 +255,8 @@ export default function CategoryPage({ slug }) {
                 </>
               ) : (
                 <EmptyState
-                  title="No devices ranked here yet."
-                  hint="Add members to this category in the admin console and they appear on this page immediately."
+                  title="No devices match these filters."
+                  hint="Try adjusting the budget slider or selecting a different brand filter."
                 />
               )}
             </DataState>

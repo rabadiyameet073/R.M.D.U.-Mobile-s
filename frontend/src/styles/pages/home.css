@@ -6,3 +6,39 @@ body[data-page='home'] {
 body[data-page='home'] .rr-navbar.scrolled {
   background: linear-gradient(to bottom, rgba(0, 0, 0, 0.95) 0%, rgba(0, 0, 0, 0.62) 100%);
 }
+
+.hero-actions {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 16px;
+  flex-wrap: wrap;
+  margin-top: 24px;
+}
+
+.btn-quiz-hero {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  background: rgba(245, 158, 11, 0.15);
+  border: 1px solid rgba(245, 158, 11, 0.4);
+  color: #fbbf24;
+  padding: 12px 24px;
+  border-radius: 9999px;
+  font-size: 0.82rem;
+  font-weight: 600;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  backdrop-filter: blur(12px);
+  cursor: pointer;
+  transition: all 0.3s cubic-bezier(0.16, 1, 0.3, 1);
+  box-shadow: 0 0 20px rgba(245, 158, 11, 0.15);
+}
+
+.btn-quiz-hero:hover {
+  background: #f59e0b;
+  border-color: #f59e0b;
+  color: #000;
+  transform: translateY(-2px) scale(1.02);
+  box-shadow: 0 0 30px rgba(245, 158, 11, 0.45);
+}
