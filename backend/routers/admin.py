@@ -696,7 +696,7 @@ async def _fill_device_relations(
     if payload.scores:
         await db.insert(
             "device_scores",
-            {"device_id": device_id, **payload.scores.model_dump()},
+            {"device_id": device_id, **payload.scores.model_dump(exclude_none=True)},
             columns="id",
         )
     if payload.pros_cons:

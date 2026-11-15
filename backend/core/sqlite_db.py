@@ -909,21 +909,113 @@ class SqliteStorage:
                 );
                 """)
 
+                # ── Triggers ─────────────────────────────────────────────
+                conn.execute("""
+                CREATE TRIGGER IF NOT EXISTS trg_device_scores_ai
+                AFTER INSERT ON device_scores
+                FOR EACH ROW
+                BEGIN
+                    UPDATE device_scores
+                    SET overall_score = ROUND(
+                        NEW.performance_score * 0.25 +
+                        NEW.camera_score      * 0.20 +
+                        NEW.battery_score     * 0.20 +
+                        NEW.display_score     * 0.15 +
+                        NEW.value_score       * 0.10 +
+                        NEW.build_score       * 0.05 +
+                        NEW.software_score    * 0.05,
+                    2)
+                    WHERE id = NEW.id;
+
+                    UPDATE devices
+                    SET overall_score = ROUND(
+                        NEW.performance_score * 0.25 +
+                        NEW.camera_score      * 0.20 +
+                        NEW.battery_score     * 0.20 +
+                        NEW.display_score     * 0.15 +
+                        NEW.value_score       * 0.10 +
+                        NEW.build_score       * 0.05 +
+                        NEW.software_score    * 0.05,
+                    2)
+                    WHERE id = NEW.device_id;
+                END;
+                """)
+
+                conn.execute("""
+                CREATE TRIGGER IF NOT EXISTS trg_device_scores_au
+                AFTER UPDATE OF performance_score, camera_score, battery_score, display_score, value_score, build_score, software_score ON device_scores
+                FOR EACH ROW
+                BEGIN
+                    UPDATE device_scores
+                    SET overall_score = ROUND(
+                        NEW.performance_score * 0.25 +
+                        NEW.camera_score      * 0.20 +
+                        NEW.battery_score     * 0.20 +
+                        NEW.display_score     * 0.15 +
+                        NEW.value_score       * 0.10 +
+                        NEW.build_score       * 0.05 +
+                        NEW.software_score    * 0.05,
+                    2)
+                    WHERE id = NEW.id;
+
+                    UPDATE devices
+                    SET overall_score = ROUND(
+                        NEW.performance_score * 0.25 +
+                        NEW.camera_score      * 0.20 +
+                        NEW.battery_score     * 0.20 +
+                        NEW.display_score     * 0.15 +
+                        NEW.value_score       * 0.10 +
+                        NEW.build_score       * 0.05 +
+                        NEW.software_score    * 0.05,
+                    2)
+                    WHERE id = NEW.device_id;
+                END;
+                """)
+
                 # ── Views ────────────────────────────────────────────────
                 conn.execute("DROP VIEW IF EXISTS vw_category_device_ranks;")
                 conn.execute("""
                 CREATE VIEW vw_category_device_ranks AS
                 SELECT
                     dc.category_id,
+                    c.name          AS category_name,
+                    c.slug          AS category_slug,
                     dc.device_id,
-                    dc.manual_rank,
-                    dc.auto_rank,
+                    d.name          AS device_name,
+                    d.slug          AS device_slug,
+                    d.price,
+                    b.name          AS brand_name,
+                    COALESCE(dc.manual_rank, 1) AS manual_rank,
                     dc.rank_locked,
-                    COALESCE(ds.overall_score, d.overall_score) AS category_score,
-                    d.overall_score
+                    COALESCE(
+                        dc.auto_rank,
+                        DENSE_RANK() OVER (
+                            PARTITION BY dc.category_id
+                            ORDER BY
+                                CASE c.slug
+                                    WHEN 'budget-killer'  THEN ds.value_score
+                                    WHEN 'gaming-guru'    THEN ds.performance_score
+                                    WHEN 'camera-champ'   THEN ds.camera_score
+                                    WHEN 'battery-boss'   THEN ds.battery_score
+                                    WHEN 'goat'           THEN ds.overall_score
+                                    ELSE                       ds.overall_score
+                                END DESC
+                        )
+                    ) AS auto_rank,
+                    CASE c.slug
+                        WHEN 'budget-killer'  THEN ds.value_score
+                        WHEN 'gaming-guru'    THEN ds.performance_score
+                        WHEN 'camera-champ'   THEN ds.camera_score
+                        WHEN 'battery-boss'   THEN ds.battery_score
+                        WHEN 'goat'           THEN ds.overall_score
+                        ELSE                       ds.overall_score
+                    END AS category_score,
+                    ds.overall_score
                 FROM device_categories dc
-                JOIN devices d ON dc.device_id = d.id
-                LEFT JOIN device_scores ds ON d.id = ds.device_id
+                JOIN categories c ON c.id = dc.category_id
+                JOIN devices d ON d.id = dc.device_id
+                LEFT JOIN brands b ON b.id = d.brand_id
+                LEFT JOIN device_scores ds ON ds.device_id = dc.device_id
                 WHERE d.is_active = 1;
                 """)
 
@@ -1263,9 +1355,13 @@ class SqliteStorage:
 
         if value.startswith("eq."):
             val = value[3:]
+            if (val.startswith('"') and val.endswith('"')) or (val.startswith("'") and val.endswith("'")):
+                val = val[1:-1]
             return f"{col} = ?", [val]
         if value.startswith("neq."):
             val = value[4:]
+            if (val.startswith('"') and val.endswith('"')) or (val.startswith("'") and val.endswith("'")):
+                val = val[1:-1]
             return f"{col} != ?", [val]
         if value in ("is.true", "eq.true"):
             return f"{col} = 1", []
@@ -1279,7 +1375,7 @@ class SqliteStorage:
                 return f"{col} IS NOT NULL", []
         if value.startswith("in.("):
             raw = value[4:-1]
-            items = [item.strip() for item in raw.split(",") if item.strip()]
+            items = [item.strip().strip('"').strip("'") for item in raw.split(",") if item.strip()]
             if not items:
                 return "1=0", []
             placeholders = ",".join("?" for _ in items)
@@ -1527,6 +1623,9 @@ class SqliteStorage:
 
             table_info = conn.execute(f"PRAGMA table_info({table})").fetchall()
             valid_cols = {col["name"] for col in table_info}
+            not_null_with_default = {
+                col["name"] for col in table_info if col["notnull"] and col["dflt_value"] is not None
+            }
 
             with conn:
                 for item in items:
@@ -1534,7 +1633,10 @@ class SqliteStorage:
                     if "id" not in data or not data["id"]:
                         data["id"] = str(uuid.uuid4())
 
-                    filtered_data = {k: v for k, v in data.items() if k in valid_cols}
+                    filtered_data = {
+                        k: v for k, v in data.items()
+                        if k in valid_cols and not (v is None and k in not_null_with_default)
+                    }
                     for k, v in list(filtered_data.items()):
                         if isinstance(v, (list, dict)):
                             filtered_data[k] = json.dumps(v)
