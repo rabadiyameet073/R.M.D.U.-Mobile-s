@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 from typing import List, Optional
 from datetime import datetime, timezone
 
@@ -408,22 +409,25 @@ async def activity_feed(
     user: CurrentUser = Depends(get_current_user),
 ) -> dict:
     """Merge recent reviews, alerts and comparisons into one chronological feed."""
-    reviews, alerts, comparisons = (
-        await db.select(
+    # Three independent reads, issued together. The tuple-literal form this
+    # replaced awaited them one after another, costing three round trips for a
+    # screen that only needs the union of the three.
+    reviews, alerts, comparisons = await asyncio.gather(
+        db.select(
             "reviews",
             columns="id,device_id,rating,title,created_at",
             filters={"user_id": f"eq.{user.id}"},
             order="created_at.desc",
             limit=limit,
         ),
-        await db.select(
+        db.select(
             "price_alerts",
             columns="id,device_id,target_price,created_at",
             filters={"user_id": f"eq.{user.id}"},
             order="created_at.desc",
             limit=limit,
         ),
-        await db.select(
+        db.select(
             "comparison_sessions",
             columns="id,device_ids,created_at",
             filters={"user_id": f"eq.{user.id}"},

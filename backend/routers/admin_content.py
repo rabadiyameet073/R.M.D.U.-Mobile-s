@@ -32,7 +32,7 @@ from core.deps import require_admin, require_admin_write
 from core.errors import APIError
 from core.ratelimit import ADMIN_MUTATION
 from core.security import client_ip_from_request
-from core.utils import offset_for, pagination_meta, slugify
+from core.utils import SlugError, offset_for, pagination_meta, slugify
 from schemas.admin import (
     AdminUserOut,
     AdminUserUpdate,
@@ -95,6 +95,23 @@ USER_COLUMNS = (
 def _ip(request: Request) -> Optional[str]:
     """Caller address as audit rows record it (proxy-aware, never a header)."""
     return client_ip_from_request(request)
+
+
+def _slug_or_422(name: str) -> str:
+    """Slugify a human name, or explain that the caller must supply one.
+
+    `slugify` raises for names with no letters or digits. Letting that escape as
+    a 500 hid the real problem: the category is unreachable at any guessable URL.
+    """
+    try:
+        return slugify(name)
+    except SlugError as exc:
+        raise APIError(
+            422,
+            "slug_required",
+            "That name cannot be turned into a URL slug; supply an explicit slug.",
+            {"field": "slug"},
+        ) from exc
 
 
 async def _category_projection() -> str:
@@ -176,7 +193,7 @@ async def list_categories() -> List[dict]:
 )
 async def create_category(payload: CategoryCreate, request: Request) -> dict:
     values = await _strip_unavailable_copy(payload.model_dump())
-    values["slug"] = values.get("slug") or slugify(payload.name)
+    values["slug"] = values.get("slug") or _slug_or_422(payload.name)
     try:
         rows = await db.insert("categories", values, columns=await _category_projection())
     except DataAccessError as exc:
@@ -210,7 +227,7 @@ async def update_category(
     updates = await _strip_unavailable_copy(payload.model_dump(exclude_unset=True))
     expected_version = updates.pop("version", None)
     if "slug" in updates and not updates["slug"]:
-        updates["slug"] = slugify(updates.get("name") or existing["name"])
+        updates["slug"] = _slug_or_422(updates.get("name") or existing["name"])
     if not updates:
         return existing
 

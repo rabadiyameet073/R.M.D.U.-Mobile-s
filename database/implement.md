@@ -37,10 +37,30 @@ psql -U postgres -d rmdu_mobiles -f 07_concurrency_holds_and_versions.sql
 # batch reorder. Apply BEFORE deploying the backend that calls those RPCs.
 psql -U postgres -d rmdu_mobiles -f 08_atomic_counters_votes_and_dense_ranks.sql
 
-# Step 8 (Optional - Demo Testing Only): Sample phones, specs & category rankings
-# NOTE: 05_seed_catalog_phones.sql still targets brands.slug, which the live schema
-# does not have — it aborts on the first INSERT. Seed through POST /admin/brands and
-# POST /admin/devices instead until the seed is reconciled.
+# Step 8: Storefront copy columns, site_settings, public-copy RLS and the seed
+psql -U postgres -d rmdu_mobiles -f 09_storefront_copy_and_site_settings.sql
+
+# Step 9: RLS hardening - closes role self-promotion, review self-approval,
+# anonymous session sharing and card enumeration. Do not skip on a public project.
+psql -U postgres -d rmdu_mobiles -f 10_rls_hardening.sql
+
+# Step 10: Aggregate views/RPCs, pgvector ordering, audit_log.actor_label and the
+# pg_cron sweep. Apply BEFORE deploying the backend that probes for these RPCs;
+# without them every P1/P2/P5/P7 path silently runs its slow fallback.
+psql -U postgres -d rmdu_mobiles -f 11_aggregate_rpcs_and_vector_search.sql
+
+# Step 11: Shared rate-limit counters (public.rate_limit_counters plus three
+# RPCs). Required before running more than one uvicorn worker with
+# RATE_LIMIT_STORE=postgres; a single worker may skip it and keep counting
+# in process memory.
+psql -U postgres -d rmdu_mobiles -f 12_shared_rate_limit_store.sql
+
+# Step 12 (Optional - Demo Testing Only): Sample phones, specs & category rankings.
+# Uses `brands.name` and `devices.launch_date` (there is no brands.slug), and
+# re-running it only refreshes its own rows.
+# Without a psql connection, seed the same demo rows over REST instead:
+#   cd ../backend && python scripts/seed_demo_catalog.py --dry-run
+#   cd ../backend && python scripts/seed_demo_catalog.py
 # psql -U postgres -d rmdu_mobiles -f 05_seed_catalog_phones.sql
 
 # 4. Verify
@@ -359,6 +379,9 @@ COMMIT;
 ### Future Scaling
 
 ```bash
+# Request budgets already share state through Postgres (migration 12), so
+# horizontal scaling no longer needs Redis for rate limiting.
+
 # Add Redis for caching top recommendations
 # (invalidate on device_scores update or user_profile change)
 
@@ -388,6 +411,8 @@ DATABASE_URL=postgresql://user:pass@localhost:5432/rmdu_mobiles
 OPENAI_API_KEY=sk-...          # for embeddings + AI chat
 EMBEDDING_MODEL=text-embedding-3-small
 EMBEDDING_DIMENSIONS=1536
+RATE_LIMIT_STORE=memory        # postgres after migration 12, when APP_WORKERS > 1
+APP_WORKERS=1                  # uvicorn also reads WEB_CONCURRENCY
 ```
 
 ---

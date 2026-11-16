@@ -2,7 +2,8 @@
 
 A single FastAPI service in front of the live Supabase database (PostgREST +
 GoTrue). Read endpoints are public; user endpoints require a Supabase access
-token; the admin surface requires X-Admin-Key.
+token; the admin surface requires a per-operator `X-Admin-Token` (minted by
+`POST /admin/session`) or the shared `X-Admin-Key` as break-glass.
 """
 
 from __future__ import annotations
@@ -29,6 +30,7 @@ from core.utils import as_float
 from routers import (
     admin,
     admin_content,
+    admin_session,
     admin_site,
     ai,
     brands,
@@ -88,7 +90,11 @@ OPENAPI_TAGS = [
     },
     {
         "name": "admin",
-        "description": "X-Admin-Key gated reads and writes for the catalog console; every mutation is audited.",
+        "description": (
+            "Admin credential (`POST /admin/session` for a per-operator token, or "
+            "the shared key) gated reads and writes for the catalog console; "
+            "every mutation is audited with the operator that issued it."
+        ),
     },
 ]
 logging.basicConfig(
@@ -100,13 +106,24 @@ logger = logging.getLogger("rmdu.api")
 
 @asynccontextmanager
 async def lifespan(_: FastAPI):
+    # Fail here, where the operator can see it, instead of answering every
+    # request against a half-configured data plane.
+    settings.require_data_plane()
+    # Budgets that are counted per process multiply by the worker count. One
+    # worker is fine on memory counters; anything else needs migration 12's
+    # shared store, and production says so at startup instead of quietly
+    # granting N times every allowance.
+    topology_warning = settings.check_rate_limit_topology()
+    if topology_warning:
+        logger.warning(topology_warning)
     logger.info(
-        "Starting RMDU API v%s env=%s db=%s ai=%s admin=%s",
+        "Starting RMDU API v%s env=%s db=%s ai=%s admin=%s operators=%d",
         APP_VERSION,
         settings.app_env,
         settings.supabase_url,
         settings.ai_enabled,
         settings.admin_enabled,
+        len(settings.admin_operator_secrets),
     )
     yield
     await db.close()
@@ -125,6 +142,11 @@ app = FastAPI(
     # surface: they are served outside production unless ENABLE_DOCS=true.
     docs_url="/docs" if settings.docs_enabled else None,
     redoc_url="/redoc" if settings.docs_enabled else None,
+    # Deliberate exception: the OpenAPI document itself stays reachable. The
+    # admin console generates its forms from these component schemas
+    # (frontend/src/admin/api.js `loadSchemas`), so gating it would break the
+    # console on every deployment. It exposes field names and types, never data,
+    # and every write behind it still needs an admin credential.
     openapi_url=f"{settings.api_prefix}/openapi.json",
     openapi_tags=OPENAPI_TAGS,
     lifespan=lifespan,
@@ -134,8 +156,14 @@ app = FastAPI(
 # it, so the last one added is the outermost layer. Requests therefore pass
 # through, outermost first: CORS -> host allowlist -> headers -> origin guard ->
 # body cap -> request context -> idempotency -> application.
-app.add_middleware(RequestContextMiddleware)
+#
+# Registration order is the reverse of that list: idempotency is added before
+# the request context so the context wraps it. When they were the other way
+# round an idempotency short-circuit (428/409/422) was returned *above* the
+# request context, so those responses carried no `x-request-id` and no cache
+# policy — exactly the responses a support ticket needs to trace.
 app.add_middleware(IdempotencyMiddleware)
+app.add_middleware(RequestContextMiddleware)
 app.add_middleware(BodySizeLimitMiddleware)
 app.add_middleware(OriginGuardMiddleware)
 if settings.security_headers:
@@ -162,6 +190,7 @@ app.add_middleware(
         "Idempotency-Key",
         "If-Match",
         "X-Admin-Key",
+        "X-Admin-Token",
         "X-Request-ID",
     ],
     expose_headers=["X-Request-ID", "X-Response-Time-Ms", "Retry-After", "Idempotent-Replayed"],
@@ -306,6 +335,7 @@ for module in (
     ai,
     me,
     admin,
+    admin_session,
     admin_content,
     admin_site,
 ):

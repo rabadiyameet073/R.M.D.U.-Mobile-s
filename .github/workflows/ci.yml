@@ -1,0 +1,71 @@
+# The gate that was missing.
+#
+# Both jobs are offline on purpose. The backend suite runs against
+# `httpx.MockTransport` (see backend/tests/conftest.py), so CI needs no Supabase
+# project, no bearer token and no `ADMIN_API_KEY` — which is the only reason a
+# suite like this can run on every pull request. The scripts in
+# `backend/scripts/` that *do* need a live project stay manual.
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  backend:
+    name: Backend — ruff + pytest
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+          cache: pip
+          cache-dependency-path: |
+            backend/requirements.txt
+            backend/requirements-dev.txt
+
+      - name: Install dependencies
+        working-directory: backend
+        run: pip install -r requirements-dev.txt
+
+      - name: Lint
+        working-directory: backend
+        run: ruff check .
+
+      - name: Test
+        working-directory: backend
+        run: pytest
+
+  frontend:
+    name: Frontend — production build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Install dependencies
+        working-directory: frontend
+        run: npm ci
+
+      # No VITE_* secrets are needed: the build inlines whatever env is present
+      # and every value is a public URL or a publishable key. A build that needs
+      # a secret to succeed is a build that cannot run on a pull request.
+      - name: Build
+        working-directory: frontend
+        run: npm run build

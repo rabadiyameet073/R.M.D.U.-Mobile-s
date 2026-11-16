@@ -8,11 +8,19 @@ Supabase secret keys are refused when the client looks like a browser.
 
 from __future__ import annotations
 
-from typing import Any, Dict, List, Optional
+import asyncio
+import base64
+import hashlib
+import json
+import logging
+import time
+from typing import Any, Dict, List, Optional, Tuple
 
 import httpx
 
 from core.config import settings
+
+logger = logging.getLogger("rmdu.db")
 
 
 class DataAccessError(Exception):
@@ -61,8 +69,15 @@ class QueryResult:
 class SupabaseGateway:
     """Thin, typed wrapper over PostgREST + GoTrue."""
 
+    #: How long a validated access token is trusted before GoTrue is asked
+    #: again. Clamped to the token's own `exp`; a revoked token can outlive this
+    #: window, which is the same trade every JWT cache makes.
+    AUTH_CACHE_MAX_SECONDS = 300.0
+
     def __init__(self) -> None:
         self._client: Optional[httpx.AsyncClient] = None
+        self._auth_client: Optional[httpx.AsyncClient] = None
+        self._token_cache: Dict[str, Tuple[dict, float]] = {}
 
     @property
     def client(self) -> httpx.AsyncClient:
@@ -74,6 +89,9 @@ class SupabaseGateway:
                 )
             self._client = httpx.AsyncClient(
                 timeout=settings.request_timeout,
+                # One pooled client for the process: a fresh client per request
+                # paid a TLS handshake for every authenticated call.
+                limits=httpx.Limits(max_connections=100, max_keepalive_connections=20),
                 headers={
                     "apikey": settings.supabase_secret_key,
                     "Authorization": f"Bearer {settings.supabase_secret_key}",
@@ -84,10 +102,24 @@ class SupabaseGateway:
             )
         return self._client
 
+    @property
+    def auth_client(self) -> httpx.AsyncClient:
+        """Pooled client for GoTrue token validation (same pool, own identity)."""
+        if self._auth_client is None:
+            self._auth_client = httpx.AsyncClient(
+                timeout=settings.request_timeout,
+                limits=httpx.Limits(max_connections=50, max_keepalive_connections=10),
+                headers={"User-Agent": settings.server_user_agent},
+            )
+        return self._auth_client
+
     async def close(self) -> None:
-        if self._client is not None:
-            await self._client.aclose()
-            self._client = None
+        for client in (self._client, self._auth_client):
+            if client is not None:
+                await client.aclose()
+        self._client = None
+        self._auth_client = None
+        self._token_cache.clear()
 
     # ── internals ───────────────────────────────────────────────
     @staticmethod
@@ -135,7 +167,7 @@ class SupabaseGateway:
         if count:
             headers["Prefer"] = f"{headers.get('Prefer', '') + ',' if headers.get('Prefer') else ''}count=exact"
 
-        response = await self.client.request(
+        response = await self._send(
             method,
             f"{settings.rest_url}{path}",
             params=params,
@@ -145,6 +177,56 @@ class SupabaseGateway:
         if response.status_code >= 400:
             raise self._parse_error(response)
         return response
+
+    async def _send(
+        self,
+        method: str,
+        url: str,
+        *,
+        params: Optional[dict] = None,
+        json: Any = None,
+        headers: Optional[dict] = None,
+        client: Optional[httpx.AsyncClient] = None,
+    ) -> httpx.Response:
+        """One request, retried on transient failures.
+
+        A GoTrue or PostgREST blip used to surface as a generic 500. Reads and
+        connect failures are retried; a *write* is only retried when the
+        connection was never established, because a 5xx after the statement
+        landed is ambiguous and duplicating it would be worse than reporting it.
+        The final failure is a `DataAccessError(502)`, which the error contract
+        answers as `upstream_unavailable` with a `Retry-After`.
+        """
+        sender = client or self.client
+        attempts = max(int(settings.upstream_retries), 0) + 1
+        read_only = method.upper() == "GET"
+        last_error: Optional[BaseException] = None
+        for attempt in range(attempts):
+            try:
+                response = await sender.request(
+                    method, url, params=params, json=json, headers=headers
+                )
+            except httpx.HTTPError as exc:
+                last_error = exc
+                # A write whose connection was never opened cannot have landed.
+                retryable = read_only or isinstance(
+                    exc, (httpx.ConnectError, httpx.ConnectTimeout)
+                )
+            else:
+                if response.status_code < 500 or attempt == attempts - 1 or not read_only:
+                    return response
+                last_error = DataAccessError(
+                    response.status_code, response.reason_phrase or "upstream failure"
+                )
+                retryable = True
+            if not retryable or attempt == attempts - 1:
+                break
+            await asyncio.sleep(0.1 * (2**attempt))
+        if isinstance(last_error, DataAccessError):
+            raise last_error
+        raise DataAccessError(
+            502, f"upstream data service unreachable ({type(last_error).__name__})"
+        ) from last_error
 
     # ── queries ─────────────────────────────────────────────────
     async def select(
@@ -216,22 +298,65 @@ class SupabaseGateway:
         return response.json()
 
     # ── auth ────────────────────────────────────────────────────
+    def _cached_user(self, key: str) -> Optional[dict]:
+        entry = self._token_cache.get(key)
+        if entry is None:
+            return None
+        payload, expires_at = entry
+        if expires_at <= time.monotonic():
+            self._token_cache.pop(key, None)
+            return None
+        return payload
+
+    @staticmethod
+    def _token_lifetime(token: str) -> float:
+        """Clamp the cache window to the token's own expiry, when it has one."""
+        clamp = SupabaseGateway.AUTH_CACHE_MAX_SECONDS
+        try:
+            claims = token.split(".")[1]
+            claims += "=" * (-len(claims) % 4)
+            payload = json.loads(base64.urlsafe_b64decode(claims))
+            remaining = float(payload.get("exp", 0)) - time.time()
+            if remaining > 0:
+                return min(clamp, max(remaining, 30.0))
+        except (IndexError, ValueError, TypeError):
+            pass
+        return clamp
+
     async def get_auth_user(self, access_token: str) -> dict:
-        """Validate a user access token against GoTrue (works with any JWT alg)."""
+        """Validate a user access token against GoTrue (works with any JWT alg).
+
+        The answer is cached for a few minutes keyed by a hash of the token, so
+        a signed-in visitor is not paying a GoTrue round trip — and a TLS
+        handshake — on every single request of a session.
+        """
         if not settings.supabase_publishable_key:
             raise DataAccessError(500, "SUPABASE_PUBLISHABLE_KEY / SUPABASE_ANON_KEY is not configured")
-        async with httpx.AsyncClient(timeout=settings.request_timeout) as client:
-            response = await client.get(
-                f"{settings.auth_url}/user",
-                headers={
-                    "apikey": settings.supabase_publishable_key,
-                    "Authorization": f"Bearer {access_token}",
-                    "User-Agent": settings.server_user_agent,
-                },
-            )
+        key = hashlib.sha256(access_token.encode("utf-8")).hexdigest()[:40]
+        cached = self._cached_user(key)
+        if cached is not None:
+            return cached
+
+        response = await self._send(
+            "GET",
+            f"{settings.auth_url}/user",
+            headers={
+                "apikey": settings.supabase_publishable_key,
+                "Authorization": f"Bearer {access_token}",
+                "User-Agent": settings.server_user_agent,
+            },
+            client=self.auth_client,
+        )
         if response.status_code != 200:
             raise DataAccessError(401, "Invalid or expired access token")
-        return response.json()
+        payload = response.json()
+        self._token_cache[key] = (payload, time.monotonic() + self._token_lifetime(access_token))
+        if len(self._token_cache) > 2000:
+            now = time.monotonic()
+            self._token_cache = {
+                item: value for item, value in self._token_cache.items() if value[1] > now
+            }
+        return payload
 
 
 db = SupabaseGateway()

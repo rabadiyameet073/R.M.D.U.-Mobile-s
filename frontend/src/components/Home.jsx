@@ -1,10 +1,9 @@
 import React, { useEffect, useRef, useState } from 'react';
 import gsap from 'gsap';
 import { ScrollTrigger } from 'gsap/ScrollTrigger';
-import Lenis from '@studio-freight/lenis';
 
 import logoImg from '/media/logo.png';
-import logo2Img from '../../assets/logo_2_bg_fornav.png';
+import logo2Img from '/media/logo_2_bg_fornav.png';
 import bgv5 from '/media/bgv5.mp4';
 import bgv3 from '/media/bgv3.mp4';
 import bgv4 from '/media/bgv4.mp4';
@@ -13,8 +12,12 @@ import offerVid from '/media/offer.mp4';
 
 import FeaturedPhones from './sections/FeaturedPhones';
 import LiveCategories from './sections/LiveCategories';
+import HomeFooter from './home/HomeFooter';
+import { CustomCursor, HomeNavbar, HomeSidebar, Preloader, SectionDots } from './home/HomeChrome';
 import LazyVideo from './LazyVideo';
-import { categoryHref } from '../lib/api';
+import { categoryHref, searchHref } from '../lib/api';
+import { useDocumentHead, websiteJsonLd } from '../lib/head';
+import { navigate } from '../lib/router';
 import { useApi } from '../lib/useApi';
 
 gsap.registerPlugin(ScrollTrigger);
@@ -52,6 +55,22 @@ export default function Home() {
   const featured = home?.featured || [];
   const stats = home?.stats || {};
 
+  /* The shell is one document for every route, so the home page has to claim its
+   * own title, description and structured data or a deep link inherits them.
+   * The copy comes from the `site` / `hero` settings rows, not from this file. */
+  const siteName = siteSettings.site?.name || 'RMDU Mobiles';
+  const siteTagline = siteSettings.site?.tagline || 'Find the right phone, not the newest one.';
+
+  useDocumentHead({
+    title: `${siteName} — ${siteTagline}`,
+    brandSuffix: false,
+    description:
+      heroCopy.subtitle ||
+      'Score-driven phone recommendations for the Indian market. Real benchmarks, zero brand deals, and one clear answer to which phone you should actually buy.',
+    path: '/',
+    jsonLd: websiteJsonLd(),
+  });
+
   useEffect(() => {
     /* ══════════════════════════════════════════════════════════
        PRELOADER → NAVBAR LOGO TRANSITION
@@ -62,6 +81,20 @@ export default function Home() {
     const preloaderTag = preloaderTagRef.current;
     const header = headerRef.current;
     const navLogoImg = navLogoImgRef.current;
+
+    /* Motion-sensitive visitors get the finished page, not the choreography: no
+     * preloader flight, no cursor chase, no scroll reveals. Doing this in JS is
+     * the only way it works — a CSS media query cannot stop a GSAP timeline that
+     * sets `opacity: 0` inline and waits for a scroll trigger. */
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      if (preloader) preloader.style.display = 'none';
+      if (header) header.classList.add('visible');
+      if (sectionDotsRef.current) sectionDotsRef.current.classList.add('visible');
+      const onScroll = () => header?.classList.toggle('scrolled', window.scrollY > 50);
+      window.addEventListener('scroll', onScroll);
+      return () => window.removeEventListener('scroll', onScroll);
+    }
+
     const forceNavbarVisibleTimer = setTimeout(() => {
       if (header) header.classList.add('visible');
     }, 1800);
@@ -369,7 +402,7 @@ export default function Home() {
     e.preventDefault();
     const query = searchQuery.trim();
     if (!query) return;
-    window.location.hash = `#/search/${encodeURIComponent(query)}`;
+    navigate(searchHref(query));
     setIsSearchActive(false);
   };
 
@@ -504,6 +537,12 @@ export default function Home() {
       }, '-=0.1');
   }, [isSearchActive]);
 
+  /* ── Handlers ── */
+  const scrollToHero = () => {
+    const section = document.getElementById('hero');
+    if (section) section.scrollIntoView({ behavior: 'smooth' });
+  };
+
   /* Navigation is derived from the live categories, so publishing one adds a
    * menu entry in the same visit. */
   const menuLinks = [
@@ -512,13 +551,9 @@ export default function Home() {
       href: categoryHref(category),
       tag: category.device_count ? `${category.device_count} devices` : 'Guide',
     })),
-    { label: 'Search Phones', href: '#/search/', tag: 'Find' },
+    { label: 'Search Phones', href: '/search', tag: 'Find' },
     { label: 'Contact Us', href: '#footer', tag: 'Support' },
   ];
-
-  const handleNavLinkClick = () => {
-    setIsMenuOpen(false);
-  };
 
   /* ── Section dot click handler ── */
   const sectionIds = ['hero', 'problem', 'categories', 'trust', 'offers'];
@@ -533,146 +568,38 @@ export default function Home() {
       <div className="film-grain" aria-hidden="true"></div>
 
       {/* ═══ Preloader ═══ */}
-      <div className="preloader" id="preloader" ref={preloaderRef}>
-        <img src={logoImg} alt="RMDU" className="preloader-logo-img" id="preloader-logo" ref={preloaderLogoRef} />
-        <div className="preloader-bar" id="preloader-bar" ref={preloaderBarRef}></div>
-        <p className="preloader-tagline" id="preloader-tagline" ref={preloaderTagRef}>Upgrade Your Statement</p>
-      </div>
+      <Preloader
+        containerRef={preloaderRef}
+        logoRef={preloaderLogoRef}
+        barRef={preloaderBarRef}
+        tagRef={preloaderTagRef}
+        logoImg={logoImg}
+      />
 
-      {/* ═══ Custom Cursor — RR Style ═══ */}
-      <div className="cursor-dot" id="cursor-dot" ref={cursorDotRef}></div>
-      <div className="cursor-ring" id="cursor-ring" ref={cursorRingRef}></div>
+      <CustomCursor dotRef={cursorDotRef} ringRef={cursorRingRef} />
 
-      {/* ═══ Section Dots — RR Side Navigation ═══ */}
-      <ul className="rrmc-carousel-pagination" id="section-dots" ref={sectionDotsRef}>
-        {sectionIds.map((id, index) => (
-          <li key={id} className="rrmc-carousel-nav-item">
-            <button
-              className={index === 0 ? 'active' : ''}
-              onClick={() => handleDotClick(index)}
-              aria-label={`Go to ${id} section`}
-            />
-          </li>
-        ))}
-      </ul>
+      <SectionDots containerRef={sectionDotsRef} sections={sectionIds} onSelect={handleDotClick} />
 
-      {/* ═══ Animated Navbar ═══ */}
-      <nav className={`rr-navbar ${isSearchActive ? 'search-active' : ''}`} id="navbar" ref={headerRef}>
-        {/* Left: Menu */}
-        <div className="nav-left" onClick={handleMenuToggle} style={{ cursor: 'pointer' }}>
-          {/* Premium Animated Hamburger */}
-          <div className={`premium-hamburger ${isMenuOpen ? 'open' : ''}`}>
-            <span className="line top"></span>
-            <span className="line mid"></span>
-            <span className="line bot"></span>
-          </div>
-          <span className="menu-text-wrapper">
-            <span className="menu-text" ref={menuTextRef}>
-              {isMenuOpen ? 'CLOSE' : 'MENU'}
-            </span>
-          </span>
-        </div>
+      <HomeNavbar
+        headerRef={headerRef}
+        menuTextRef={menuTextRef}
+        navLogoImgRef={navLogoImgRef}
+        searchToggleRef={searchToggleRef}
+        searchPanelRef={searchPanelRef}
+        searchInputRef={searchInputRef}
+        logoImg={logoImg}
+        logo2Img={logo2Img}
+        isMenuOpen={isMenuOpen}
+        isSearchActive={isSearchActive}
+        searchQuery={searchQuery}
+        onMenuToggle={handleMenuToggle}
+        onSearchToggle={handleSearchToggle}
+        onSearchSubmit={handleSearchSubmit}
+        onQueryChange={setSearchQuery}
+        onHome={scrollToHero}
+      />
 
-        {/* Center: Logos */}
-        <div className="nav-center" style={{ cursor: 'pointer' }} onClick={() => { const section = document.getElementById('hero'); if (section) section.scrollIntoView({ behavior: 'smooth' }); }}>
-          <div className="logo-slicer" ref={navLogoImgRef}>
-            {/* Primary Logo Slices */}
-            {[0, 1, 2, 3, 4].map(i => (
-              <div
-                key={`p-${i}`}
-                className={`logo-slice primary-slice slice-${i}`}
-                style={{ 
-                  clipPath: `inset(${i * 20}% 0 ${100 - (i + 1) * 20}% 0)`,
-                  backgroundImage: `url(${logoImg})`
-                }}
-              />
-            ))}
-            
-            {/* Secondary Logo Slices */}
-            {[0, 1, 2, 3, 4].map(i => (
-              <div
-                key={`s-${i}`}
-                className={`logo-slice secondary-slice slice-${i}`}
-                style={{ 
-                  clipPath: `inset(${i * 20}% 0 ${100 - (i + 1) * 20}% 0)`,
-                  backgroundImage: `url(${logo2Img})`
-                }}
-              />
-            ))}
-          </div>
-        </div>
-
-        {/* Right: Animated Search */}
-        <div className={`nav-right ${isSearchActive ? 'active' : ''}`}>
-          <button
-            type="button"
-            className="search-toggle"
-            onClick={handleSearchToggle}
-            aria-label={isSearchActive ? 'Close Search' : 'Open Search'}
-            aria-expanded={isSearchActive}
-            aria-controls="nav-search-panel"
-            ref={searchToggleRef}
-          >
-            <svg className="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5">
-              <path d="M21 21l-5.197-5.197m0 0A7.5 7.5 0 105.196 5.196a7.5 7.5 0 0010.607 10.607z" strokeLinecap="square" />
-            </svg>
-            <span className="search-label-switch" aria-hidden="true">
-              <span className="search-label search-label-open">Search</span>
-              <span className="search-label search-label-close">Close Search</span>
-            </span>
-          </button>
-        </div>
-
-        <div
-          id="nav-search-panel"
-          className={`nav-search-panel ${isSearchActive ? 'active' : ''}`}
-          ref={searchPanelRef}
-        >
-          <form className="nav-search-form" onSubmit={handleSearchSubmit}>
-            <label htmlFor="nav-search-input" className="sr-only">Search phones</label>
-            <input
-              id="nav-search-input"
-              className="nav-search-input"
-              ref={searchInputRef}
-              type="text"
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Search by model, category, battery, camera..."
-              autoComplete="off"
-            />
-            <button type="submit" className="nav-search-submit">Find</button>
-          </form>
-        </div>
-      </nav>
-
-      {/* ═══ Transparent Black Overlay ═══ */}
-      <div className={`sidebar-overlay ${isMenuOpen ? 'open' : ''}`} id="overlay" onClick={handleMenuToggle}></div>
-
-      {/* ═══ Sliding Sidebar ═══ */}
-      <aside className={`sidebar ${isMenuOpen ? 'open' : ''}`} id="sidebar">
-        {/* Header area for the CLOSE button */}
-        <div className="sidebar-header">
-          <div className="sidebar-eyebrow">RMDU Navigation</div>
-          <div className="close-btn" id="closeMenu" onClick={handleMenuToggle}>
-            <span className="close-icon">&#10005;</span>
-            <span>Close</span>
-          </div>
-        </div>
-
-        {/* The Menu Links */}
-        <ul className="sidebar-menu">
-          {menuLinks.map((item, index) => (
-            <li key={item.label}>
-              <a href={item.href} onClick={handleNavLinkClick}>
-                <span className="sidebar-item-meta">{String(index + 1).padStart(2, '0')} • {item.tag}</span>
-                <span className="sidebar-item-label">{item.label}</span>
-              </a>
-            </li>
-          ))}
-        </ul>
-
-        <div className="sidebar-footer-note">Curated guides with zero-bias recommendations.</div>
-      </aside>
+      <HomeSidebar isMenuOpen={isMenuOpen} onToggle={handleMenuToggle} links={menuLinks} />
 
       {/* ═══ Main Content ═══ */}
       <main id="main-content" className="main-content">
@@ -754,7 +681,7 @@ export default function Home() {
                   ? `${stats.devices} devices across ${stats.categories} categories — ranked by how they actually perform.`
                   : undefined
               }
-              action={{ label: 'Search the catalog', href: '#/search/' }}
+              action={{ label: 'Search the catalog', href: '/search' }}
             />
           </div>
         </section>
@@ -823,68 +750,7 @@ export default function Home() {
 
       </main>
 
-      {/* The invisible spacer for the fixed revealing footer */}
-      <div className="footer-spacer" aria-hidden="true"></div>
-
-      {/* ═══ Footer — Rolls-Royce Style ═══ */}
-      <footer className="footer" id="footer">
-        {/* Feature cards row */}
-        <div className="footer-features">
-          <div className="footer-feature-card">
-            <h3>Data-Backed Buying Advice</h3>
-            <p>Every recommendation is based on practical testing, performance benchmarks, and transparent evaluation criteria.</p>
-          </div>
-          <div className="footer-feature-card">
-            <h3>Category-Specific Expertise</h3>
-            <p>From value devices to flagship performers, we map each model to real user needs and budgets.</p>
-          </div>
-          <div className="footer-feature-card">
-            <h3>Independent & Transparent</h3>
-            <p>No paid rankings, no hidden influence. Just clear, unbiased guidance to help you buy with confidence.</p>
-          </div>
-        </div>
-
-        {/* Centered logo */}
-        <div className="footer-logo-section">
-          <img src={logoImg} alt="RMDU Mobile" className="footer-logo" />
-          <p className="footer-tagline">Independent Mobile Intelligence</p>
-        </div>
-
-        {/* Link rows */}
-        <div className="footer-link-rows">
-          {categories.map((category) => (
-            <a key={category.id} href={categoryHref(category)}>
-              {category.name}
-            </a>
-          ))}
-          <a href="#/search/">Search</a>
-          <a href="#trust">About Us</a>
-          <a href="mailto:contact@rmdumobile.com">Contact</a>
-          <a href="#footer">Business Enquiries</a>
-          <a href="#offers">Offers</a>
-        </div>
-
-        {/* Social icons */}
-        <div className="footer-social">
-          <a href="#" aria-label="YouTube">
-            <svg viewBox="0 0 24 24"><path d="M23.498 6.186a3.016 3.016 0 0 0-2.122-2.136C19.505 3.545 12 3.545 12 3.545s-7.505 0-9.377.505A3.017 3.017 0 0 0 .502 6.186C0 8.07 0 12 0 12s0 3.93.502 5.814a3.016 3.016 0 0 0 2.122 2.136c1.871.505 9.376.505 9.376.505s7.505 0 9.377-.505a3.015 3.015 0 0 0 2.122-2.136C24 15.93 24 12 24 12s0-3.93-.502-5.814zM9.545 15.568V8.432L15.818 12l-6.273 3.568z" /></svg>
-          </a>
-          <a href="#" aria-label="Instagram">
-            <svg viewBox="0 0 24 24"><path d="M12 2.163c3.204 0 3.584.012 4.85.07 3.252.148 4.771 1.691 4.919 4.919.058 1.265.069 1.645.069 4.849 0 3.205-.012 3.584-.069 4.849-.149 3.225-1.664 4.771-4.919 4.919-1.266.058-1.644.07-4.85.07-3.204 0-3.584-.012-4.849-.07-3.26-.149-4.771-1.699-4.919-4.92-.058-1.265-.07-1.644-.07-4.849 0-3.204.013-3.583.07-4.849.149-3.227 1.664-4.771 4.919-4.919 1.266-.057 1.645-.069 4.849-.069zM12 0C8.741 0 8.333.014 7.053.072 2.695.272.273 2.69.073 7.052.014 8.333 0 8.741 0 12c0 3.259.014 3.668.072 4.948.2 4.358 2.618 6.78 6.98 6.98C8.333 23.986 8.741 24 12 24c3.259 0 3.668-.014 4.948-.072 4.354-.2 6.782-2.618 6.979-6.98.059-1.28.073-1.689.073-4.948 0-3.259-.014-3.667-.072-4.947-.196-4.354-2.617-6.78-6.979-6.98C15.668.014 15.259 0 12 0zm0 5.838a6.162 6.162 0 1 0 0 12.324 6.162 6.162 0 0 0 0-12.324zM12 16a4 4 0 1 1 0-8 4 4 0 0 1 0 8zm6.406-11.845a1.44 1.44 0 1 0 0 2.881 1.44 1.44 0 0 0 0-2.881z" /></svg>
-          </a>
-          <a href="#" aria-label="LinkedIn">
-            <svg viewBox="0 0 24 24"><path d="M20.447 20.452h-3.554v-5.569c0-1.328-.027-3.037-1.852-3.037-1.853 0-2.136 1.445-2.136 2.939v5.667H9.351V9h3.414v1.561h.046c.477-.9 1.637-1.85 3.37-1.85 3.601 0 4.267 2.37 4.267 5.455v6.286zM5.337 7.433a2.062 2.062 0 0 1-2.063-2.065 2.064 2.064 0 1 1 2.063 2.065zm1.782 13.019H3.555V9h3.564v11.452zM22.225 0H1.771C.792 0 0 .774 0 1.729v20.542C0 23.227.792 24 1.771 24h20.451C23.2 24 24 23.227 24 22.271V1.729C24 .774 23.2 0 22.222 0h.003z" /></svg>
-          </a>
-          <a href="#" aria-label="X (Twitter)">
-            <svg viewBox="0 0 24 24"><path d="M18.244 2.25h3.308l-7.227 8.26 8.502 11.24H16.17l-5.214-6.817L4.99 21.75H1.68l7.73-8.835L1.254 2.25H8.08l4.713 6.231zm-1.161 17.52h1.833L7.084 4.126H5.117z" /></svg>
-          </a>
-        </div>
-
-        {/* Copyright */}
-        <div className="footer-bottom">
-          <p>&copy; {new Date().getFullYear()} RMDU Mobile. All rights reserved. Built on integrity, clarity, and performance insight.</p>
-        </div>
-      </footer>
+      <HomeFooter categories={categories} logoImg={logoImg} />
     </>
   );
 }

@@ -342,7 +342,7 @@ If the leap index is under 20%, the system flags a "Marginal Upgrade Warning" to
 
 ## 10. Database Architecture & Complete PostgreSQL Schema (21+ Tables)
 
-The system uses a PostgreSQL 15+ relational schema with 21+ tables detailed in [`database/mobilemart_schema.sql`](file:///d:/rmdu%20mobiles/database/mobilemart_schema.sql):
+The system uses a PostgreSQL 15+ relational schema with 21+ tables detailed in [`database/01_mobilemart_schema.sql`](file:///d:/rmdu%20mobiles/database/01_mobilemart_schema.sql):
 
 ```mermaid
 erDiagram
@@ -541,7 +541,7 @@ d:\rmdu mobiles\
 │       └── styles/                        # Modular CSS stylesheets and design tokens
 │
 ├── database/                              # Database schemas & implementation guides
-│   ├── mobilemart_schema.sql              # Complete PostgreSQL 15+ schema (21 tables, triggers, pgvector)
+│   ├── 01_mobilemart_schema.sql           # Complete PostgreSQL 15+ schema (21 tables, triggers, pgvector)
 │   └── implement.md                       # Database setup guide and deployment documentation
 │
 └── old site/                              # Reference implementation & standalone HTML catalog
@@ -583,7 +583,7 @@ The RMDU Mobiles platform relies on environment variables to seamlessly connect 
 | `VITE_API_BASE_URL` | Frontend (Vite) | Base URL for FastAPI REST microservice endpoints | `http://localhost:8000/api/v1` |
 | `APP_ENV` | Backend | Environment flag (`development`, `staging`, `production`) | `development` |
 | `APP_HOST` / `APP_PORT` | Backend | FastAPI host binding address and listening port | `127.0.0.1` / `8000` |
-| `CORS_ORIGINS` | Backend | Comma-separated list of allowed frontend client origins | `http://localhost:5173,http://127.0.0.1:5173` |
+| `CORS_ORIGINS` | Backend | Comma-separated list of allowed frontend client origins | `http://localhost:5100,http://127.0.0.1:5100` |
 | `SECRET_KEY` | Backend | 32-byte cryptographic secret used for JWT signing and session integrity | Generated via `openssl rand -hex 32` |
 | `OPENAI_API_KEY` | AI Service | API key for OpenAI text-embedding-3-small (1536-dim vectors for RAG) | `sk-...` |
 | `EMBEDDING_MODEL` | AI Service | Embedding model identifier | `text-embedding-3-small` |
@@ -616,70 +616,70 @@ The RMDU Mobiles platform relies on environment variables to seamlessly connect 
 - **PostgreSQL / Supabase:** PostgreSQL 15+ (with `pgvector`, `uuid-ossp`, `pgcrypto` extensions)
 
 ### 1. Configuring Environment Files
-```bash
+```powershell
 # In the project root, copy the template to .env
-cp .env.example .env
+Copy-Item .env.example .env
 
 # In the frontend directory, copy the template to .env
-cp frontend/.env.example frontend/.env
-
-# Open .env and populate your real Supabase and API credentials
+Copy-Item frontend/.env.example frontend/.env
 ```
+Populate `SUPABASE_URL`, `SUPABASE_SECRET_KEY` and `SUPABASE_PUBLISHABLE_KEY` in `.env`, plus `ADMIN_API_KEY` (or `ADMIN_OPERATORS`) if you intend to use the console. The backend refuses to start without a data plane rather than pointing at a cached project, and `DATABASE_URL` is only needed by the migration runner.
 
 ### 2. Launching the Modern Frontend
-```bash
-# Navigate to the frontend directory
+```powershell
 cd "d:\rmdu mobiles\frontend"
-
-# Install project dependencies
 npm install
-
-# Start Vite local development server
-npm run dev
+npm run dev      # http://localhost:5100 (strictPort, so it fails loudly instead of moving)
+npm run build    # production gate: must exit 0
+npm run sitemap  # regenerates public/sitemap.xml from the live catalog
 ```
-Open your browser at `http://localhost:5173` to experience the animated interface.
 
 ### 3. Running the FastAPI Backend
-```bash
-# Navigate to the backend directory (or root)
+```powershell
 cd "d:\rmdu mobiles\backend"
-
-# Create a virtual environment
 python -m venv venv
-
-# Activate virtual environment
-# Windows PowerShell:
 .\venv\Scripts\Activate.ps1
-# Linux / macOS:
-# source venv/bin/activate
-
-# Install backend dependencies
-pip install fastapi "uvicorn[standard]" asyncpg pydantic pydantic-settings sqlalchemy pgvector
-
-# Launch FastAPI ASGI server with auto-reload
+pip install -r requirements-dev.txt   # service + test/lint tooling
 uvicorn main:app --reload --host 127.0.0.1 --port 8000
 ```
-- Interactive API Documentation: Visit `http://127.0.0.1:8000/docs` (Swagger UI)
-- Alternative API Documentation: Visit `http://127.0.0.1:8000/redoc` (ReDoc)
+- Health: `http://127.0.0.1:8000/api/v1/health`
+- Interactive API documentation: `http://127.0.0.1:8000/docs` (development only)
 
-### 4. Provisioning the Enterprise Database (Supabase or Local PostgreSQL)
+The backend talks to Supabase over PostgREST with `httpx`; there is no ORM and no `asyncpg`/`SQLAlchemy` dependency. Run the offline suite and the linter with `python -m pytest` (91 tests, no credentials needed) and `python -m ruff check .`.
 
-#### Option A: Via Supabase Dashboard (Recommended)
-1. In your Supabase Dashboard, go to **Database** ➔ **Extensions** and ensure `vector`, `uuid-ossp`, and `pgcrypto` are enabled.
-2. Go to **SQL Editor** ➔ **New Query**.
-3. Paste the entire contents of [database/mobilemart_schema.sql](file:///d:/rmdu%20mobiles/database/mobilemart_schema.sql) and click **Run**.
+### 4. Provisioning the Database (Supabase or local PostgreSQL)
+
+Apply the migrations **in order** - each one guards a different contract, and the API degrades on whatever is missing instead of failing loudly:
+
+```powershell
+# From backend/ with the real password in DATABASE_URL
+python scripts/apply_sql.py --check                      # names every missing object
+python scripts/apply_sql.py ..\database\01_mobilemart_schema.sql
+python scripts/apply_sql.py ..\database\02_google_oauth_customer_sync.sql
+# ... 03, 04, 06, 07, 08, 09, 10, 11 - see database/implement.md for the full list
+```
+
+#### Option A: Via Supabase Dashboard (no `psql` needed)
+1. **Database** ➔ **Extensions**: enable `vector`, `uuid-ossp`, `pgcrypto` (and `pg_cron` if you want the automatic sweep).
+2. **SQL Editor** ➔ **New Query**: paste and run `database/01_mobilemart_schema.sql`, then `02`, `03`, `04`, `06`, `07`, `08`, `09`, `10`, `11` in that order. The complete annotated order lives in [database/implement.md](file:///d:/rmdu%20mobiles/database/implement.md).
+3. Verify: `python scripts/apply_sql.py --check` reports every expected object as present.
 
 #### Option B: Via PostgreSQL CLI
-```bash
-# 1. Create the PostgreSQL database instance
+```powershell
 createdb -U postgres rmdu_mobiles
-
-# 2. Run the master schema file
-psql -U postgres -d rmdu_mobiles -f "d:\rmdu mobiles\database\mobilemart_schema.sql"
-
-# 3. Verify that all tables, functions, and extensions are active
+psql -U postgres -d rmdu_mobiles -f "d:\rmdu mobiles\database\01_mobilemart_schema.sql"
+psql -U postgres -d rmdu_mobiles -f "d:\rmdu mobiles\database\02_google_oauth_customer_sync.sql"
+# ... continue 03, 04, 06, 07, 08, 09, 10, 11
 psql -U postgres -d rmdu_mobiles -c "\dt"
 ```
+
+#### Demo catalog (optional)
+```powershell
+cd backend
+python scripts/seed_demo_catalog.py --dry-run   # print the plan, write nothing
+python scripts/seed_demo_catalog.py             # 8 brands, 7 phones, specs, scores, pros/cons, rankings
+```
+The script writes through PostgREST with the service-role key, so it also works when `DATABASE_URL` is still a template. `database/05_seed_catalog_phones.sql` carries the same rows for a `psql` connection.
 
 ### 5. Launching Standalone Reference Catalogues
 The reference HTML implementations in `old site/` (e.g. `BudgetKiller.html`) can be previewed directly using any static HTTP server or VS Code Live Server.

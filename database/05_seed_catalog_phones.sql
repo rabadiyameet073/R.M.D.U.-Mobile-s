@@ -6,6 +6,9 @@
 --               Mid-range Devices, Technical Specs, Benchmark Scores,
 --               Pros & Cons, and Category Rankings for demo/testing purposes.
 -- Safety      : Fully idempotent. Uses ON CONFLICT to avoid duplicate key errors.
+-- Companion   : backend/scripts/seed_demo_catalog.py writes the same demo rows
+--               through PostgREST for projects without a psql connection
+--               (a template DATABASE_URL, Supabase dashboard only).
 -- =============================================================================
 
 SET lock_timeout = '3s';
@@ -41,27 +44,29 @@ DECLARE
 BEGIN
     -- ─────────────────────────────────────────────────────────────────────────
     -- 1. SEED BRANDS
+    -- `brands` has no slug column (schema 01 declares `name` UNIQUE and the
+    -- storefront resolves a brand by name), so name is the natural key here.
     -- ─────────────────────────────────────────────────────────────────────────
-    INSERT INTO public.brands (name, slug, country, logo_url, is_active)
+    INSERT INTO public.brands (name, country, logo_url, is_active)
     VALUES 
-        ('Samsung',   'samsung',   'South Korea',   'https://images.unsplash.com/photo-1610945265064-0e34e5519bbf?w=128&auto=format&fit=crop&q=80', TRUE),
-        ('Apple',     'apple',     'United States', 'https://images.unsplash.com/photo-1621768216002-5ac171876625?w=128&auto=format&fit=crop&q=80', TRUE),
-        ('OnePlus',   'oneplus',   'China',         'https://images.unsplash.com/photo-1565849904461-04a58ad377e0?w=128&auto=format&fit=crop&q=80', TRUE),
-        ('Google',    'google',    'United States', 'https://images.unsplash.com/photo-1573804633927-bfcbcd909acd?w=128&auto=format&fit=crop&q=80', TRUE),
-        ('Xiaomi',    'xiaomi',    'China',         'https://images.unsplash.com/photo-1511707171634-5f897ff02560?w=128&auto=format&fit=crop&q=80', TRUE),
-        ('Motorola',  'motorola',  'United States', 'https://images.unsplash.com/photo-1580910051074-3eb694886505?w=128&auto=format&fit=crop&q=80', TRUE),
-        ('Vivo',      'vivo',      'China',         'https://images.unsplash.com/photo-1598327105666-5b89351aff97?w=128&auto=format&fit=crop&q=80', TRUE),
-        ('Realme',    'realme',    'China',         'https://images.unsplash.com/photo-1567581935884-3349723552ca?w=128&auto=format&fit=crop&q=80', TRUE)
-    ON CONFLICT (slug) DO UPDATE SET is_active = TRUE;
+        ('Samsung',   'South Korea',   'https://images.unsplash.com/photo-1610945265064-0e34e5519bbf?w=128&auto=format&fit=crop&q=80', TRUE),
+        ('Apple',     'United States', 'https://images.unsplash.com/photo-1621768216002-5ac171876625?w=128&auto=format&fit=crop&q=80', TRUE),
+        ('OnePlus',   'China',         'https://images.unsplash.com/photo-1565849904461-04a58ad377e0?w=128&auto=format&fit=crop&q=80', TRUE),
+        ('Google',    'United States', 'https://images.unsplash.com/photo-1573804633927-bfcbcd909acd?w=128&auto=format&fit=crop&q=80', TRUE),
+        ('Xiaomi',    'China',         'https://images.unsplash.com/photo-1592899677977-9c10ca588bbd?w=128&auto=format&fit=crop&q=80', TRUE),
+        ('Motorola',  'United States', 'https://images.unsplash.com/photo-1580910051074-3eb694886505?w=128&auto=format&fit=crop&q=80', TRUE),
+        ('Vivo',      'China',         'https://images.unsplash.com/photo-1598327105666-5b89351aff97?w=128&auto=format&fit=crop&q=80', TRUE),
+        ('Realme',    'China',         'https://images.unsplash.com/photo-1567581935884-3349723552ca?w=128&auto=format&fit=crop&q=80', TRUE)
+    ON CONFLICT (name) DO UPDATE SET is_active = TRUE;
 
-    SELECT id INTO v_brand_samsung FROM public.brands WHERE slug = 'samsung';
-    SELECT id INTO v_brand_apple   FROM public.brands WHERE slug = 'apple';
-    SELECT id INTO v_brand_oneplus FROM public.brands WHERE slug = 'oneplus';
-    SELECT id INTO v_brand_google  FROM public.brands WHERE slug = 'google';
-    SELECT id INTO v_brand_xiaomi  FROM public.brands WHERE slug = 'xiaomi';
-    SELECT id INTO v_brand_moto    FROM public.brands WHERE slug = 'motorola';
-    SELECT id INTO v_brand_vivo    FROM public.brands WHERE slug = 'vivo';
-    SELECT id INTO v_brand_realme  FROM public.brands WHERE slug = 'realme';
+    SELECT id INTO v_brand_samsung FROM public.brands WHERE name = 'Samsung';
+    SELECT id INTO v_brand_apple   FROM public.brands WHERE name = 'Apple';
+    SELECT id INTO v_brand_oneplus FROM public.brands WHERE name = 'OnePlus';
+    SELECT id INTO v_brand_google  FROM public.brands WHERE name = 'Google';
+    SELECT id INTO v_brand_xiaomi  FROM public.brands WHERE name = 'Xiaomi';
+    SELECT id INTO v_brand_moto    FROM public.brands WHERE name = 'Motorola';
+    SELECT id INTO v_brand_vivo    FROM public.brands WHERE name = 'Vivo';
+    SELECT id INTO v_brand_realme  FROM public.brands WHERE name = 'Realme';
 
     -- ─────────────────────────────────────────────────────────────────────────
     -- 2. FETCH SIGNATURE CATEGORIES
@@ -72,13 +77,19 @@ BEGIN
     SELECT id INTO v_cat_battery FROM public.categories WHERE slug = 'battery-boss';
     SELECT id INTO v_cat_goat    FROM public.categories WHERE slug = 'goat';
 
+    -- Section 7 does not render without them, and a NULL rank row would be a
+    -- confusing NOT NULL violation instead of the real cause.
+    IF v_cat_goat IS NULL THEN
+        RAISE EXCEPTION 'categories are missing - apply 01_mobilemart_schema.sql first';
+    END IF;
+
 
     -- ─────────────────────────────────────────────────────────────────────────
     -- 3. SEED DEVICES
     -- ─────────────────────────────────────────────────────────────────────────
 
     -- 3.1 Samsung Galaxy S24 Ultra
-    INSERT INTO public.devices (brand_id, name, slug, price, release_date, image_url, color_options, is_featured, is_active)
+    INSERT INTO public.devices (brand_id, name, slug, price, launch_date, image_url, color_options, is_featured, is_active)
     VALUES (
         v_brand_samsung,
         'Samsung Galaxy S24 Ultra',
@@ -93,7 +104,7 @@ BEGIN
     ON CONFLICT (slug) DO UPDATE SET price = EXCLUDED.price;
 
     -- 3.2 Apple iPhone 15 Pro Max
-    INSERT INTO public.devices (brand_id, name, slug, price, release_date, image_url, color_options, is_featured, is_active)
+    INSERT INTO public.devices (brand_id, name, slug, price, launch_date, image_url, color_options, is_featured, is_active)
     VALUES (
         v_brand_apple,
         'Apple iPhone 15 Pro Max',
@@ -108,7 +119,7 @@ BEGIN
     ON CONFLICT (slug) DO UPDATE SET price = EXCLUDED.price;
 
     -- 3.3 OnePlus 12R
-    INSERT INTO public.devices (brand_id, name, slug, price, release_date, image_url, color_options, is_featured, is_active)
+    INSERT INTO public.devices (brand_id, name, slug, price, launch_date, image_url, color_options, is_featured, is_active)
     VALUES (
         v_brand_oneplus,
         'OnePlus 12R',
@@ -123,7 +134,7 @@ BEGIN
     ON CONFLICT (slug) DO UPDATE SET price = EXCLUDED.price;
 
     -- 3.4 Vivo X100 Pro
-    INSERT INTO public.devices (brand_id, name, slug, price, release_date, image_url, color_options, is_featured, is_active)
+    INSERT INTO public.devices (brand_id, name, slug, price, launch_date, image_url, color_options, is_featured, is_active)
     VALUES (
         v_brand_vivo,
         'Vivo X100 Pro 5G',
@@ -138,14 +149,14 @@ BEGIN
     ON CONFLICT (slug) DO UPDATE SET price = EXCLUDED.price;
 
     -- 3.5 Redmi Note 13 Pro+ 5G
-    INSERT INTO public.devices (brand_id, name, slug, price, release_date, image_url, color_options, is_featured, is_active)
+    INSERT INTO public.devices (brand_id, name, slug, price, launch_date, image_url, color_options, is_featured, is_active)
     VALUES (
         v_brand_xiaomi,
         'Redmi Note 13 Pro+ 5G',
         'redmi-note-13-pro-plus-5g',
         29999.00,
         '2024-01-10',
-        'https://images.unsplash.com/photo-1511707171634-5f897ff02560?w=600&auto=format&fit=crop&q=80',
+        'https://images.unsplash.com/photo-1592899677977-9c10ca588bbd?w=600&auto=format&fit=crop&q=80',
         ARRAY['Fusion Black', 'Fusion White', 'Fusion Purple'],
         TRUE,
         TRUE
@@ -153,7 +164,7 @@ BEGIN
     ON CONFLICT (slug) DO UPDATE SET price = EXCLUDED.price;
 
     -- 3.6 Motorola Moto G84 5G
-    INSERT INTO public.devices (brand_id, name, slug, price, release_date, image_url, color_options, is_featured, is_active)
+    INSERT INTO public.devices (brand_id, name, slug, price, launch_date, image_url, color_options, is_featured, is_active)
     VALUES (
         v_brand_moto,
         'Motorola Moto G84 5G',
@@ -168,7 +179,7 @@ BEGIN
     ON CONFLICT (slug) DO UPDATE SET price = EXCLUDED.price;
 
     -- 3.7 Realme Narzo 70 Pro 5G
-    INSERT INTO public.devices (brand_id, name, slug, price, release_date, image_url, color_options, is_featured, is_active)
+    INSERT INTO public.devices (brand_id, name, slug, price, launch_date, image_url, color_options, is_featured, is_active)
     VALUES (
         v_brand_realme,
         'Realme Narzo 70 Pro 5G',
@@ -316,31 +327,46 @@ BEGIN
 
     -- ─────────────────────────────────────────────────────────────────────────
     -- 6. SEED PROS & CONS
+    -- Schema 01 stores the copy in `description` (there is no `text` column) and
+    -- has no unique key to conflict on, so the block clears its own rows first
+    -- to stay re-runnable. `importance` is the 1-5 "how much this matters"
+    -- weight the detail page sorts by; a con is a warning, so it ranks higher.
     -- ─────────────────────────────────────────────────────────────────────────
-    INSERT INTO public.device_pros_cons (device_id, type, text, display_order) VALUES
-        (v_dev_s24u, 'pro', 'Industry-best flat anti-reflective Gorilla Armor display', 1),
-        (v_dev_s24u, 'pro', '7 years of guaranteed OS and security upgrades', 2),
-        (v_dev_s24u, 'con', 'Large 232g titanium chassis feels hefty in single-hand use', 1),
-        (v_dev_s24u, 'con', '45W charging remains slower than Chinese flagship competitors', 2),
+    DELETE FROM public.device_pros_cons
+     WHERE device_id IN (v_dev_s24u, v_dev_op12r, v_dev_rn13pp, v_dev_motog84);
 
-        (v_dev_op12r, 'pro', 'Massive 5500 mAh battery with blistering 100W fast charging', 1),
-        (v_dev_op12r, 'pro', 'Top-tier Snapdragon 8 Gen 2 gaming performance under ₹40,000', 2),
-        (v_dev_op12r, 'con', 'Secondary ultra-wide and macro cameras are mediocre', 1),
-        (v_dev_op12r, 'con', 'Lacks wireless charging and full IP68 water rating', 2),
+    INSERT INTO public.device_pros_cons (device_id, type, description, importance, display_order) VALUES
+        (v_dev_s24u, 'pro', 'Industry-best flat anti-reflective Gorilla Armor display', 4, 1),
+        (v_dev_s24u, 'pro', '7 years of guaranteed OS and security upgrades', 5, 2),
+        (v_dev_s24u, 'con', 'Large 232g titanium chassis feels hefty in single-hand use', 3, 1),
+        (v_dev_s24u, 'con', '45W charging remains slower than Chinese flagship competitors', 4, 2),
 
-        (v_dev_rn13pp, 'pro', 'Premium IP68 curved glass design under ₹30,000', 1),
-        (v_dev_rn13pp, 'pro', 'Ultra-sharp 200MP Samsung ISOCELL HP3 camera with OIS', 2),
-        (v_dev_rn13pp, 'con', 'Pre-installed bloatware requires initial clean-up', 1),
+        (v_dev_op12r, 'pro', 'Massive 5500 mAh battery with blistering 100W fast charging', 5, 1),
+        (v_dev_op12r, 'pro', 'Top-tier Snapdragon 8 Gen 2 gaming performance under ₹40,000', 5, 2),
+        (v_dev_op12r, 'con', 'Secondary ultra-wide and macro cameras are mediocre', 3, 1),
+        (v_dev_op12r, 'con', 'Lacks wireless charging and full IP68 water rating', 2, 2),
 
-        (v_dev_motog84, 'pro', 'Clean bloat-free near-stock Android software experience', 1),
-        (v_dev_motog84, 'pro', 'Ultra-lightweight 168g body with vegan leather back', 2),
-        (v_dev_motog84, 'con', 'Only 1 guaranteed major Android OS version upgrade', 1)
-    ON CONFLICT DO NOTHING;
+        (v_dev_rn13pp, 'pro', 'Premium IP68 curved glass design under ₹30,000', 4, 1),
+        (v_dev_rn13pp, 'pro', 'Ultra-sharp 200MP Samsung ISOCELL HP3 camera with OIS', 5, 2),
+        (v_dev_rn13pp, 'con', 'Pre-installed bloatware requires initial clean-up', 2, 1),
+
+        (v_dev_motog84, 'pro', 'Clean bloat-free near-stock Android software experience', 4, 1),
+        (v_dev_motog84, 'pro', 'Ultra-lightweight 168g body with vegan leather back', 3, 2),
+        (v_dev_motog84, 'con', 'Only 1 guaranteed major Android OS version upgrade', 5, 1);
 
 
     -- ─────────────────────────────────────────────────────────────────────────
     -- 7. SEED SIGNATURE CATEGORY RANKINGS
-    -- ─────────────────────────────────────────────────────────────────────────
+    -- -------------------------------------------------------------------------
+    -- fn_shift_category_ranks makes room on every insert by sliding each
+    -- sibling at or after the new rank down a slot, so ranks must arrive in
+    -- ascending order and the block must own its rows: re-inserting rank 1 over
+    -- an existing {1,2} list would slide the old rows to {2,3} and leave a hole
+    -- at 2. Hence the delete, then one ascending batch per category.
+    -- -------------------------------------------------------------------------
+    DELETE FROM public.device_categories
+     WHERE device_id IN (v_dev_s24u, v_dev_ip15pm, v_dev_op12r, v_dev_vivo_x100,
+                         v_dev_rn13pp, v_dev_motog84, v_dev_narzo70);
     -- GOAT (Flagship Leaders)
     INSERT INTO public.device_categories (device_id, category_id, rank, rank_locked, justification)
     VALUES 

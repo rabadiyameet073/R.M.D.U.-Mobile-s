@@ -24,8 +24,6 @@ Run from the `backend` directory:  python scripts/audit_contracts.py
 from __future__ import annotations
 
 import ast
-import os
-import sys
 from pathlib import Path
 from typing import Dict, Iterable, List, Optional, Set, Tuple
 

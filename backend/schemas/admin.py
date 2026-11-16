@@ -37,6 +37,10 @@ class ScoresIn(APIModel):
     build_score: float = Field(ge=0, le=100)
     software_score: float = Field(ge=0, le=100)
     scored_by: Literal["system", "admin", "ai"] = "admin"
+    # Revision the caller read before editing. Supplying it turns the upsert into
+    # a compare-and-set; leaving it out keeps the old last-write-wins behaviour
+    # for scripts that do not track revisions.
+    version: Optional[int] = Field(default=None, ge=1)
 
 
 class CategoryAssignment(APIModel):
@@ -186,9 +190,26 @@ class StatsOut(APIModel):
     catalog: Dict[str, Any] = Field(default_factory=dict)
 
 
+class AdminSessionRequest(APIModel):
+    """Credentials a named operator exchanges for a short-lived token."""
+
+    operator: str = Field(min_length=1, max_length=64)
+    secret: str = Field(min_length=1, max_length=256)
+
+
+class AdminSessionOut(APIModel):
+    token: str
+    operator: str
+    expires_at: int
+    expires_in: int
+
+
 class AuditLogOut(APIModel):
     id: str
     user_id: Optional[str] = None
+    #: Operator that issued the mutation (migration 11); null on older rows and
+    #: on deployments that have not applied it yet.
+    actor_label: Optional[str] = None
     action: str
     target_type: Optional[str] = None
     target_id: Optional[str] = None

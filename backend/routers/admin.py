@@ -1,7 +1,9 @@
-"""Admin write surface, gated by the X-Admin-Key shared secret.
+"""Admin write surface.
 
-Every mutation is audited. Devices are soft-deleted (is_active=false) because
-referential history (reviews, recommendations, cards) must survive.
+Reached only with an admin credential (`X-Admin-Token` per operator, or the
+shared `X-Admin-Key` as break-glass). Every mutation is audited with the
+operator name that issued it. Devices are soft-deleted (is_active=false)
+because referential history (reviews, recommendations, cards) must survive.
 """
 
 from __future__ import annotations
@@ -17,9 +19,11 @@ from core.config import settings
 from core.db import DataAccessError, db
 from core.deps import require_admin, require_admin_write
 from core.errors import APIError
+from core.probes import probe
 from core.ratelimit import ADMIN_MUTATION
 from core.security import client_ip_from_request
 from core.utils import (
+    SlugError,
     as_float,
     clean_search_term,
     identifier_filters,
@@ -47,8 +51,9 @@ from schemas.admin import (
 from schemas.catalog import BrandOut, DeviceCard, DeviceDetail, ReviewOut
 from schemas.catalog import ReviewModerationRequest
 from schemas.common import Page
-from services.audit import log_action
+from services.audit import log_action, supports_actor_label
 from services.catalog_service import (
+    brand_device_counts,
     category_device_count,
     device_select,
     get_device,
@@ -66,6 +71,9 @@ router = APIRouter(
 # Every mutation carries the kill switch and the 60/min admin allowance; reads
 # carry neither, so an operator can always inspect a disabled deployment.
 WRITE = [Depends(require_admin_write), Depends(ADMIN_MUTATION)]
+
+#: Migration 11 turns the dashboard fan-out into one statement.
+_stats_rpc = probe("rpc.fn_admin_stats")
 
 COUNT_TABLES = [
     "brands",
@@ -119,7 +127,14 @@ async def _resolve_brand(
     name = (brand_name or "").strip()
     if not name:
         raise APIError(422, "brand_required", "brand_id or brand_name is required.")
-    row = await db.select_one("brands", columns="id,name", filters={"name": f"ilike.{name}"})
+    # Matched through `ilike` with the reserved characters stripped. Quoting the
+    # value (`ilike."..."`) compares against the quote characters themselves and
+    # finds nothing, which is how this lookup silently started creating brands
+    # that already existed.
+    needle = clean_search_term(name)
+    row = None
+    if needle:
+        row = await db.select_one("brands", columns="id,name", filters={"name": f"ilike.{needle}"})
     if row:
         return row
     if not create:
@@ -187,6 +202,33 @@ async def _upsert_category_rank(
 
 @router.get("/stats", response_model=StatsOut, summary="Row counts and catalog health")
 async def admin_stats() -> dict:
+    """Dashboard numbers, computed by the database when it can.
+
+    `fn_admin_stats` (migration 11) answers 24 counts and the per-category device
+    counts in one statement. Without it this route fans out to one COUNT per
+    table plus one per category — correct, but 30+ round trips per dashboard
+    load. The probe is re-asked after one TTL, so applying the migration needs
+    no restart.
+    """
+    if _stats_rpc.last_known() is not False:
+        try:
+            payload = await db.rpc("fn_admin_stats")
+        except DataAccessError:
+            _stats_rpc.mark_missing()
+        else:
+            _stats_rpc.mark(True)
+            if isinstance(payload, dict) and payload.get("counts"):
+                counts = payload.get("counts") or {}
+                catalog = dict(payload.get("catalog") or {})
+                catalog["ai_enabled"] = settings.ai_enabled
+                return {
+                    "generated_at": datetime.now(timezone.utc),
+                    "counts": {
+                        table: int(counts.get(table) or 0) for table in COUNT_TABLES
+                    },
+                    "catalog": catalog,
+                }
+
     counts = await asyncio.gather(
         *(
             db.select(table, columns="id", limit=1, count=True)
@@ -249,12 +291,16 @@ async def audit_log(
         filters["action"] = f"eq.{action}"
     if target_type:
         filters["target_type"] = f"eq.{target_type}"
+    # `actor_label` only exists after migration 11; projecting it unconditionally
+    # would turn the whole page into a 400 on an older database.
+    actor = "actor_label," if await supports_actor_label() else ""
+    columns = (
+        f"id,user_id,{actor}action,target_type,target_id,old_value,new_value,"
+        "ip_address,created_at"
+    )
     result = await db.select(
         "audit_log",
-        columns=(
-            "id,user_id,action,target_type,target_id,old_value,new_value,"
-            "ip_address,created_at"
-        ),
+        columns=columns,
         filters=filters,
         order="created_at.desc",
         limit=page_size,
@@ -278,14 +324,14 @@ async def list_brands(
     """Admin brand list with device counts.
 
     The public `/brands` feed hides deactivated rows, so the console had no way
-    to find a brand it had switched off. Counts are fetched in parallel — one
-    HEAD-style count per brand — which keeps this a fixed number of round trips
-    instead of one per rendered row.
+    to find a brand it had switched off. Counts come from one grouped read
+    (`vw_brand_device_counts`, migration 11); a deployment without it falls
+    back to one parallel HEAD-style count per brand.
     """
     filters: dict = {}
     if is_active is not None:
         filters["is_active"] = f"is.{str(is_active).lower()}"
-    term = (q or "").strip()
+    term = clean_search_term(q)
     if term:
         filters["name"] = f"ilike.*{term}*"
     result = await db.select(
@@ -295,17 +341,22 @@ async def list_brands(
         order="name.asc",
         limit=limit,
     )
-    counts = await asyncio.gather(
-        *(
-            db.select("devices", columns="id", filters={"brand_id": f"eq.{row['id']}"}, limit=1, count=True)
-            for row in result.rows
-        ),
-        return_exceptions=True,
-    )
+    count_map = await brand_device_counts(row["id"] for row in result.rows)
+    unknown = [row["id"] for row in result.rows if row["id"] not in count_map]
+    if unknown:
+        fallback = await asyncio.gather(
+            *(
+                db.select("devices", columns="id", filters={"brand_id": f"eq.{brand_id}"}, limit=1, count=True)
+                for brand_id in unknown
+            ),
+            return_exceptions=True,
+        )
+        for brand_id, count in zip(unknown, fallback):
+            count_map[brand_id] = 0 if isinstance(count, Exception) else (count.total or 0)
     payload: List[dict] = []
-    for row, count in zip(result.rows, counts):
+    for row in result.rows:
         row = dict(row)
-        row["device_count"] = 0 if isinstance(count, Exception) else (count.total or 0)
+        row["device_count"] = count_map.get(row["id"], 0)
         payload.append(row)
     return payload
 
@@ -538,11 +589,23 @@ async def create_device(payload: DeviceCreate, request: Request) -> dict:
         brand_id=payload.brand_id, brand_name=payload.brand_name, create=True
     )
     publish = bool(payload.is_active)
+    try:
+        slug = payload.slug or slugify(payload.name)
+    except SlugError as exc:
+        # A name with no letters or digits has no addressable URL. Refusing is
+        # the point: the previous behaviour invented `device-<hex>`, which made
+        # the device unreachable at an address nobody could guess.
+        raise APIError(
+            422,
+            "slug_required",
+            "That name cannot be turned into a URL slug; supply an explicit slug.",
+            {"field": "slug"},
+        ) from exc
     values = _jsonable(
         {
             "brand_id": brand["id"],
             "name": payload.name,
-            "slug": payload.slug or slugify(payload.name),
+            "slug": slug,
             "model_number": payload.model_number,
             "launch_date": payload.launch_date,
             "price": payload.price,
@@ -587,9 +650,28 @@ async def create_device(payload: DeviceCreate, request: Request) -> dict:
         ) from exc
 
     if publish:
-        await db.update(
-            "devices", {"id": f"eq.{device_id}"}, {"is_active": True}, columns="id"
-        )
+        try:
+            await db.update(
+                "devices", {"id": f"eq.{device_id}"}, {"is_active": True}, columns="id"
+            )
+        except DataAccessError as exc:
+            # The device is complete but still invisible. Record the state so the
+            # audit trail explains why the storefront never showed it, and send
+            # the operator to PATCH instead of a second create.
+            await log_action(
+                "device.publish.failed",
+                target_type="device",
+                target_id=device_id,
+                new_value={"stayed_inactive": True, "reason": exc.message},
+                ip_address=_ip(request),
+            )
+            raise APIError(
+                502,
+                "device_unpublished",
+                "The device was saved as an inactive draft but could not be published. "
+                "Finish it with PATCH /admin/devices/{device_id}?is_active=true.",
+                {"device_id": device_id},
+            ) from exc
 
     await log_action(
         "device.create",
@@ -743,8 +825,22 @@ async def deactivate_device(device_id: str, request: Request) -> dict:
     summary="Upsert device scores (overall is recomputed by a DB trigger)",
 )
 async def upsert_scores(device_id: str, payload: ScoresIn, request: Request) -> dict:
+    """Replace a device's scores, optionally guarded by its revision.
+
+    `version` is a precondition, not a value: two admins editing the numbers at
+    the same time used to resolve as silent last-write-wins. With the guard the
+    second writer is told to reload, exactly like `PATCH /devices/{id}`.
+    """
     existing = await get_device_row(device_id, detail=False)
-    values = payload.model_dump()
+    if payload.version is not None and int(payload.version) != int(existing.get("version") or 1):
+        raise APIError(
+            409,
+            "version_conflict",
+            f"Another writer already moved this device to version {existing.get('version')}; "
+            "reload and retry.",
+            {"current_version": existing.get("version")},
+        )
+    values = payload.model_dump(exclude={"version"})
     rows = await db.insert(
         "device_scores",
         {"device_id": device_id, **values},

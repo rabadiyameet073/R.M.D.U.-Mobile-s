@@ -18,10 +18,8 @@ from core.utils import (
     clean_search_term,
     identifier_filters,
     in_filter,
-    is_uuid,
     offset_for,
     pagination_meta,
-    slugify,
 )
 from schemas.catalog import (
     DeviceCard,
@@ -336,7 +334,16 @@ async def create_review(
     request: Request,
     user: CurrentUser = Depends(get_current_user),
 ) -> dict:
-    device = await db.select_one("devices", columns="id,name", filters=identifier_filters(identifier))
+    # A deactivated device is not part of the storefront: its reviews stop being
+    # readable and stop accepting new ones, exactly like its detail page. Without
+    # the `is_active` filter this endpoint accepted a review for a device no page
+    # can reach, so the caller saw a success that did nothing until the device
+    # was published again.
+    device = await db.select_one(
+        "devices",
+        columns="id,name",
+        filters={**identifier_filters(identifier), "is_active": "is.true"},
+    )
     if not device:
         raise APIError(404, "device_not_found", f"No device matches '{identifier}'.")
     user_row, _ = await ensure_user(user)

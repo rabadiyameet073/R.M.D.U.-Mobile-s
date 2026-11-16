@@ -17,6 +17,8 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
+import httpx
+
 from core.config import settings
 from core.db import DataAccessError, is_write_rejected
 
@@ -65,6 +67,7 @@ _SAFE_DATA_MESSAGES = {
     "conflict": "The request conflicts with the current state of the resource.",
     "not_found": "The requested resource does not exist.",
     "database_error": "The data service is temporarily unavailable.",
+    "upstream_unavailable": "The data service is temporarily unreachable. Nothing was saved.",
 }
 
 
@@ -99,6 +102,19 @@ async def data_access_error_handler(request: Request, exc: DataAccessError) -> J
     # something the API consumer can fix.
     if status in (401, 403):
         status = 502
+    if status in (502, 503, 504):
+        # An unreachable or restarting data plane is a retryable outage, not a
+        # broken request: say so, and tell the caller when to try again.
+        logger.warning("data plane unavailable status=%s message=%s", exc.status_code, exc.message)
+        return JSONResponse(
+            status_code=503,
+            content=error_payload(
+                "upstream_unavailable",
+                "The data service is temporarily unreachable, so nothing was saved. "
+                "Retry in a few seconds.",
+            ),
+            headers={"Retry-After": "30"},
+        )
     code = "conflict" if status == 409 else ("not_found" if status == 404 else "database_error")
     logger.warning("data access error status=%s code=%s message=%s", exc.status_code, code, exc.message)
     if settings.is_production:
@@ -106,6 +122,20 @@ async def data_access_error_handler(request: Request, exc: DataAccessError) -> J
     return JSONResponse(
         status_code=status,
         content=error_payload(code, exc.message, exc.payload or None),
+    )
+
+
+async def http_transport_error_handler(_: Request, exc: httpx.HTTPError) -> JSONResponse:
+    """Any un-mapped httpx failure is an upstream outage, never a 500."""
+    logger.warning("upstream transport error: %s", exc)
+    return JSONResponse(
+        status_code=503,
+        content=error_payload(
+            "upstream_unavailable",
+            "The data service is temporarily unreachable, so nothing was saved. "
+            "Retry in a few seconds.",
+        ),
+        headers={"Retry-After": "30"},
     )
 
 
@@ -175,4 +205,5 @@ def register_error_handlers(app: FastAPI) -> None:
     app.add_exception_handler(RequestValidationError, validation_error_handler)
     app.add_exception_handler(StarletteHTTPException, http_exception_handler)
     app.add_exception_handler(DataAccessError, data_access_error_handler)
+    app.add_exception_handler(httpx.HTTPError, http_transport_error_handler)
     app.add_exception_handler(Exception, unhandled_error_handler)

@@ -1,0 +1,15 @@
+# RMDU Mobiles — crawler policy.
+#
+# `/search/...` and the admin console are deliberately excluded: the first is an
+# unbounded set of near-duplicate result pages, the second is private. Everything
+# else is a real, indexable page — a category slug or a `/device/<slug>` URL is
+# created by data, so there is no static list to keep in sync here. The sitemap
+# is generated from the live catalog at build time (`npm run sitemap`).
+User-agent: *
+Allow: /
+Disallow: /search
+Disallow: /search/
+Disallow: /admin
+Disallow: /admin/
+
+Sitemap: https://rmdumobiles.com/sitemap.xml

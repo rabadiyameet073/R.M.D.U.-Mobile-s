@@ -1,0 +1,31 @@
+# Tooling configuration for the backend service.
+#
+# `pytest` and `ruff` read this file, so a fresh clone can run
+#
+#     pip install -r requirements.txt -r requirements-dev.txt
+#     python -m pytest
+#     ruff check .
+#
+# without any extra flags. The lint selection is deliberately narrow — pyflakes
+# plus syntax errors — because it is the part every contributor must keep green;
+# formatting is not enforced (the codebase is already hand-wrapped to 110
+# columns and a formatter would rewrite every file).
+
+[tool.pytest.ini_options]
+minversion = "8.0"
+testpaths = ["tests"]
+pythonpath = ["."]
+asyncio_mode = "auto"
+addopts = "-q --strict-markers"
+filterwarnings = [
+    # Third-party deprecations are not actionable here; our own warnings are.
+    "ignore::DeprecationWarning",
+]
+
+[tool.ruff]
+line-length = 110
+target-version = "py311"
+extend-exclude = ["__pycache__", "dist", "build"]
+
+[tool.ruff.lint]
+select = ["F", "E9"]

@@ -5,7 +5,7 @@ then the monorepo root .env as a fallback).
 """
 
 from functools import lru_cache
-from typing import List, Optional
+from typing import Dict, List, Optional
 
 from pydantic import AliasChoices, Field, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -31,8 +31,11 @@ class Settings(BaseSettings):
     )
 
     # ── Supabase (service tier: server-side only) ───────────────
+    # Deliberately empty: a deployment that forgets SUPABASE_URL must fail at
+    # startup rather than silently talk to whatever project was hardcoded here
+    # last. `require_data_plane()` is the gate (see main.lifespan).
     supabase_url: str = Field(
-        "https://lyoupcrbcloxjpgstzqh.supabase.co",
+        "",
         validation_alias="SUPABASE_URL",
     )
     supabase_secret_key: str = Field(
@@ -65,7 +68,25 @@ class Settings(BaseSettings):
     # caller inside the window, further attempts answer 429 until it expires.
     admin_max_failed_attempts: int = Field(10, validation_alias="ADMIN_MAX_FAILED_ATTEMPTS")
     admin_lockout_seconds: int = Field(900, validation_alias="ADMIN_LOCKOUT_SECONDS")
-    request_timeout: float = 20.0
+    # Per-operator credentials, `name:secret` pairs separated by commas. An
+    # operator exchanges their pair for a short-lived signed token at
+    # POST /admin/session, and every audit row they write carries their name.
+    # The shared ADMIN_API_KEY keeps working as a break-glass credential.
+    admin_operators: str = Field("", validation_alias="ADMIN_OPERATORS")
+    admin_token_ttl_minutes: int = Field(480, validation_alias="ADMIN_TOKEN_TTL_MINUTES")
+    # HMAC key for the operator tokens. Falls back to ADMIN_API_KEY so a single
+    # configured secret is enough to get started; rotating it revokes every
+    # outstanding operator token at once.
+    admin_signing_key: str = Field("", validation_alias="ADMIN_SIGNING_KEY")
+    request_timeout: float = Field(20.0, validation_alias="REQUEST_TIMEOUT")
+    # Extra attempts for a transient upstream failure. Reads are retried on any
+    # transport/5xx error; writes only when the connection never opened.
+    upstream_retries: int = Field(2, validation_alias="UPSTREAM_RETRIES")
+    # How long a schema/capability probe (migration 09 columns, migration 11
+    # RPCs, ...) is trusted before the process asks the database again. A short
+    # TTL is what makes a running deployment pick up a newly applied migration
+    # without a restart, and it is also what lets a transient probe failure heal.
+    capability_probe_ttl: float = Field(60.0, validation_alias="CAPABILITY_PROBE_TTL_SECONDS")
     max_page_size: int = Field(100, validation_alias="MAX_PAGE_SIZE")
 
     # ── HTTP hardening ──────────────────────────────────────────
@@ -83,8 +104,19 @@ class Settings(BaseSettings):
     hsts_max_age: int = Field(31536000, validation_alias="HSTS_MAX_AGE")
 
     # ── Request hardening (Module 11 §11-§13, Module 12 §6.2) ────
-    # Per-process token buckets. Cross-replica budgets need shared state, so
-    # the limiter is a fast first line of defence, never a correctness control.
+    # Where request budgets are counted. `memory` keeps one dict per process,
+    # which is only correct for a single worker; `postgres` shares the counters
+    # through migration 12 (public.rate_limit_counters) so N workers enforce one
+    # budget. The API probes for the table and falls back to memory when the
+    # migration has not been applied, so `postgres` is safe to set in advance.
+    rate_limit_store: str = Field("memory", validation_alias="RATE_LIMIT_STORE")
+    # How many API workers this deployment runs. Nothing in the process can
+    # discover it, and it is the one number that decides whether per-process
+    # budgets are acceptable, so it has to be declared. uvicorn reads the same
+    # WEB_CONCURRENCY variable, which is why both names are accepted.
+    app_workers: int = Field(
+        1, validation_alias=AliasChoices("APP_WORKERS", "WEB_CONCURRENCY")
+    )
     rate_limit_enabled: bool = Field(True, validation_alias="RATE_LIMIT_ENABLED")
     # Comma-separated "<METHOD> <path prefix>" entries that must carry an
     # Idempotency-Key. Empty keeps the header optional but honoured everywhere.
@@ -122,8 +154,71 @@ class Settings(BaseSettings):
         return self
 
     @property
+    def rate_limit_shared(self) -> bool:
+        return self.rate_limit_store.strip().lower() in ("postgres", "shared", "db")
+
+    def check_rate_limit_topology(self) -> Optional[str]:
+        """Refuse a multi-worker deployment on per-process budgets.
+
+        A process cannot count its siblings, so `APP_WORKERS`/`WEB_CONCURRENCY`
+        is declared and checked here rather than guessed. One worker on memory
+        counters is fine and stays the default; more than one multiplies every
+        budget (and the admin lockout) by the worker count, which is the exact
+        shape of audit finding S4. Production refuses to start; elsewhere the
+        caller logs the warning and carries on.
+
+        Returns the warning text, or raises in production.
+        """
+        if self.rate_limit_shared or self.app_workers <= 1 or not self.rate_limit_enabled:
+            return None
+        message = (
+            f"{self.app_workers} workers share no rate-limit state: "
+            "set RATE_LIMIT_STORE=postgres (migration 12) or run a single worker"
+        )
+        if self.is_production:
+            raise RuntimeError(message)
+        return message
+
+    @property
     def is_production(self) -> bool:
         return self.app_env.strip().lower() in ("production", "prod", "live")
+
+    def require_data_plane(self) -> None:
+        """Refuse to start without the two values every request depends on.
+
+        Both used to have production fallbacks, which meant a misconfigured
+        deploy quietly pointed at the live project instead of failing where the
+        operator could see it.
+        """
+        missing = [
+            name
+            for name, value in (
+                ("SUPABASE_URL", self.supabase_url),
+                ("SUPABASE_SECRET_KEY", self.supabase_secret_key),
+            )
+            if not value.strip()
+        ]
+        if missing:
+            raise RuntimeError(
+                "Missing required configuration: "
+                + ", ".join(missing)
+                + ". Set them in backend/.env (see backend/.env.example)."
+            )
+
+    @property
+    def admin_operator_secrets(self) -> Dict[str, str]:
+        """Parse `ADMIN_OPERATORS` (`name:secret,name:secret`) into a mapping."""
+        pairs: Dict[str, str] = {}
+        for entry in self.admin_operators.split(","):
+            name, separator, secret = entry.partition(":")
+            name, secret = name.strip(), secret.strip()
+            if separator and name and secret:
+                pairs[name] = secret
+        return pairs
+
+    @property
+    def admin_signing_secret(self) -> str:
+        return self.admin_signing_key.strip() or self.admin_api_key.strip()
 
     @property
     def docs_enabled(self) -> bool:
@@ -163,7 +258,16 @@ class Settings(BaseSettings):
 
     @property
     def admin_enabled(self) -> bool:
-        return bool(self.admin_api_key.strip())
+        """True when at least one credential can reach the admin surface.
+
+        A deployment that configures only per-operator secrets (no shared
+        `ADMIN_API_KEY`) is a supported shape: the operators sign in at
+        `POST /admin/session`. It needs a signing key, which falls back to the
+        shared key, so both are required in that case.
+        """
+        if self.admin_api_key.strip():
+            return True
+        return bool(self.admin_operator_secrets) and bool(self.admin_signing_secret)
 
     @property
     def idempotency_required_rules(self) -> List[tuple]:

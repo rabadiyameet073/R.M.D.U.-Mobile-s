@@ -1,5 +1,5 @@
 /**
- * Search page — `#/search/<query>`.
+ * Search page — `/search/<query>`.
  *
  * The header search box already navigates here; this page turns that URL into a
  * `/devices` query (`q`, `sort`, `page`), so results come from the same rows the
@@ -8,10 +8,14 @@
  */
 
 import React, { useEffect, useState } from 'react';
-import logoImg from '/media/logo.png';
 
 import DataState, { EmptyState } from './DataState';
+import Pager from './Pager';
 import PhoneCard from './PhoneCard';
+import SiteNav from './SiteNav';
+import { searchHref } from '../lib/api';
+import { useDocumentHead } from '../lib/head';
+import { navigate } from '../lib/router';
 import { useApi } from '../lib/useApi';
 
 const PAGE_SIZE = 12;
@@ -51,25 +55,32 @@ export default function SearchPage({ initialQuery = '' }) {
   const items = data?.items || [];
   const meta = data?.meta;
 
+  /* Result pages are generated from user input: a crawler that follows them can
+   * index an unbounded number of near-duplicate documents, so they stay out of
+   * the index but remain followable. */
+  useDocumentHead({
+    title: query ? `Search: ${query}` : 'Search the catalog',
+    description: query
+      ? `Phones matching "${query}" in the RMDU Mobiles catalog, ranked by how they actually perform.`
+      : 'Search every phone in the RMDU Mobiles catalog by name, brand or model.',
+    path: searchHref(query),
+    noindex: true,
+  });
+
   const handleSubmit = (event) => {
     event.preventDefault();
-    const next = draft.trim();
-    window.location.hash = next ? `#/search/${encodeURIComponent(next)}` : '#/search/';
+    navigate(searchHref(draft.trim()));
   };
 
   return (
     <div className="search-page">
-      <header className="category-nav">
-        <a href="#/" className="category-back-link" aria-label="Back to homepage">
-          Home
-        </a>
-        <img src={logoImg} alt="RMDU Mobile" className="category-nav-logo" />
-        <a href="#/" className="category-back-link" aria-label="Go to contact section on homepage">
-          Contact
-        </a>
-      </header>
+      <SiteNav action={{ label: 'Contact', href: '/', ariaLabel: 'Go to contact section on homepage' }} />
 
       <div className="search-wrap">
+        {/* The design has no visible page title, but a document without an h1
+         * leaves screen-reader and outline navigation with nothing to jump to. */}
+        <h1 className="sr-only">{query ? `Search results for ${query}` : 'Search the catalog'}</h1>
+
         <form className="search-form" onSubmit={handleSubmit} role="search">
           <input
             type="search"
@@ -124,19 +135,7 @@ export default function SearchPage({ initialQuery = '' }) {
                 ))}
               </div>
 
-              {meta && meta.total_pages > 1 ? (
-                <nav className="category-pager" aria-label="Search pages">
-                  <button type="button" disabled={page <= 1} onClick={() => setPage((value) => Math.max(1, value - 1))}>
-                    Previous
-                  </button>
-                  <span className="category-pager-status">
-                    Page {meta.page} / {meta.total_pages}
-                  </span>
-                  <button type="button" disabled={!meta.has_next} onClick={() => setPage((value) => value + 1)}>
-                    Next
-                  </button>
-                </nav>
-              ) : null}
+              <Pager meta={meta} page={page} onChange={setPage} label="Search pages" />
             </>
           ) : (
             <EmptyState

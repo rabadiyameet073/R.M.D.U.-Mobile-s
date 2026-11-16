@@ -8,11 +8,12 @@
  */
 
 import React, { useEffect, useState } from 'react';
-import logoImg from '/media/logo.png';
 
 import DataState, { EmptyState } from './DataState';
 import PhoneCard from './PhoneCard';
+import SiteNav from './SiteNav';
 import { categoryHref, formatPrice } from '../lib/api';
+import { breadcrumbJsonLd, absoluteUrl, useDocumentHead } from '../lib/head';
 import { useApi } from '../lib/useApi';
 
 const SCORE_FIELDS = [
@@ -92,6 +93,50 @@ function ScoreGrid({ scores }) {
   );
 }
 
+/**
+ * `Product` structured data for the device page.
+ *
+ * Only facts the page already renders go in: a price is included only when the
+ * row carries one, and `aggregateRating` only when real reviews exist. Emitting
+ * an empty `offers` or a zero rating is worse than emitting nothing — search
+ * engines treat it as spam.
+ */
+function productJsonLd(device, { path, images }) {
+  const rating = device.reviews_summary;
+  const numericPrice = Number(device.price);
+  const hasPrice = Number.isFinite(numericPrice) && numericPrice > 0;
+
+  const data = {
+    '@context': 'https://schema.org',
+    '@type': 'Product',
+    name: device.name,
+    url: path,
+    brand: { '@type': 'Brand', name: device.brand?.name || 'RMDU Mobiles' },
+  };
+
+  if (images?.length) data.image = images;
+  if (hasPrice) {
+    data.offers = {
+      '@type': 'Offer',
+      price: numericPrice,
+      priceCurrency: device.currency || 'INR',
+      availability: 'https://schema.org/InStock',
+      url: path,
+    };
+  }
+  if (rating?.count && Number(rating.average_rating) > 0) {
+    data.aggregateRating = {
+      '@type': 'AggregateRating',
+      ratingValue: Number(rating.average_rating),
+      reviewCount: rating.count,
+      bestRating: 5,
+      worstRating: 1,
+    };
+  }
+
+  return data;
+}
+
 export default function DevicePage({ identifier }) {
   const { data, error, loading, refetch } = useApi(`/devices/${encodeURIComponent(identifier)}`);
   const [activeImage, setActiveImage] = useState(null);
@@ -110,17 +155,36 @@ export default function DevicePage({ identifier }) {
   const image = activeImage || gallery[0];
   const rows = specRows(data?.specs);
 
+  /* The address a device is canonicalized on is its slug, not whatever the
+   * visitor pasted: a UUID link and a slug link must not compete as two pages. */
+  const path = `/device/${encodeURIComponent(data?.slug || identifier)}`;
+
+  useDocumentHead({
+    title: data?.name || (notFound ? 'Device not found' : 'Phone details'),
+    description: data
+      ? `${data.name}${data.brand?.name ? ` by ${data.brand.name}` : ''} at ${formatPrice(
+          data.price,
+          data.currency,
+        )}. Scores, full specifications and the honest verdict from RMDU Mobiles.`
+      : 'Phone specifications, scores and the honest verdict from RMDU Mobiles.',
+    path,
+    image: image || undefined,
+    type: 'product',
+    noindex: notFound,
+    jsonLd: data
+      ? [
+          productJsonLd(data, { path: absoluteUrl(path), images: gallery.map(absoluteUrl) }),
+          breadcrumbJsonLd([
+            { name: 'Home', path: '/' },
+            { name: data.name, path },
+          ]),
+        ]
+      : undefined,
+  });
+
   return (
     <div className="device-page">
-      <header className="category-nav">
-        <a href="#/" className="category-back-link" aria-label="Back to homepage">
-          Home
-        </a>
-        <img src={logoImg} alt="RMDU Mobile" className="category-nav-logo" />
-        <a href="#/search/" className="category-back-link" aria-label="Search the catalog">
-          Search
-        </a>
-      </header>
+      <SiteNav action={{ label: 'Search', href: '/search', ariaLabel: 'Search the catalog' }} />
 
       <div className="device-wrap">
         {notFound ? (

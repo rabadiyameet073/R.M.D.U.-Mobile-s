@@ -21,6 +21,7 @@ from typing import Any, Dict, List, Optional
 
 from core.db import DataAccessError, db
 from core.errors import APIError
+from core.probes import probe
 from core.utils import as_float, identifier_filters, in_filter
 from services import catalog_service
 
@@ -46,7 +47,7 @@ DEFAULT_SETTINGS: Dict[str, Any] = {
     "footer": {"note": "Prices and availability are updated from the live catalog."},
 }
 
-_settings_state: Optional[bool] = None
+_settings_state = probe("site.site_settings_table")
 
 
 def _as_text_list(value: Any) -> List[str]:
@@ -60,9 +61,10 @@ def _as_text_list(value: Any) -> List[str]:
 
 async def public_settings() -> Dict[str, Any]:
     """Site copy: defaults overlaid with the public rows of `site_settings`."""
-    global _settings_state
     merged = deepcopy(DEFAULT_SETTINGS)
-    if _settings_state is False:
+    # A missing migration is remembered for one probe TTL only: applying
+    # migration 09 to a running deployment must take effect without a restart.
+    if _settings_state.peek() is False:
         return merged
     try:
         result = await db.select(
@@ -72,11 +74,11 @@ async def public_settings() -> Dict[str, Any]:
             order="key.asc",
             limit=200,
         )
-        _settings_state = True
     except DataAccessError:
         # Table absent (migration 09 not applied) or unreadable: ship defaults.
-        _settings_state = False
+        _settings_state.mark(False)
         return merged
+    _settings_state.mark(True)
 
     for row in result.rows:
         key = row.get("key")
@@ -223,9 +225,8 @@ async def catalog_stats() -> Dict[str, int]:
 async def home_payload() -> dict:
     """Everything the storefront home renders, in one response."""
     categories = await catalog_service.load_active_categories()
-    counts = await asyncio.gather(
-        *(catalog_service.category_device_count(row["id"]) for row in categories),
-        return_exceptions=True,
+    count_map = await catalog_service.category_device_counts_complete(
+        row["id"] for row in categories
     )
     members, featured, brands, stats, site = await asyncio.gather(
         _ranked_members([row["id"] for row in categories], HOME_DEVICES_PER_CATEGORY),
@@ -236,9 +237,9 @@ async def home_payload() -> dict:
     )
 
     tiles = []
-    for row, count in zip(categories, counts):
+    for row in categories:
         tile = category_card(row)
-        tile["device_count"] = 0 if isinstance(count, Exception) else count
+        tile["device_count"] = count_map.get(row["id"], 0)
         tile["devices"] = members.get(row["id"], [])
         tiles.append(tile)
 

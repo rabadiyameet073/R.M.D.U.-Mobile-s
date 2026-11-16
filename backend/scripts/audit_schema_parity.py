@@ -19,14 +19,14 @@ from __future__ import annotations
 
 import os
 import sys
-from typing import Dict, List, Optional, Set, Tuple
+from typing import Dict, List, Set, Tuple
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 import httpx  # noqa: E402
 
 from core.config import settings  # noqa: E402
-from schemas import admin, catalog, site, user  # noqa: E402
+from schemas import admin, catalog, user  # noqa: E402
 
 #: (table, model, fields that are not columns, {model field: column})
 #: `ignore` is for request-only fields — a nested payload, an RPC argument, or a
