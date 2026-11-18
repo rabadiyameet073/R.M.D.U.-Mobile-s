@@ -12,7 +12,7 @@ import logging
 import time
 from contextlib import asynccontextmanager
 
-from fastapi import FastAPI
+from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.openapi.utils import get_openapi
 from fastapi.responses import JSONResponse, RedirectResponse
@@ -143,21 +143,10 @@ app = FastAPI(
     # surface: they are served outside production unless ENABLE_DOCS=true.
     docs_url="/docs" if settings.docs_enabled else None,
     redoc_url="/redoc" if settings.docs_enabled else None,
-    # Deliberate exception: the OpenAPI document itself stays reachable. The
-    # admin console generates its forms from these component schemas
-    # (frontend/src/admin/api.js `loadSchemas`), so gating it would break the
-    # console on every deployment. It exposes field names and types, never data,
-    # and every write behind it still needs an admin credential.
-    openapi_url=f"{settings.api_prefix}/openapi.json",
+    openapi_url="/openapi.json",
     openapi_tags=OPENAPI_TAGS,
     lifespan=lifespan,
-    swagger_ui_parameters={
-        "persistAuthorization": True,
-        "displayRequestDuration": True,
-        "filter": True,
-        "docExpansion": "none",
-        "tryItOutEnabled": True,
-    },
+    swagger_ui_parameters={"persistAuthorization": True},
 )
 
 # Order matters: each `add_middleware` call wraps everything registered before
@@ -351,28 +340,33 @@ for module in (
 
 
 @app.get("/", tags=["system"], include_in_schema=False)
-async def root() -> dict:
-    payload = {
+async def root(request: Request):
+    # If a browser requests the API root URL, direct them straight to the FastAPI interactive doc template
+    if "text/html" in request.headers.get("accept", ""):
+        return RedirectResponse(url="/docs")
+    return {
         "service": "RMDU Mobiles API",
         "version": APP_VERSION,
         "health": "/health",
         "api": settings.api_prefix,
+        "docs": "/docs",
     }
-    if settings.docs_enabled:
-        payload["docs"] = "/docs"
-    return payload
 
 
-@app.get("/openapi.json", include_in_schema=False)
-async def openapi_root_alias():
-    """Ensure root /openapi.json points to the configured API prefix document."""
-    return RedirectResponse(url=f"{settings.api_prefix}/openapi.json")
-
-
+@app.get("/api", include_in_schema=False)
+@app.get("/api/", include_in_schema=False)
+@app.get("/api/v1", include_in_schema=False)
+@app.get("/api/v1/", include_in_schema=False)
 @app.get(f"{settings.api_prefix}/docs", include_in_schema=False)
-async def docs_prefix_alias():
-    """Ensure accessing /api/v1/docs redirects to the Swagger UI page."""
+async def api_docs_redirect():
+    """Ensure accessing API root or prefix URLs opens the FastAPI Swagger UI doc template."""
     return RedirectResponse(url="/docs")
+
+
+@app.get(f"{settings.api_prefix}/openapi.json", include_in_schema=False)
+async def openapi_prefix_endpoint():
+    """Ensure /api/v1/openapi.json returns the exact OpenAPI JSON document for admin console parity."""
+    return JSONResponse(content=app.openapi())
 
 
 @app.get(f"{settings.api_prefix}/redoc", include_in_schema=False)
