@@ -6,7 +6,6 @@ comparison engine, AI Buying Advisor, admin operations, and frontend build artif
 
 from __future__ import annotations
 
-import json
 import sqlite3
 import sys
 import uuid
@@ -289,7 +288,7 @@ def run_e2e():
     record_check(
         f"GET /devices/{device_slug} storefront immediately reflects dynamic creation",
         store_res.status_code == 200 and store_res.json().get("name") == test_device_name,
-        f"verified live on storefront",
+        "verified live on storefront",
     )
 
     # 5. Admin update phone
