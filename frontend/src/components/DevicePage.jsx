@@ -237,7 +237,7 @@ export default function DevicePage({ identifier }) {
                     <h1 className="device-head-title">{data.name}</h1>
                     <p className="device-head-price">{formatPrice(data.price, data.currency)}</p>
 
-                    <div style={{ marginTop: '12px', marginBottom: '16px' }}>
+                    <div style={{ marginTop: '12px', marginBottom: '16px', display: 'flex', gap: '10px', flexWrap: 'wrap', alignItems: 'center' }}>
                       <button
                         type="button"
                         onClick={() => togglePin(data)}
@@ -256,7 +256,60 @@ export default function DevicePage({ identifier }) {
                       >
                         {isDevicePinned ? '✓ Added to Comparison' : '+ Compare with Another Phone'}
                       </button>
+
+                      {data.extra?.amazon_search_url ? (
+                        <a
+                          href={data.extra.amazon_search_url}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="lux-btn-retail"
+                          style={{ padding: '8px 14px', fontSize: '0.75rem', textDecoration: 'none' }}
+                        >
+                          🛒 Amazon
+                        </a>
+                      ) : null}
+
+                      {data.extra?.flipkart_search_url ? (
+                        <a
+                          href={data.extra.flipkart_search_url}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="lux-btn-retail"
+                          style={{ padding: '8px 14px', fontSize: '0.75rem', textDecoration: 'none' }}
+                        >
+                          🛍️ Flipkart
+                        </a>
+                      ) : null}
+
+                      {data.extra?.official_spec_url ? (
+                        <a
+                          href={data.extra.official_spec_url}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="lux-btn-retail"
+                          style={{ padding: '8px 14px', fontSize: '0.75rem', textDecoration: 'none' }}
+                        >
+                          📋 Specs Source
+                        </a>
+                      ) : null}
                     </div>
+
+                    {data.extra?.validation_note ? (
+                      <div
+                        style={{
+                          margin: '10px 0 16px',
+                          padding: '8px 12px',
+                          borderRadius: '6px',
+                          background: 'rgba(245, 158, 11, 0.1)',
+                          border: '1px solid rgba(245, 158, 11, 0.3)',
+                          fontSize: '0.76rem',
+                          color: '#f59e0b',
+                          lineHeight: 1.4,
+                        }}
+                      >
+                        <strong>Market Note:</strong> {data.extra.validation_note}
+                      </div>
+                    ) : null}
 
                     {data.color_options?.length ? (
                       <div className="device-head-colors">

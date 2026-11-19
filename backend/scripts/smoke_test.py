@@ -257,6 +257,17 @@ def main(base: str) -> int:
         check("DELETE chat session", closed.status_code == 200 and closed.json()["is_active"] is False,
               body_snippet(closed))
 
+    advisor = client.post(
+        f"{api}/ai/advisor/chat",
+        json={"message": "best gaming phone under 25k"},
+    )
+    advisor_body = advisor.json() if advisor.status_code == 200 else {}
+    check(
+        "POST /ai/advisor/chat",
+        advisor.status_code == 200 and bool(advisor_body.get("session_token")) and bool(advisor_body.get("reply")),
+        body_snippet(advisor),
+    )
+
     failures = [name for ok, name, _ in results if not ok]
     print()
     print(f"{len(results) - len(failures)}/{len(results)} checks passed")

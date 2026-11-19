@@ -79,9 +79,19 @@ def weights_from_rule(rule: dict) -> Dict[str, float]:
     }
 
 
+PRIORITY_ALIASES: Dict[str, str] = {
+    "value": "budget",
+    "budget": "value",
+    "all-rounder": "flagship",
+    "flagship": "all-rounder",
+}
+
+
 def blended_weights(
     rules: Dict[str, dict], primary: str, secondary: Optional[str]
 ) -> Tuple[Dict[str, float], List[str]]:
+    if primary not in rules and primary in PRIORITY_ALIASES and PRIORITY_ALIASES[primary] in rules:
+        primary = PRIORITY_ALIASES[primary]
     if primary not in rules:
         raise APIError(
             500,
@@ -89,6 +99,8 @@ def blended_weights(
             f"No recommendation rule configured for priority '{primary}'.",
         )
     primary_weights = weights_from_rule(rules[primary])
+    if secondary and secondary not in rules and secondary in PRIORITY_ALIASES and PRIORITY_ALIASES[secondary] in rules:
+        secondary = PRIORITY_ALIASES[secondary]
     if not secondary or secondary not in rules or secondary == primary:
         return primary_weights, [primary]
     secondary_weights = weights_from_rule(rules[secondary])

@@ -276,6 +276,26 @@ COMPARE_QUERY = rate_limit("compare_query", limit=30, window_seconds=60.0)
 # append to. One chat per six minutes per caller is plenty.
 CHAT_SESSION = rate_limit("chat_session", limit=10, window_seconds=3600.0)
 
+# Advisor chat budget: default 20/min and 200/day per IP
+ADVISOR_MINUTE = rate_limit(
+    "advisor_chat_min",
+    limit=settings.advisor_rate_per_minute,
+    window_seconds=60.0,
+    scope="ip",
+)
+ADVISOR_DAY = rate_limit(
+    "advisor_chat_day",
+    limit=settings.advisor_rate_per_day,
+    window_seconds=86400.0,
+    scope="ip",
+)
+
+
+async def ADVISOR_CHAT(request: Request) -> None:
+    await ADVISOR_MINUTE(request)
+    await ADVISOR_DAY(request)
+
+
 
 def retry_after_header(seconds: int) -> dict:
     return {"Retry-After": str(max(int(seconds), 1))}

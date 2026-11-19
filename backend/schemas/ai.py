@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from datetime import datetime
-from typing import Any, List, Literal, Optional
+from typing import Any, Dict, List, Literal, Optional
 
 from pydantic import Field, field_validator
 
@@ -83,3 +83,73 @@ class EmbeddingStatus(APIModel):
     model: str
     dimensions: int
     meta: dict[str, Any] = Field(default_factory=dict)
+
+
+ALLOWED_MUST_HAVE_FEATURES = {
+    "has_ois",
+    "has_5g",
+    "has_nfc",
+    "amoled",
+    "fast_charging",
+    "has_bypass_charging",
+    "ip_rating",
+}
+
+AdvisorCategory = Literal["budget", "gaming", "camera", "battery", "all-rounder"]
+
+
+class AdvisorFilters(APIModel):
+    budget_min: Optional[float] = Field(None, ge=0)
+    budget_max: Optional[float] = Field(None, gt=0)
+    category: Optional[AdvisorCategory] = None
+    preferred_brands: List[str] = Field(default_factory=list, max_length=5)
+    preferred_os: Literal["android", "ios", "any"] = "any"
+    must_have_features: List[str] = Field(default_factory=list, max_length=6)
+
+    @field_validator("must_have_features", mode="before")
+    @classmethod
+    def _filter_features(cls, value):
+        if not value or not isinstance(value, list):
+            return []
+        return [f for f in value if isinstance(f, str) and f.strip().lower() in ALLOWED_MUST_HAVE_FEATURES]
+
+    @field_validator("preferred_brands", mode="before")
+    @classmethod
+    def _clean_brands(cls, value):
+        if not value or not isinstance(value, list):
+            return []
+        cleaned = [b.strip() for b in value if isinstance(b, str) and b.strip()]
+        return cleaned[:5]
+
+
+class AdvisorChatRequest(APIModel):
+    session_token: Optional[str] = None
+    message: str = Field(..., min_length=1, max_length=500)
+    ui_filters: Optional[AdvisorFilters] = None
+    locale_hint: Literal["en", "hi", "gu", "auto"] = "auto"
+
+
+class AdvisorPickItem(APIModel):
+    role: Literal["best", "alternative"]
+    device: DeviceCard
+    reason: str
+    trade_off: str = ""
+    over_budget: bool = False
+    price_stale: bool = False
+
+
+class AdvisorChipItem(APIModel):
+    label: str
+    value: Dict[str, Any]
+
+
+class AdvisorChatResponse(APIModel):
+    session_token: str
+    reply: str
+    filters: AdvisorFilters
+    picks: List[AdvisorPickItem] = Field(default_factory=list)
+    needs: Optional[Literal["budget", "category"]] = None
+    chips: List[AdvisorChipItem] = Field(default_factory=list)
+    no_match: bool = False
+    degraded: bool = False
+

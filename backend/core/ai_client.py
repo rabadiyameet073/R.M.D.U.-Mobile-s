@@ -12,6 +12,7 @@ Only this module and `core/db.py` are allowed to open a network connection;
 
 from __future__ import annotations
 
+import json
 import logging
 import os
 from typing import Any, List, Optional
@@ -96,3 +97,60 @@ async def chat_completion(
     if not choices:
         return None
     return (choices[0].get("message") or {}).get("content")
+
+
+async def chat_json(
+    system: str,
+    messages: List[dict[str, Any]],
+    *,
+    max_tokens: int = 600,
+    temperature: float = 0.2,
+    timeout: Optional[float] = None,
+) -> Optional[dict]:
+    """One chat completion expecting a JSON response, or `None` on any failure."""
+    if not settings.ai_enabled:
+        return None
+    effective_timeout = (
+        timeout if timeout is not None else settings.advisor_llm_timeout_seconds
+    )
+    prompt_messages = [{"role": "system", "content": system}, *messages]
+    try:
+        async with httpx.AsyncClient(timeout=effective_timeout) as client:
+            response = await client.post(
+                f"{OPENAI_BASE}/chat/completions",
+                headers=_headers(),
+                json={
+                    "model": CHAT_MODEL,
+                    "messages": prompt_messages,
+                    "temperature": temperature,
+                    "max_tokens": max_tokens,
+                    "response_format": {"type": "json_object"},
+                },
+            )
+    except httpx.HTTPError as exc:
+        logger.warning("chat json request failed: %s", exc)
+        return None
+    except Exception as exc:
+        logger.warning("unexpected error during chat json request: %s", exc)
+        return None
+
+    if response.status_code != 200:
+        logger.warning("chat json answered HTTP %s", response.status_code)
+        return None
+
+    try:
+        body = response.json()
+        choices = body.get("choices") or []
+        if not choices:
+            return None
+        content = (choices[0].get("message") or {}).get("content")
+        if not content:
+            return None
+        parsed = json.loads(content)
+        if isinstance(parsed, dict):
+            return parsed
+        return None
+    except Exception as exc:
+        logger.warning("failed to parse chat json content: %s", exc)
+        return None
+

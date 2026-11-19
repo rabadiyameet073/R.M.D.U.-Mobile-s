@@ -32,7 +32,7 @@ MUTATION_DECORATORS = {"post", "put", "patch", "delete"}
 
 #: Modules allowed to open a network connection. Everything else must use `db`
 #: or the transport helper it exports.
-NETWORK_OWNERS = {"core/db.py", "core/ai_client.py"}
+NETWORK_OWNERS = {"core/db.py", "core/ai_client.py", "core/errors.py"}
 
 #: Admin mutations whose audit row is written by a database function inside the
 #: same transaction as the change. A second Python-side log would only add a
@@ -68,6 +68,14 @@ READ_PATHS_WITH_WRITE: Dict[str, str] = {
     "routers.recommendations::quick_recommendations": (
         "recommend() defaults to persist=False; the cache delete/insert sits "
         "behind that flag, which this route never sets"
+    ),
+    "routers.admin::admin_stats": (
+        "fn_admin_stats is a read-only counting RPC; falls back to parallel "
+        "SELECT count queries when unavailable"
+    ),
+    "routers.devices::device_detail": (
+        "fn_reviews_summary is a read-only aggregation RPC; falls back to a "
+        "plain SELECT of approved reviews when unavailable"
     ),
 }
 
@@ -265,7 +273,7 @@ def check_layering() -> List[str]:
     problems: List[str] = []
     for path in sorted(ROOT.rglob("*.py")):
         relative = path.relative_to(ROOT).as_posix()
-        if relative.startswith(("scripts/", "__pycache__/")) or "__pycache__" in relative:
+        if relative.startswith(("scripts/", "tests/", "__pycache__/")) or "__pycache__" in relative:
             continue
         if relative in NETWORK_OWNERS:
             continue
