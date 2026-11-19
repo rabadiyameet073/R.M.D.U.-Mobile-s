@@ -32,3 +32,9 @@ node_modules/.vite/
 # Local process logs
 *.log
 
+# Local databases
+*.db
+*.db-wal
+*.db-shm
+backend/data/*.db*
+

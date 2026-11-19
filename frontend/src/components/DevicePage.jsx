@@ -15,6 +15,7 @@ import SiteNav from './SiteNav';
 import { categoryHref, formatPrice } from '../lib/api';
 import { breadcrumbJsonLd, absoluteUrl, useDocumentHead } from '../lib/head';
 import { useApi } from '../lib/useApi';
+import { useCompare } from '../lib/useCompare';
 
 const SCORE_FIELDS = [
   ['overall_score', 'Overall'],
@@ -140,6 +141,8 @@ function productJsonLd(device, { path, images }) {
 export default function DevicePage({ identifier }) {
   const { data, error, loading, refetch } = useApi(`/devices/${encodeURIComponent(identifier)}`);
   const [activeImage, setActiveImage] = useState(null);
+  const { isPinned, togglePin } = useCompare();
+  const isDevicePinned = isPinned(data?.id) || isPinned(data?.slug);
 
   useEffect(() => {
     setActiveImage(null);
@@ -233,6 +236,27 @@ export default function DevicePage({ identifier }) {
                     <p className="device-head-brand">{data.brand?.name || 'Unbranded'}</p>
                     <h1 className="device-head-title">{data.name}</h1>
                     <p className="device-head-price">{formatPrice(data.price, data.currency)}</p>
+
+                    <div style={{ marginTop: '12px', marginBottom: '16px' }}>
+                      <button
+                        type="button"
+                        onClick={() => togglePin(data)}
+                        className={`button ${isDevicePinned ? 'button-pinned' : ''}`}
+                        style={{
+                          background: isDevicePinned ? '#f59e0b' : 'rgba(255, 255, 255, 0.08)',
+                          color: isDevicePinned ? '#000' : '#fff',
+                          fontWeight: 600,
+                          fontSize: '0.8rem',
+                          padding: '8px 16px',
+                          borderRadius: '8px',
+                          border: isDevicePinned ? '1px solid #f59e0b' : '1px solid rgba(255, 255, 255, 0.15)',
+                          cursor: 'pointer',
+                          transition: 'all 0.2s ease',
+                        }}
+                      >
+                        {isDevicePinned ? '✓ Added to Comparison' : '+ Compare with Another Phone'}
+                      </button>
+                    </div>
 
                     {data.color_options?.length ? (
                       <div className="device-head-colors">
