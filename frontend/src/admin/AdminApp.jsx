@@ -234,7 +234,15 @@ export default function AdminApp() {
           </div>
           <div className="adm-topbar__meta">
             <span className="adm-dot" />
-            <span>API {import.meta.env.VITE_API_BASE_URL || 'http://127.0.0.1:8000/api/v1'}</span>
+            <a
+              href="http://127.0.0.1:8000/docs"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="adm-link"
+              title="Open interactive FastAPI documentation"
+            >
+              API Docs ↗
+            </a>
           </div>
         </header>
 
