@@ -142,6 +142,24 @@ def run_e2e():
         f"{len(suggestions)} suggestions returned",
     )
 
+    # Featured Devices
+    r = client.get(f"{API_BASE}/devices/featured")
+    featured = r.json() if r.status_code == 200 else []
+    record_check(
+        "GET /devices/featured",
+        r.status_code == 200 and len(featured) >= 1,
+        f"{len(featured)} featured devices",
+    )
+
+    # Similar Devices
+    r = client.get(f"{API_BASE}/devices/{sample_slug}/similar?limit=3")
+    sim_items = r.json() if r.status_code == 200 else []
+    record_check(
+        f"GET /devices/{sample_slug}/similar",
+        r.status_code == 200 and len(sim_items) >= 1,
+        f"{len(sim_items)} similar phones returned",
+    )
+
     print(f"\n{BOLD}{CYAN}=== STEP 3: Comparison & Recommendation Engines ==={RESET}")
     # Compare
     r = client.get(f"{API_BASE}/devices?page_size=2")
@@ -152,6 +170,23 @@ def run_e2e():
         "POST /compare (Side-by-side comparison matrix)",
         r.status_code == 200 and len(comp.get("devices", [])) == 2 and "rows" in comp and bool(comp.get("winner_device_id")),
         f"winner: {comp.get('winner_device_id')}, verdict: {comp.get('verdict')}",
+    )
+
+    # Matchmaker Quiz Recommendation Engine (POST /recommendations)
+    quiz_req = {
+        "budget_min": 25000,
+        "budget_max": 45000,
+        "primary_priority": "camera",
+        "require_five_g": True,
+        "limit": 3,
+    }
+    r = client.post(f"{API_BASE}/recommendations", json=quiz_req)
+    quiz_res = r.json() if r.status_code == 200 else {}
+    quiz_items = quiz_res.get("items", [])
+    record_check(
+        "POST /recommendations (AI Matchmaker Quiz Engine)",
+        r.status_code == 200 and len(quiz_items) >= 1,
+        f"matched: {[item.get('device', {}).get('name') for item in quiz_items]}",
     )
 
     # Quick Recommendations
@@ -171,8 +206,8 @@ def run_e2e():
     advisor = r.json() if r.status_code == 200 else {}
     record_check(
         "POST /ai/advisor/chat (Grounded smartphone consultation)",
-        r.status_code == 200 and bool(advisor.get("reply")) and bool(advisor.get("session_token")),
-        f"advisor replied: '{advisor.get('reply', '')[:60]}...' with {len(advisor.get('phones', []))} phones",
+        r.status_code == 200 and bool(advisor.get("reply")) and bool(advisor.get("session_token")) and len(advisor.get("picks", [])) >= 1,
+        f"advisor replied: '{advisor.get('reply', '')[:50]}...' with {len(advisor.get('picks', []))} picks: {[p.get('device', {}).get('name') for p in advisor.get('picks', [])]}",
     )
 
     print(f"\n{BOLD}{CYAN}=== STEP 5: Admin Panel Authentication & Dynamic Lifecycle ==={RESET}")

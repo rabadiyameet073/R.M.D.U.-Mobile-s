@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { DEVICES } from '../../lib/mockData';
-import { formatPrice, deviceHref } from '../../lib/api';
+import { formatPrice, deviceHref, apiPost } from '../../lib/api';
 import { useCompare } from '../../lib/useCompare';
 
 const PRIORITIES = [
@@ -31,6 +31,8 @@ export default function AiMatchmakerModal({ isOpen, onClose }) {
   const [priority, setPriority] = useState('gaming');
   const [budget, setBudget] = useState('40k-70k');
   const [selectedFeatures, setSelectedFeatures] = useState(['charging', 'updates']);
+  const [dynamicMatch, setDynamicMatch] = useState(null);
+  const [isCalculating, setIsCalculating] = useState(false);
   const { pinDevice } = useCompare();
 
   if (!isOpen) return null;
@@ -41,7 +43,50 @@ export default function AiMatchmakerModal({ isOpen, onClose }) {
     );
   };
 
-  // Match algorithm
+  const handleCalculateMatch = async () => {
+    setIsCalculating(true);
+    setStep(4);
+    try {
+      const budgetMap = {
+        'sub-25k': { min: 0, max: 25000 },
+        '25k-40k': { min: 25001, max: 40000 },
+        '40k-70k': { min: 40001, max: 70000 },
+        'above-70k': { min: 70001, max: 200000 },
+      };
+      const prioMap = {
+        gaming: 'gaming',
+        camera: 'camera',
+        battery: 'battery',
+        budget: 'value',
+        'all-rounder': 'all-rounder',
+      };
+      const bRange = budgetMap[budget] || { min: 0, max: 200000 };
+      const reqPriority = prioMap[priority] || 'all-rounder';
+
+      const response = await apiPost('/recommendations', {
+        budget_min: bRange.min,
+        budget_max: bRange.max,
+        primary_priority: reqPriority,
+        require_five_g: selectedFeatures.includes('charging') || true,
+        limit: 1,
+      });
+
+      if (response?.items?.length) {
+        const top = response.items[0];
+        setDynamicMatch({
+          device: top.device,
+          matchPercentage: Math.round(Math.min((top.score || 0.92) * 100, 99)),
+          verdict: top.verdict || `Top recommendation for ${priority} with precision benchmark composite weighting.`,
+        });
+      }
+    } catch {
+      // Graceful fallback to local algorithm
+    } finally {
+      setIsCalculating(false);
+    }
+  };
+
+  // Local fallback match algorithm
   const calculateBestMatch = () => {
     let topDevice = DEVICES[0];
     let topScore = 0;
@@ -77,7 +122,10 @@ export default function AiMatchmakerModal({ isOpen, onClose }) {
     };
   };
 
-  const match = calculateBestMatch();
+  const localMatch = calculateBestMatch();
+  const activeDevice = dynamicMatch?.device || localMatch.device;
+  const activePercentage = dynamicMatch?.matchPercentage || localMatch.matchPercentage;
+  const activeVerdict = dynamicMatch?.verdict || activeDevice.verdict || activeDevice.extra?.retail_notes || 'Engine recommendation matching your target specifications.';
 
   return (
     <div
@@ -241,10 +289,11 @@ export default function AiMatchmakerModal({ isOpen, onClose }) {
                 &larr; Back
               </button>
               <button
-                onClick={() => setStep(4)}
-                className="bg-amber-400 hover:bg-amber-300 text-black font-bold text-xs px-6 py-2.5 rounded-lg transition-colors shadow-[0_0_20px_rgba(245,158,11,0.35)] cursor-pointer"
+                onClick={handleCalculateMatch}
+                disabled={isCalculating}
+                className="bg-amber-400 hover:bg-amber-300 text-black font-bold text-xs px-6 py-2.5 rounded-lg transition-colors shadow-[0_0_20px_rgba(245,158,11,0.35)] cursor-pointer disabled:opacity-60"
               >
-                Calculate Top Recommendation ✨
+                {isCalculating ? 'Computing Recommendation…' : 'Calculate Top Recommendation ✨'}
               </button>
             </div>
           </div>
@@ -253,59 +302,71 @@ export default function AiMatchmakerModal({ isOpen, onClose }) {
         {/* Step 4: Results */}
         {step === 4 && (
           <div className="py-2 space-y-4 text-center">
-            <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-emerald-500/15 border border-emerald-500/30 text-emerald-300 text-xs font-bold">
-              <span>🎯 {match.matchPercentage}% Compatibility Match</span>
-            </div>
-
-            <div className="bg-white/[0.03] border border-white/10 rounded-2xl p-5 text-left flex flex-col sm:flex-row items-center gap-5">
-              {match.device.image_url && (
-                <img
-                  src={match.device.image_url}
-                  alt={match.device.name}
-                  className="w-28 h-28 object-contain rounded-xl shrink-0"
-                />
-              )}
-              <div className="flex-1">
-                <span className="text-[10px] font-bold uppercase tracking-wider text-white/40">
-                  {match.device.brand}
-                </span>
-                <h4 className="text-base font-bold text-white mt-0.5">
-                  {match.device.name}
-                </h4>
-                <p className="text-sm font-semibold text-amber-400 mt-1">
-                  {formatPrice(match.device.price)}
-                </p>
-                <p className="text-xs text-white/60 mt-2 line-clamp-2">
-                  {match.device.verdict}
-                </p>
+            {isCalculating ? (
+              <div className="py-12 space-y-3">
+                <div className="w-8 h-8 mx-auto border-2 border-amber-400 border-t-transparent rounded-full animate-spin" />
+                <p className="text-xs text-white/60">Scoring catalog models with precision benchmark weighting…</p>
               </div>
-            </div>
+            ) : (
+              <>
+                <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-emerald-500/15 border border-emerald-500/30 text-emerald-300 text-xs font-bold">
+                  <span>🎯 {activePercentage}% Compatibility Match</span>
+                </div>
 
-            <div className="flex flex-col sm:flex-row items-center justify-between gap-3 pt-2">
-              <button
-                onClick={() => setStep(1)}
-                className="text-xs text-white/50 hover:text-white transition-colors"
-              >
-                Retake Quiz
-              </button>
-              <div className="flex items-center gap-3 w-full sm:w-auto">
-                <button
-                  onClick={() => {
-                    pinDevice(match.device);
-                    onClose();
-                  }}
-                  className="flex-1 sm:flex-none text-xs px-4 py-2 rounded-lg bg-white/10 hover:bg-white/20 text-white font-semibold transition-colors"
-                >
-                  Add to Compare
-                </button>
-                <a
-                  href={deviceHref(match.device)}
-                  className="flex-1 sm:flex-none text-xs px-4 py-2 rounded-lg bg-amber-400 hover:bg-amber-300 text-black font-bold transition-colors shadow-lg"
-                >
-                  View Full Specs &rarr;
-                </a>
-              </div>
-            </div>
+                <div className="bg-white/[0.03] border border-white/10 rounded-2xl p-5 text-left flex flex-col sm:flex-row items-center gap-5">
+                  {activeDevice.image_url && (
+                    <img
+                      src={activeDevice.image_url}
+                      alt={activeDevice.name}
+                      className="w-28 h-28 object-contain rounded-xl shrink-0"
+                    />
+                  )}
+                  <div className="flex-1">
+                    <span className="text-[10px] font-bold uppercase tracking-wider text-white/40">
+                      {activeDevice.brand?.name || activeDevice.brand || 'RMDU Verified'}
+                    </span>
+                    <h4 className="text-base font-bold text-white mt-0.5">
+                      {activeDevice.name}
+                    </h4>
+                    <p className="text-sm font-semibold text-amber-400 mt-1">
+                      {formatPrice(activeDevice.price, activeDevice.currency)}
+                    </p>
+                    <p className="text-xs text-white/60 mt-2 line-clamp-2">
+                      {activeVerdict}
+                    </p>
+                  </div>
+                </div>
+
+                <div className="flex flex-col sm:flex-row items-center justify-between gap-3 pt-2">
+                  <button
+                    onClick={() => {
+                      setDynamicMatch(null);
+                      setStep(1);
+                    }}
+                    className="text-xs text-white/50 hover:text-white transition-colors"
+                  >
+                    Retake Quiz
+                  </button>
+                  <div className="flex items-center gap-3 w-full sm:w-auto">
+                    <button
+                      onClick={() => {
+                        pinDevice(activeDevice);
+                        onClose();
+                      }}
+                      className="flex-1 sm:flex-none text-xs px-4 py-2 rounded-lg bg-white/10 hover:bg-white/20 text-white font-semibold transition-colors"
+                    >
+                      Add to Compare
+                    </button>
+                    <a
+                      href={deviceHref(activeDevice)}
+                      className="flex-1 sm:flex-none text-xs px-4 py-2 rounded-lg bg-amber-400 hover:bg-amber-300 text-black font-bold transition-colors shadow-lg"
+                    >
+                      View Full Specs &rarr;
+                    </a>
+                  </div>
+                </div>
+              </>
+            )}
           </div>
         )}
       </div>
