@@ -36,16 +36,18 @@ SAFE_REQUEST_ID = re.compile(r"^[A-Za-z0-9._-]{8,64}$")
 
 UNSAFE_METHODS = frozenset({"POST", "PUT", "PATCH", "DELETE"})
 
-_PUBLIC_DOC_PREFIXES = ("/docs", "/redoc", "/openapi.json")
+_PUBLIC_DOC_PREFIXES = ("/docs", "/redoc", "/openapi.json", "/static/swagger-ui")
 
 # The API only ever answers JSON (and the docs pages, which load their own
 # bundle). `default-src 'none'` means an injected payload has nowhere to go.
 _API_CSP = "default-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'"
-# Swagger/ReDoc are server-rendered from a CDN bundle; they need a looser policy.
+# Swagger/ReDoc need a policy permitting local assets and standard CDNs for CSS/JS/fonts/images.
 _DOCS_CSP = (
-    "default-src 'self'; img-src 'self' data: https:; style-src 'self' 'unsafe-inline'; "
-    "script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; "
-    "connect-src 'self'; frame-ancestors 'none'"
+    "default-src 'self'; img-src 'self' data: https:; "
+    "style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net https://cdnjs.cloudflare.com https://unpkg.com; "
+    "script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net https://cdnjs.cloudflare.com https://unpkg.com; "
+    "font-src 'self' data: https:; "
+    "connect-src 'self' https:; frame-ancestors 'none'"
 )  # noqa: E501 - a CSP is one long string by nature
 
 

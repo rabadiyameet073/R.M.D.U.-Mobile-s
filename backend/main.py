@@ -11,11 +11,14 @@ from __future__ import annotations
 import logging
 import time
 from contextlib import asynccontextmanager
+from pathlib import Path
 
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.openapi.docs import get_swagger_ui_html, get_swagger_ui_oauth2_redirect_html
 from fastapi.openapi.utils import get_openapi
 from fastapi.responses import JSONResponse, RedirectResponse
+from fastapi.staticfiles import StaticFiles
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from core.config import settings
@@ -131,6 +134,8 @@ async def lifespan(_: FastAPI):
     logger.info("RMDU API shut down cleanly.")
 
 
+SWAGGER_STATIC_DIR = Path(__file__).resolve().parent / "static" / "swagger-ui"
+
 app = FastAPI(
     title="RMDU Mobiles API",
     description=(
@@ -139,15 +144,34 @@ app = FastAPI(
         "category ranks and scores are database-driven and admin-editable."
     ),
     version=APP_VERSION,
-    # The interactive docs are a convenience for developers, not a public
-    # surface: they are served outside production unless ENABLE_DOCS=true.
-    docs_url="/docs" if settings.docs_enabled else None,
+    # The interactive docs are served with locally bundled Swagger UI assets
+    # so they render perfectly with full CSS in all environments and behind CSP.
+    docs_url=None,
     redoc_url="/redoc" if settings.docs_enabled else None,
     openapi_url="/openapi.json",
     openapi_tags=OPENAPI_TAGS,
     lifespan=lifespan,
-    swagger_ui_parameters={"persistAuthorization": True},
 )
+
+if SWAGGER_STATIC_DIR.exists():
+    app.mount("/static/swagger-ui", StaticFiles(directory=str(SWAGGER_STATIC_DIR)), name="swagger-ui-static")
+
+if settings.docs_enabled:
+    @app.get("/docs", include_in_schema=False)
+    async def swagger_ui_html():
+        return get_swagger_ui_html(
+            openapi_url="/openapi.json",
+            title=f"{app.title} - Swagger UI",
+            oauth2_redirect_url="/docs/oauth2-redirect",
+            swagger_js_url="/static/swagger-ui/swagger-ui-bundle.js",
+            swagger_css_url="/static/swagger-ui/swagger-ui.css",
+            swagger_favicon_url="/static/swagger-ui/favicon.png",
+            swagger_ui_parameters={"persistAuthorization": True},
+        )
+
+    @app.get("/docs/oauth2-redirect", include_in_schema=False)
+    async def swagger_ui_redirect():
+        return get_swagger_ui_oauth2_redirect_html()
 
 # Order matters: each `add_middleware` call wraps everything registered before
 # it, so the last one added is the outermost layer. Requests therefore pass
