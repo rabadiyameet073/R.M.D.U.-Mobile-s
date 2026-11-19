@@ -14,7 +14,8 @@ from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import JSONResponse
+from fastapi.openapi.utils import get_openapi
+from fastapi.responses import JSONResponse, RedirectResponse
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from core.config import settings
@@ -150,6 +151,13 @@ app = FastAPI(
     openapi_url=f"{settings.api_prefix}/openapi.json",
     openapi_tags=OPENAPI_TAGS,
     lifespan=lifespan,
+    swagger_ui_parameters={
+        "persistAuthorization": True,
+        "displayRequestDuration": True,
+        "filter": True,
+        "docExpansion": "none",
+        "tryItOutEnabled": True,
+    },
 )
 
 # Order matters: each `add_middleware` call wraps everything registered before
@@ -353,3 +361,76 @@ async def root() -> dict:
     if settings.docs_enabled:
         payload["docs"] = "/docs"
     return payload
+
+
+@app.get("/openapi.json", include_in_schema=False)
+async def openapi_root_alias():
+    """Ensure root /openapi.json points to the configured API prefix document."""
+    return RedirectResponse(url=f"{settings.api_prefix}/openapi.json")
+
+
+@app.get(f"{settings.api_prefix}/docs", include_in_schema=False)
+async def docs_prefix_alias():
+    """Ensure accessing /api/v1/docs redirects to the Swagger UI page."""
+    return RedirectResponse(url="/docs")
+
+
+@app.get(f"{settings.api_prefix}/redoc", include_in_schema=False)
+async def redoc_prefix_alias():
+    """Ensure accessing /api/v1/redoc redirects to the ReDoc page."""
+    return RedirectResponse(url="/redoc")
+
+
+def custom_openapi():
+    """Generate OpenAPI schema with explicit security schemes and authorization scopes."""
+    if app.openapi_schema:
+        return app.openapi_schema
+
+    schema = get_openapi(
+        title=app.title,
+        version=app.version,
+        description=app.description,
+        routes=app.routes,
+        tags=app.openapi_tags,
+    )
+
+    components = schema.setdefault("components", {})
+    components["securitySchemes"] = {
+        "AdminKeyAuth": {
+            "type": "apiKey",
+            "in": "header",
+            "name": "X-Admin-Key",
+            "description": "Administrative API Key (`rmdu-admin-secret-2026`). Unlocks all admin endpoints.",
+        },
+        "AdminTokenAuth": {
+            "type": "apiKey",
+            "in": "header",
+            "name": "X-Admin-Token",
+            "description": "Per-operator session token from `POST /api/v1/admin/session`.",
+        },
+        "BearerAuth": {
+            "type": "http",
+            "scheme": "bearer",
+            "bearerFormat": "JWT",
+            "description": "Supabase JWT access token for authenticated user actions.",
+        },
+    }
+
+    # Annotate protected operations so Swagger UI shows the unlock/lock icon and injects headers
+    paths = schema.get("paths", {})
+    for path, operations in paths.items():
+        for method, operation in operations.items():
+            if method.lower() in {"get", "post", "put", "patch", "delete"}:
+                if "/admin" in path:
+                    operation.setdefault(
+                        "security",
+                        [{"AdminKeyAuth": []}, {"AdminTokenAuth": []}],
+                    )
+                elif "/me" in path or (path.endswith("/reviews") and method.lower() == "post"):
+                    operation.setdefault("security", [{"BearerAuth": []}])
+
+    app.openapi_schema = schema
+    return app.openapi_schema
+
+
+app.openapi = custom_openapi
