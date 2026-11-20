@@ -12,6 +12,7 @@ import React from 'react';
 import { categoryHref } from '../../lib/api';
 import DataState, { EmptyState } from '../DataState';
 import LazyVideo from '../LazyVideo';
+import CategoryIcon from '../common/CategoryIcon';
 
 export default function LiveCategories({ categories, loading, error, onRetry, limit = 6 }) {
   const tiles = (categories || []).slice(0, limit);
@@ -58,7 +59,7 @@ export default function LiveCategories({ categories, loading, error, onRetry, li
                 <div className="live-category-body">
                   <div className="live-category-icon-wrap">
                     <span className="live-category-icon" aria-hidden="true">
-                      {category.icon || '✨'}
+                      <CategoryIcon slug={category.slug} name={category.name} size={18} />
                     </span>
                   </div>
                   <h3 className="live-category-name">{category.name}</h3>

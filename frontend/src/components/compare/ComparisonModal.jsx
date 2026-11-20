@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { Check, X } from 'lucide-react';
 import { useCompare } from '../../lib/useCompare';
 import { formatPrice } from '../../lib/api';
 
@@ -124,14 +125,20 @@ export default function ComparisonModal() {
                   : 'bg-white/5 text-white/70 border-white/10 hover:border-white/30'
               }`}
             >
-              {highlightDiffs ? '✓ Highlighting Differences' : 'Highlight Differences'}
+              {highlightDiffs ? (
+                <>
+                  <Check size={13} className="inline-block mr-1.5" /> Highlighting Differences
+                </>
+              ) : (
+                'Highlight Differences'
+              )}
             </button>
             <button
               onClick={closeCompareModal}
-              className="w-8 h-8 rounded-full bg-white/10 hover:bg-white/20 text-white flex items-center justify-center transition-colors text-lg"
+              className="w-8 h-8 rounded-full bg-white/10 hover:bg-white/20 text-white flex items-center justify-center transition-colors"
               aria-label="Close comparison view"
             >
-              &times;
+              <X size={16} />
             </button>
           </div>
         </div>

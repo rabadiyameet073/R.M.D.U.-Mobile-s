@@ -9,6 +9,7 @@
  */
 
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { Check, X } from 'lucide-react';
 
 import { api, loadSchemas } from '../api';
 import {
@@ -370,7 +371,7 @@ export default function DeviceEditor({ deviceId, navigate, notify, refreshStats 
         <div className="adm-save-log">
           {saveLog.map((entry) => (
             <span key={entry.label} className={cx('adm-chip', entry.ok ? 'is-ok' : 'is-bad')}>
-              {entry.ok ? '✓' : '✕'} {entry.label}
+              {entry.ok ? <Check size={11} className="inline-block mr-1" /> : <X size={11} className="inline-block mr-1" />} {entry.label}
               {entry.message ? <em> {entry.message}</em> : null}
             </span>
           ))}

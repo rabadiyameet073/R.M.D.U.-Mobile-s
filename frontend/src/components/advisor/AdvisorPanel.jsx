@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
+import { X, Send } from 'lucide-react';
 import AdvisorMessage from './AdvisorMessage';
 import '../../styles/advisor.css';
 
@@ -135,7 +136,7 @@ export default function AdvisorPanel({
               title="Close assistant (Esc)"
               aria-label="Close assistant"
             >
-              ✕
+              <X size={16} />
             </button>
           </div>
         </header>
@@ -214,7 +215,7 @@ export default function AdvisorPanel({
                   title="Send message (Enter)"
                   aria-label="Send message"
                 >
-                  ➤
+                  <Send size={15} />
                 </button>
               )}
             </div>
