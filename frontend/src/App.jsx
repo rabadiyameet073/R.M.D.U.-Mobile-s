@@ -4,6 +4,8 @@ import CategoryPage from './components/CategoryPage';
 import DevicePage from './components/DevicePage';
 import Home from './components/Home';
 import SearchPage from './components/SearchPage';
+import SiteNav from './components/SiteNav';
+import HomeFooter from './components/home/HomeFooter';
 import ComparisonDrawer from './components/compare/ComparisonDrawer';
 import ComparisonModal from './components/compare/ComparisonModal';
 import AmbientCanvas from './components/canvas/AmbientCanvas';
@@ -98,17 +100,21 @@ function NotFound() {
   });
 
   return (
-    <div className="device-wrap">
-      <div className="empty-state">
-        <h1 className="empty-state-title">Page not found.</h1>
-        <p className="empty-state-hint">
-          The address you opened does not match a page on this site. It may have been moved, or the
-          link is mistyped.
-        </p>
-        <a className="button" href="/">
-          Back to the homepage
-        </a>
+    <div className="device-page">
+      <SiteNav action={{ label: 'Search', href: '/search' }} />
+      <div className="device-wrap">
+        <div className="empty-state">
+          <h1 className="empty-state-title">Page not found.</h1>
+          <p className="empty-state-hint">
+            The address you opened does not match a page on this site. It may have been moved, or the
+            link is mistyped.
+          </p>
+          <a className="button" href="/">
+            Back to the homepage
+          </a>
+        </div>
       </div>
+      <HomeFooter showFeatures={false} />
     </div>
   );
 }

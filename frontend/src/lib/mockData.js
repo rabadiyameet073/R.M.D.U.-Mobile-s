@@ -5081,7 +5081,7 @@ export const DEVICES = [
       "country": "China",
       "logo_url": "https://images.unsplash.com/photo-1598327105666-5b89351aff97?w=400&auto=format&fit=crop&q=80"
     },
-    "price": 30.0,
+    "price": 32999.0,
     "currency": "INR",
     "image_url": "https://images.unsplash.com/photo-1598327105666-5b89351aff97?w=800&auto=format&fit=crop&q=80",
     "is_featured": true,
@@ -5168,7 +5168,7 @@ export const DEVICES = [
       "country": "China",
       "logo_url": "https://images.unsplash.com/photo-1511707171634-5f897ff02aa9?w=400&auto=format&fit=crop&q=80"
     },
-    "price": 20.0,
+    "price": 19999.0,
     "currency": "INR",
     "image_url": "https://m.media-amazon.com/images/I/71RMv+bfJnL._SX679_.jpg",
     "is_featured": false,
@@ -5255,7 +5255,7 @@ export const DEVICES = [
       "country": "China",
       "logo_url": "https://images.unsplash.com/photo-1567581935884-3349723552ca?w=400&auto=format&fit=crop&q=80"
     },
-    "price": 30.0,
+    "price": 29999.0,
     "currency": "INR",
     "image_url": "https://images.unsplash.com/photo-1567581935884-3349723552ca?w=800&auto=format&fit=crop&q=80",
     "is_featured": true,
@@ -5504,7 +5504,7 @@ export const DEVICES = [
       "country": "China",
       "logo_url": "https://images.unsplash.com/photo-1565849904461-04a58ad377e0?w=400&auto=format&fit=crop&q=80"
     },
-    "price": 30.0,
+    "price": 29999.0,
     "currency": "INR",
     "image_url": "https://image01.oneplus.net/ebp/202409/26/1-m00-5e-58-cpgm7mcuylqat2gqaawpd06okjw515.png",
     "is_featured": true,
