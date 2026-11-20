@@ -8,7 +8,6 @@ import SiteNav from './components/SiteNav';
 import HomeFooter from './components/home/HomeFooter';
 import ComparisonDrawer from './components/compare/ComparisonDrawer';
 import ComparisonModal from './components/compare/ComparisonModal';
-import AmbientCanvas from './components/canvas/AmbientCanvas';
 import { CompareProvider } from './lib/useCompare';
 import { useDocumentHead } from './lib/head';
 import { useRoute, useScrollToTopOnRouteChange } from './lib/router';
@@ -66,7 +65,6 @@ function App() {
 
   return (
     <CompareProvider>
-      <AmbientCanvas />
       {renderPublicView()}
       <ComparisonDrawer />
       <ComparisonModal />
