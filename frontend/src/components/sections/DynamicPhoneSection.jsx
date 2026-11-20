@@ -70,10 +70,12 @@ function matchesTier(dev, tier) {
 const PAGE_SIZE = 12;
 
 export default function DynamicPhoneSection({
+  id = 'smartphones',
   eyebrow = 'Live From The Database · 105 Recommendations',
   title = 'The Smartphone Index',
   subtitle = 'Precision benchmark scoring, honest price snapshots, and verified recommendations for the Indian market.',
   initialCategory = 'all',
+  onOpenQuiz,
 }) {
   const [activeCategory, setActiveCategory] = useState(initialCategory);
   const [activeTier, setActiveTier] = useState('all');
@@ -225,7 +227,7 @@ export default function DynamicPhoneSection({
   return (
     <section
       className="dynamic-catalogue-section"
-      id="smartphones"
+      id={id}
       style={{ '--catalogue-accent': currentCategoryObj.color }}
     >
       {/* ── Ambient Background Sheen ── */}
@@ -234,12 +236,27 @@ export default function DynamicPhoneSection({
       <div className="dynamic-catalogue-container">
         {/* ── Header ── */}
         <div className="dynamic-catalogue-head">
-          <p className="dynamic-catalogue-eyebrow">
+          <p className="dynamic-catalogue-eyebrow hero-subtitle">
             <span className="live-dot" />
             {eyebrow}
           </p>
-          <h2 className="dynamic-catalogue-title">{title}</h2>
-          <p className="dynamic-catalogue-subtitle">{subtitle}</p>
+          <h1 className="dynamic-catalogue-title hero-title hero-title--live">{title}</h1>
+          <p className="dynamic-catalogue-subtitle hero-description">{subtitle}</p>
+          {onOpenQuiz ? (
+            <div className="hero-actions" style={{ marginTop: '22px', display: 'flex', gap: '14px', justifyContent: 'center', flexWrap: 'wrap' }}>
+              <a href="#problem" className="btn-cta magnetic-btn">
+                Discover More <span className="arrow">→</span>
+              </a>
+              <button
+                type="button"
+                onClick={onOpenQuiz}
+                className="btn-quiz-hero"
+                aria-label="Open AI Recommendation Quiz"
+              >
+                ✨ AI Recommendation Quiz
+              </button>
+            </div>
+          ) : null}
         </div>
 
         {/* ── Category Switcher Tabs ── */}
