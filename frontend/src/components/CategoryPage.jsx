@@ -12,6 +12,7 @@ import React, { useMemo } from 'react';
 import LazyVideo from './LazyVideo';
 import SiteNav from './SiteNav';
 import DynamicPhoneSection from './sections/DynamicPhoneSection';
+import HomeFooter from './home/HomeFooter';
 import { breadcrumbJsonLd, useDocumentHead } from '../lib/head';
 import { useApi } from '../lib/useApi';
 
@@ -137,6 +138,7 @@ export default function CategoryPage({ slug }) {
           />
         </>
       )}
+      <HomeFooter showFeatures={false} />
     </div>
   );
 }

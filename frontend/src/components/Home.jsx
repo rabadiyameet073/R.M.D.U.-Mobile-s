@@ -12,6 +12,7 @@ import offerVid from '/media/offer.mp4';
 
 import FeaturedPhones from './sections/FeaturedPhones';
 import LiveCategories from './sections/LiveCategories';
+import HomeFooter from './home/HomeFooter';
 import { CustomCursor, HomeNavbar, HomeSidebar, Preloader, SectionDots } from './home/HomeChrome';
 import LazyVideo from './LazyVideo';
 import AiMatchmakerModal from './quiz/AiMatchmakerModal';
@@ -761,6 +762,7 @@ export default function Home() {
 
       </main>
 
+      <HomeFooter categories={categories} logoImg={logoImg} footerNote={siteSettings.footer?.note} />
       <AiMatchmakerModal isOpen={isQuizOpen} onClose={() => setIsQuizOpen(false)} />
     </>
   );

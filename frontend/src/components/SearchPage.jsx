@@ -13,6 +13,7 @@ import DataState, { EmptyState } from './DataState';
 import Pager from './Pager';
 import PhoneCard from './PhoneCard';
 import SiteNav from './SiteNav';
+import HomeFooter from './home/HomeFooter';
 import { searchHref } from '../lib/api';
 import { useDocumentHead } from '../lib/head';
 import { navigate } from '../lib/router';
@@ -149,6 +150,7 @@ export default function SearchPage({ initialQuery = '' }) {
           )}
         </DataState>
       </div>
+      <HomeFooter showFeatures={false} />
     </div>
   );
 }
