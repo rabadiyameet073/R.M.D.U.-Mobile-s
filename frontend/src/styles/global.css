@@ -1316,6 +1316,12 @@ body[data-page='home'] .rrmc-carousel-nav-item button {
   margin: 0 auto;
 }
 
+.section-categories .section-content.full-width {
+  max-width: 1440px;
+  padding-left: clamp(16px, 2.5vw, 36px);
+  padding-right: clamp(16px, 2.5vw, 36px);
+}
+
 .section-label {
   font-size: 0.65rem;
   letter-spacing: 0.4em;
