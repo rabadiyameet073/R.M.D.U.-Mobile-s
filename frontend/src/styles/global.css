@@ -1088,7 +1088,7 @@ body[data-page='home'] .rrmc-carousel-nav-item button {
   color: var(--accent);
   margin-bottom: var(--space-sm);
   font-weight: 400;
-  opacity: 0;
+  opacity: 1;
 }
 .hero-title {
   font-family: var(--ff-heading);
@@ -1098,13 +1098,13 @@ body[data-page='home'] .rrmc-carousel-nav-item button {
   letter-spacing: 0.12em;
   margin-bottom: var(--space-md);
   text-transform: uppercase;
-  opacity: 0;
+  opacity: 1;
 }
 .hero-description {
   font-size: clamp(0.85rem, 1.2vw, 1rem);
   color: var(--text-secondary);
   margin-bottom: var(--space-lg);
-  opacity: 0;
+  opacity: 1;
   letter-spacing: 0.15em;
   text-transform: uppercase;
   font-weight: 300;
