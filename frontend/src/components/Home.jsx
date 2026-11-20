@@ -251,7 +251,7 @@ export default function Home() {
     }
 
     /* ── Section Dots — Active state tracking ── */
-    const sectionIds = ['hero', 'problem', 'categories', 'trust', 'offers'];
+    const sectionIds = ['hero', 'problem', 'categories', 'smartphones', 'trust', 'offers'];
     sectionIds.forEach((id, index) => {
       const section = document.getElementById(id);
       if (!section) return;
@@ -554,12 +554,13 @@ export default function Home() {
       href: categoryHref(category),
       tag: category.device_count ? `${category.device_count} devices` : 'Guide',
     })),
+    { label: 'Smartphones Index', href: '#smartphones', tag: '105 Models' },
     { label: 'Search Phones', href: '/search', tag: 'Find' },
     { label: 'Contact Us', href: '#footer', tag: 'Support' },
   ];
 
   /* ── Section dot click handler ── */
-  const sectionIds = ['hero', 'problem', 'categories', 'trust', 'offers'];
+  const sectionIds = ['hero', 'problem', 'categories', 'smartphones', 'trust', 'offers'];
   const handleDotClick = (index) => {
     const section = document.getElementById(sectionIds[index]);
     if (section) section.scrollIntoView({ behavior: 'smooth' });
@@ -607,17 +608,37 @@ export default function Home() {
       {/* ═══ Main Content ═══ */}
       <main id="main-content" className="main-content">
 
-        {/* ─── SECTION 1: HERO (DYNAMIC SMARTPHONE INDEX & STATEMENT) ─── */}
-        <DynamicPhoneSection
-          id="hero"
-          eyebrow={heroCopy.eyebrow || "Don't Just Upgrade Your Phone"}
-          title={heroCopy.title || 'Upgrade Your Statement'}
-          subtitle={
-            heroCopy.subtitle ||
-            'Honest guidance. Full transparency. Zero bias. 105 smartphones scored and verified across 6 granular budget tiers.'
-          }
-          onOpenQuiz={() => setIsQuizOpen(true)}
-        />
+        {/* ─── SECTION 1: HERO ─── */}
+        <section className="section hero-section" id="hero">
+          <div className="hero-bg">
+            <LazyVideo src={bgv5} className="section-video" priority />
+          </div>
+          <div className="section-overlay hero-gradient"></div>
+
+          <div className="hero-content">
+            <p className="hero-subtitle">{heroCopy.eyebrow || "Don't Just Upgrade Your Phone"}</p>
+            <h1 className="hero-title hero-title--live">{heroCopy.title || 'Upgrade Your Statement'}</h1>
+            <p className="hero-description">{heroCopy.subtitle || 'Honest guidance. Full transparency. Zero bias.'}</p>
+            <div className="hero-actions">
+              <a href={heroCopy.primary_cta?.href || '#problem'} className="btn-cta magnetic-btn">
+                {heroCopy.primary_cta?.label || 'Discover More'} <span className="arrow">→</span>
+              </a>
+              <button
+                type="button"
+                onClick={() => setIsQuizOpen(true)}
+                className="btn-quiz-hero"
+                aria-label="Open AI Recommendation Quiz"
+              >
+                ✨ AI Recommendation Quiz
+              </button>
+            </div>
+          </div>
+
+          <div className="scroll-indicator">
+            <span>Scroll</span>
+            <div className="scroll-line"></div>
+          </div>
+        </section>
 
         {/* ─── SECTION 2: THE PROBLEM ─── */}
         <section className="section" id="problem">
@@ -679,9 +700,17 @@ export default function Home() {
           </div>
         </section>
 
+        {/* ─── SECTION 4: SMARTPHONE CATALOGUE (105 MODELS & TIERS) ─── */}
+        <DynamicPhoneSection
+          id="smartphones"
+          eyebrow="Live From The Database · 105 Recommendations"
+          title="The Smartphone Index"
+          subtitle="Precision benchmark scoring, honest price snapshots, and verified recommendations for the Indian market."
+        />
 
 
-        {/* ─── SECTION 4: TRUST ─── */}
+
+        {/* ─── SECTION 5: TRUST ─── */}
         <section className="section" id="trust">
           <div className="section-bg">
             <LazyVideo src={bgv2} className="section-video" />
@@ -719,7 +748,7 @@ export default function Home() {
           </div>
         </section>
 
-        {/* ─── SECTION 5: OFFERS ─── */}
+        {/* ─── SECTION 6: OFFERS ─── */}
         <section className="section" id="offers">
           <div className="section-bg">
             <LazyVideo src={offerVid} className="section-video" />
