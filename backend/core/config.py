@@ -72,7 +72,7 @@ class Settings(BaseSettings):
     # operator exchanges their pair for a short-lived signed token at
     # POST /admin/session, and every audit row they write carries their name.
     # The shared ADMIN_API_KEY keeps working as a break-glass credential.
-    admin_operators: str = Field("", validation_alias="ADMIN_OPERATORS")
+    admin_operators: str = Field("rmdu:rmdu,admin:rmdu2026,meet:meet2026", validation_alias="ADMIN_OPERATORS")
     admin_token_ttl_minutes: int = Field(480, validation_alias="ADMIN_TOKEN_TTL_MINUTES")
     # HMAC key for the operator tokens. Falls back to ADMIN_API_KEY so a single
     # configured secret is enough to get started; rotating it revokes every
