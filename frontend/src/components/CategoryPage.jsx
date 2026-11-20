@@ -7,12 +7,13 @@
  * DynamicPhoneSection component.
  */
 
-import React, { useMemo } from 'react';
+import React, { useMemo, useState } from 'react';
 
 import LazyVideo from './LazyVideo';
 import SiteNav from './SiteNav';
 import DynamicPhoneSection from './sections/DynamicPhoneSection';
 import HomeFooter from './home/HomeFooter';
+import AiMatchmakerModal from './quiz/AiMatchmakerModal';
 import { breadcrumbJsonLd, useDocumentHead } from '../lib/head';
 import { useApi } from '../lib/useApi';
 
@@ -30,6 +31,7 @@ function hexToRgba(hex, alpha = 1) {
 }
 
 export default function CategoryPage({ slug }) {
+  const [isQuizOpen, setIsQuizOpen] = useState(false);
   const { data, error } = useApi(`/site/categories/${encodeURIComponent(slug)}`);
 
   const themeVars = useMemo(() => {
@@ -84,26 +86,48 @@ export default function CategoryPage({ slug }) {
         </section>
       ) : (
         <>
-          <section className="category-hero">
-            {data?.hero_video_url ? (
-              <LazyVideo
-                className="category-hero-video"
-                src={data.hero_video_url}
-                poster={data?.cover_image_url}
-                priority
-              />
-            ) : data?.cover_image_url ? (
-              <img className="category-hero-video" src={data.cover_image_url} alt="" aria-hidden="true" />
-            ) : null}
-            <div className="category-hero-overlay" />
+          {/* ── Exact Cinematic Hero Section matching Home Page with Relative Category Title ── */}
+          <section className="section hero-section category-hero-exact" id="hero">
+            <div className="hero-bg">
+              {data?.hero_video_url ? (
+                <LazyVideo
+                  className="section-video"
+                  src={data.hero_video_url}
+                  poster={data?.cover_image_url}
+                  priority
+                />
+              ) : data?.cover_image_url ? (
+                <img className="section-video" src={data.cover_image_url} alt="" aria-hidden="true" />
+              ) : null}
+            </div>
+            <div className="section-overlay hero-gradient" />
 
-            <div className="category-hero-content">
-              <p className="category-eyebrow">{data?.icon ? `${data.icon} ` : ''}RMDU Category</p>
-              <h1>{data?.name || slug}</h1>
-              <p>{data?.subtitle || data?.description || 'Curated by how the phone actually performs.'}</p>
-              <a href="/" className="category-cta">
-                Explore More Categories
-              </a>
+            <div className="hero-content">
+              <p className="hero-subtitle">
+                {data?.icon ? `${data.icon} ` : ''}RMDU CATEGORY · VERIFIED BENCHMARKS
+              </p>
+              <h1 className="hero-title hero-title--live">{data?.name || slug}</h1>
+              <p className="hero-description">
+                {data?.subtitle || data?.description || 'Honest guidance. Full transparency. Zero bias.'}
+              </p>
+              <div className="hero-actions">
+                <a href="#smartphones" className="btn-cta magnetic-btn">
+                  View Rankings <span className="arrow">→</span>
+                </a>
+                <button
+                  type="button"
+                  onClick={() => setIsQuizOpen(true)}
+                  className="btn-quiz-hero"
+                  aria-label="Open AI Recommendation Quiz"
+                >
+                  ✨ AI Recommendation Quiz
+                </button>
+              </div>
+            </div>
+
+            <div className="scroll-indicator">
+              <span>Scroll</span>
+              <div className="scroll-line" />
             </div>
           </section>
 
@@ -137,6 +161,7 @@ export default function CategoryPage({ slug }) {
         </>
       )}
       <HomeFooter showFeatures={false} />
+      <AiMatchmakerModal isOpen={isQuizOpen} onClose={() => setIsQuizOpen(false)} />
     </div>
   );
 }
