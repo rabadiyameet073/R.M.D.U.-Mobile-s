@@ -703,9 +703,7 @@ export default function Home() {
         {/* ─── SECTION 4: SMARTPHONE CATALOGUE (105 MODELS & TIERS) ─── */}
         <DynamicPhoneSection
           id="smartphones"
-          eyebrow="Live From The Database · 105 Recommendations"
-          title="The Smartphone Index"
-          subtitle="Precision benchmark scoring, honest price snapshots, and verified recommendations for the Indian market."
+          showHeader={false}
         />
 
 
