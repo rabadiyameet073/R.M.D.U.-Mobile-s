@@ -20,25 +20,27 @@ body[data-page='home'] .rr-navbar.scrolled {
   display: inline-flex;
   align-items: center;
   gap: 8px;
-  background: rgba(245, 158, 11, 0.15);
-  border: 1px solid rgba(245, 158, 11, 0.4);
+  background: rgba(20, 16, 10, 0.65);
+  border: 1.5px solid rgba(245, 158, 11, 0.75);
   color: #fbbf24;
-  padding: 12px 24px;
+  padding: 12px 28px;
   border-radius: 9999px;
   font-size: 0.82rem;
   font-weight: 600;
-  letter-spacing: 0.05em;
+  letter-spacing: 0.08em;
   text-transform: uppercase;
-  backdrop-filter: blur(12px);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
   cursor: pointer;
   transition: all 0.3s cubic-bezier(0.16, 1, 0.3, 1);
-  box-shadow: 0 0 20px rgba(245, 158, 11, 0.15);
+  box-shadow: 0 0 20px rgba(245, 158, 11, 0.18);
+  text-decoration: none;
 }
 
 .btn-quiz-hero:hover {
   background: #f59e0b;
   border-color: #f59e0b;
-  color: #000;
+  color: #000000;
   transform: translateY(-2px) scale(1.02);
-  box-shadow: 0 0 30px rgba(245, 158, 11, 0.45);
+  box-shadow: 0 0 35px rgba(245, 158, 11, 0.5);
 }
