@@ -83,7 +83,7 @@ async def me(user: CurrentUser = Depends(get_current_user)) -> dict:
 @router.patch(
     "/profile",
     response_model=ProfileOut,
-    dependencies=[Depends(USER_MUTATION)],
+    dependencies=[Depends(get_current_user), Depends(USER_MUTATION)],
     summary="Update taste profile",
 )
 async def update_profile(
@@ -164,7 +164,7 @@ async def phone_history(
     "/history",
     response_model=PhoneHistoryOut,
     status_code=status.HTTP_201_CREATED,
-    dependencies=[Depends(USER_MUTATION)],
+    dependencies=[Depends(get_current_user), Depends(USER_MUTATION)],
     summary="Add a phone to the user's history",
 )
 async def add_phone_history(
@@ -192,7 +192,7 @@ async def add_phone_history(
     status_code=status.HTTP_204_NO_CONTENT,
     response_class=Response,
     response_model=None,
-    dependencies=[Depends(USER_MUTATION)],
+    dependencies=[Depends(get_current_user), Depends(USER_MUTATION)],
 )
 async def delete_phone_history(
     entry_id: str, user: CurrentUser = Depends(get_current_user)
@@ -245,7 +245,11 @@ async def list_price_alerts(
     "/price-alerts",
     response_model=PriceAlertOut,
     status_code=status.HTTP_201_CREATED,
-    dependencies=[Depends(USER_MUTATION), Depends(require_feature("feature_price_alerts"))],
+    dependencies=[
+        Depends(require_feature("feature_price_alerts")),
+        Depends(get_current_user),
+        Depends(USER_MUTATION),
+    ],
     summary="Create or update a price alert",
 )
 async def upsert_price_alert(
@@ -272,7 +276,7 @@ async def upsert_price_alert(
     status_code=status.HTTP_204_NO_CONTENT,
     response_class=Response,
     response_model=None,
-    dependencies=[Depends(USER_MUTATION)],
+    dependencies=[Depends(get_current_user), Depends(USER_MUTATION)],
 )
 async def delete_price_alert(
     alert_id: str, user: CurrentUser = Depends(get_current_user)
@@ -387,7 +391,7 @@ async def my_recommendations(
 @router.post(
     "/recommendations",
     response_model=RecommendationResponse,
-    dependencies=[Depends(USER_MUTATION)],
+    dependencies=[Depends(get_current_user), Depends(USER_MUTATION)],
     summary="Regenerate recommendations from my profile",
 )
 async def regenerate_recommendations(

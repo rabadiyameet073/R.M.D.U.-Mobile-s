@@ -105,6 +105,27 @@ export default function ProductsSection({ navigate, notify, refreshStats }) {
     }
   };
 
+  const deletePermanent = async (device) => {
+    if (
+      !window.confirm(
+        `PERMANENTLY remove "${device.name}" from the database?\n\nThis will completely delete the phone, its specs, benchmark scores, pros/cons, and all category rankings. This action cannot be undone.`
+      )
+    ) {
+      return;
+    }
+    setBusyId(device.id);
+    try {
+      await api(`/admin/devices/${device.id}?permanent=true`, { method: 'DELETE', admin: true });
+      notify('success', `${device.name} was permanently removed from database.`);
+      list.reload();
+      refreshStats?.();
+    } catch (error) {
+      notify('danger', `${error.code || 'error'}: ${error.message}`);
+    } finally {
+      setBusyId(null);
+    }
+  };
+
   return (
     <div className="adm-stack">
       <SectionHeader
@@ -233,8 +254,19 @@ export default function ProductsSection({ navigate, notify, refreshStats }) {
                         busy={busyId === device.id}
                         disabled={!device.is_active}
                         onClick={() => deactivate(device)}
+                        title="Hide from storefront without deleting"
                       >
                         Deactivate
+                      </Button>
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        busy={busyId === device.id}
+                        onClick={() => deletePermanent(device)}
+                        title="Permanently remove from database"
+                        style={{ color: '#ef4444' }}
+                      >
+                        Delete
                       </Button>
                     </div>
                   </td>

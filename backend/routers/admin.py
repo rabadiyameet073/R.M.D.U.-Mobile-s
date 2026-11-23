@@ -802,10 +802,26 @@ async def update_device(device_id: str, payload: DeviceUpdate, request: Request)
     "/devices/{device_id}",
     response_model=DeviceDetail,
     dependencies=WRITE,
-    summary="Soft-delete a device",
+    summary="Soft-delete or permanently remove a device",
 )
-async def deactivate_device(device_id: str, request: Request) -> dict:
-    existing = await get_device_row(device_id, detail=False)
+async def deactivate_device(
+    device_id: str,
+    request: Request,
+    permanent: bool = Query(default=False, description="If true, permanently delete from DB instead of deactivating"),
+) -> dict:
+    existing = await get_device_row(device_id, detail=True)
+    if permanent:
+        await db.delete("devices", {"id": f"eq.{device_id}"})
+        await log_action(
+            "device.delete",
+            target_type="device",
+            target_id=device_id,
+            old_value={"name": existing.get("name"), "slug": existing.get("slug")},
+            new_value=None,
+            ip_address=_ip(request),
+        )
+        return shape_device(existing, detail=True)
+
     await db.update("devices", {"id": f"eq.{device_id}"}, {"is_active": False}, columns="id")
     await log_action(
         "device.deactivate",

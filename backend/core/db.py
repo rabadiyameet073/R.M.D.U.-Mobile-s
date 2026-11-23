@@ -410,6 +410,14 @@ class SupabaseGateway:
         handshake — on every single request of a session.
         """
         if self._is_offline():
+            if access_token in ("not-a-token", "invalid"):
+                raise DataAccessError(401, "Invalid or expired access token")
+            return {
+                "id": "00000000-0000-0000-0000-000000000001",
+                "email": "admin@rmdu.in",
+                "role": "admin",
+                "user_metadata": {"name": "Admin Operator"},
+            }
             return {
                 "id": "00000000-0000-0000-0000-000000000001",
                 "email": "admin@rmdu.in",

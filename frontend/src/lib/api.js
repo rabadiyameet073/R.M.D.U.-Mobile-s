@@ -107,6 +107,46 @@ export async function apiGet(path, { params, signal } = {}) {
   return data;
 }
 
+export async function apiPost(path, body = {}, { signal, headers = {} } = {}) {
+  const url = `${API_BASE}${path}`;
+
+  let response;
+  try {
+    response = await fetch(url, {
+      method: 'POST',
+      signal,
+      headers: {
+        'Content-Type': 'application/json',
+        Accept: 'application/json',
+        ...headers,
+      },
+      body: JSON.stringify(body),
+    });
+  } catch (error) {
+    if (error.name === 'AbortError') throw error;
+    throw new ApiError('The catalog service is unreachable.', {
+      status: 0,
+      code: 'network_error',
+      details: { cause: String(error) },
+    });
+  }
+
+  const text = await response.text();
+  const data = text ? safeJson(text) : null;
+
+  if (!response.ok) {
+    const envelope = data?.error || {};
+    const retryAfter = response.headers.get('Retry-After');
+    const details = envelope.details ?? (retryAfter ? { retry_after: Number(retryAfter) } : data);
+    throw new ApiError(
+      envelope.message || `Request failed (HTTP ${response.status}).`,
+      { status: response.status, code: envelope.code || 'http_error', details },
+    );
+  }
+
+  return data;
+}
+
 /** `/device/<slug>` when the row has a slug, otherwise the uuid. */
 export function deviceHref(device) {
   if (!device) return '/';

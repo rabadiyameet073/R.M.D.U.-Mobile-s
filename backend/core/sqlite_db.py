@@ -148,6 +148,8 @@ SEED_RULES = [
     ("rule-3", "Photography Pro", "cat-camera-champ", "camera", 0.15, 0.45, 0.15, 0.15, 0.10, 0.0, 0.0, "photographer", 1),
     ("rule-4", "Battery Endurance", "cat-battery-boss", "battery", 0.15, 0.15, 0.50, 0.10, 0.10, 0.0, 0.0, "heavy_user", 1),
     ("rule-5", "Flagship Benchmark", "cat-goat", "flagship", 0.25, 0.25, 0.20, 0.15, 0.15, 0.0, 0.0, "power_user", 1),
+    ("rule-6", "Value Champion", "cat-budget-killer", "value", 0.35, 0.20, 0.25, 0.10, 0.10, 0.0, 0.0, "value_hunter", 1),
+    ("rule-7", "All-Rounder Daily", "cat-goat", "all-rounder", 0.25, 0.25, 0.20, 0.15, 0.15, 0.0, 0.0, "power_user", 1),
 ]
 
 SEED_DEVICES = [
@@ -909,6 +911,130 @@ class SqliteStorage:
                 );
                 """)
 
+                conn.execute("""
+                CREATE TABLE IF NOT EXISTS shopkeeper_cards (
+                    id TEXT PRIMARY KEY,
+                    user_id TEXT,
+                    device_id TEXT NOT NULL REFERENCES devices(id) ON DELETE CASCADE,
+                    short_code TEXT NOT NULL UNIQUE,
+                    reason_summary TEXT,
+                    avoid_summary TEXT,
+                    budget_note TEXT,
+                    view_count INTEGER NOT NULL DEFAULT 0,
+                    expires_at TEXT,
+                    created_at TEXT NOT NULL DEFAULT (datetime('now'))
+                );
+                """)
+
+                conn.execute("""
+                CREATE TABLE IF NOT EXISTS ai_chat_sessions (
+                    id TEXT PRIMARY KEY,
+                    user_id TEXT,
+                    session_token TEXT NOT NULL UNIQUE,
+                    created_at TEXT NOT NULL DEFAULT (datetime('now')),
+                    last_message_at TEXT NOT NULL DEFAULT (datetime('now')),
+                    is_active INTEGER NOT NULL DEFAULT 1
+                );
+                """)
+
+                conn.execute("""
+                CREATE TABLE IF NOT EXISTS ai_chat_messages (
+                    id TEXT PRIMARY KEY,
+                    session_id TEXT NOT NULL REFERENCES ai_chat_sessions(id) ON DELETE CASCADE,
+                    role TEXT NOT NULL,
+                    content TEXT NOT NULL,
+                    referenced_device_ids TEXT,
+                    tokens_used INTEGER,
+                    created_at TEXT NOT NULL DEFAULT (datetime('now'))
+                );
+                """)
+
+                conn.execute("""
+                CREATE TABLE IF NOT EXISTS device_embeddings (
+                    id TEXT PRIMARY KEY,
+                    device_id TEXT NOT NULL REFERENCES devices(id) ON DELETE CASCADE,
+                    embedding TEXT,
+                    created_at TEXT NOT NULL DEFAULT (datetime('now'))
+                );
+                """)
+
+                conn.execute("""
+                CREATE TABLE IF NOT EXISTS rag_knowledge_chunks (
+                    id TEXT PRIMARY KEY,
+                    source_type TEXT,
+                    source_id TEXT,
+                    chunk_text TEXT NOT NULL,
+                    metadata TEXT,
+                    embedding TEXT,
+                    created_at TEXT NOT NULL DEFAULT (datetime('now'))
+                );
+                """)
+
+                conn.execute("""
+                CREATE TABLE IF NOT EXISTS user_profiles (
+                    id TEXT PRIMARY KEY,
+                    user_id TEXT NOT NULL UNIQUE,
+                    current_device_id TEXT,
+                    budget_min REAL NOT NULL DEFAULT 0,
+                    budget_max REAL NOT NULL DEFAULT 999999,
+                    primary_priority TEXT NOT NULL DEFAULT 'all-rounder',
+                    secondary_priority TEXT,
+                    preferred_os TEXT DEFAULT 'any',
+                    preferred_brands TEXT,
+                    onboarding_done INTEGER NOT NULL DEFAULT 0,
+                    created_at TEXT NOT NULL DEFAULT (datetime('now')),
+                    updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+                );
+                """)
+
+                conn.execute("""
+                CREATE TABLE IF NOT EXISTS user_phone_history (
+                    id TEXT PRIMARY KEY,
+                    user_id TEXT NOT NULL,
+                    device_id TEXT NOT NULL,
+                    usage_years REAL,
+                    review TEXT,
+                    added_at TEXT NOT NULL DEFAULT (datetime('now'))
+                );
+                """)
+
+                conn.execute("""
+                CREATE TABLE IF NOT EXISTS recommendations (
+                    id TEXT PRIMARY KEY,
+                    user_id TEXT NOT NULL,
+                    device_id TEXT NOT NULL,
+                    match_score REAL NOT NULL,
+                    reason TEXT NOT NULL,
+                    rank INTEGER NOT NULL,
+                    engine_version TEXT NOT NULL DEFAULT 'v1',
+                    is_ai_generated INTEGER NOT NULL DEFAULT 0,
+                    expires_at TEXT,
+                    created_at TEXT NOT NULL DEFAULT (datetime('now')),
+                    UNIQUE (user_id, device_id)
+                );
+                """)
+
+                conn.execute("""
+                CREATE TABLE IF NOT EXISTS comparison_sessions (
+                    id TEXT PRIMARY KEY,
+                    user_id TEXT,
+                    device_ids TEXT NOT NULL,
+                    winner_device_id TEXT,
+                    created_at TEXT NOT NULL DEFAULT (datetime('now'))
+                );
+                """)
+
+                conn.execute("""
+                CREATE TABLE IF NOT EXISTS user_query_embeddings (
+                    id TEXT PRIMARY KEY,
+                    user_id TEXT,
+                    query_text TEXT NOT NULL,
+                    embedding TEXT NOT NULL,
+                    model_used TEXT NOT NULL DEFAULT 'text-embedding-3-small',
+                    created_at TEXT NOT NULL DEFAULT (datetime('now'))
+                );
+                """)
+
                 # ── Triggers ─────────────────────────────────────────────
                 conn.execute("""
                 CREATE TRIGGER IF NOT EXISTS trg_device_scores_ai
@@ -1232,6 +1358,22 @@ class SqliteStorage:
 
         logger.info("Local SQLite seed populated successfully.")
 
+        try:
+            device_count = conn.execute("SELECT COUNT(*) FROM devices").fetchone()[0]
+            if device_count < 20:
+                scripts_dir = Path(__file__).resolve().parent.parent / "scripts"
+                seeder_file = scripts_dir / "seed_smartphones.py"
+                if seeder_file.exists():
+                    import importlib.util
+                    spec = importlib.util.spec_from_file_location("seed_smartphones", seeder_file)
+                    if spec and spec.loader:
+                        mod = importlib.util.module_from_spec(spec)
+                        spec.loader.exec_module(mod)
+                        if hasattr(mod, "run_seeder"):
+                            mod.run_seeder()
+        except Exception as exc:
+            logger.debug("Automatic catalogue expansion deferred: %s", exc)
+
     # ── CRUD Operations ───────────────────────────────────────────────────────
 
     async def select(
@@ -1316,10 +1458,19 @@ class SqliteStorage:
 
     # ── Synchronous Query Implementations ────────────────────────────────────
 
-    def _parse_filter(self, key: str, value: str) -> Tuple[str, List[Any]]:
+    def _parse_filter(self, key: str, value: Any) -> Tuple[str, List[Any]]:
         # Skip PostgREST sub-resource modifier parameters like relation.order or relation.limit
         if key.endswith((".order", ".limit", ".offset", ".select")):
             return "1=1", []
+
+        if isinstance(value, list):
+            clauses = []
+            all_params = []
+            for item in value:
+                c, p = self._parse_filter(key, str(item))
+                clauses.append(c)
+                all_params.extend(p)
+            return " AND ".join(clauses) if clauses else "1=1", all_params
 
         params: List[Any] = []
         # Support "or=(...)"
@@ -1352,6 +1503,12 @@ class SqliteStorage:
                 if value.startswith("ilike."):
                     term = value[6:].replace("*", "%")
                     return "brand_id IN (SELECT id FROM brands WHERE LOWER(name) LIKE ?)", [term.lower()]
+            if col_rel == "device_specs":
+                sub_clause, sub_params = self._parse_filter(col_field, value)
+                return f"devices.id IN (SELECT device_id FROM device_specs WHERE {sub_clause})", sub_params
+            if col_rel == "device_scores":
+                sub_clause, sub_params = self._parse_filter(col_field, value)
+                return f"devices.id IN (SELECT device_id FROM device_scores WHERE {sub_clause})", sub_params
 
         if value.startswith("eq."):
             val = value[3:]
@@ -1497,6 +1654,8 @@ class SqliteStorage:
             "value",
             "old_value",
             "new_value",
+            "referenced_device_ids",
+            "metadata",
         ):
             if json_key in row and isinstance(row[json_key], str):
                 try:
@@ -1632,6 +1791,8 @@ class SqliteStorage:
                     data = dict(item)
                     if "id" not in data or not data["id"]:
                         data["id"] = str(uuid.uuid4())
+                    if table == "ai_chat_sessions" and ("session_token" not in data or not data["session_token"]):
+                        data["session_token"] = uuid.uuid4().hex
 
                     filtered_data = {
                         k: v for k, v in data.items()

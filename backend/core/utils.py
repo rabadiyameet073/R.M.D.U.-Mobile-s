@@ -67,7 +67,7 @@ def identifier_filters(identifier: str) -> dict:
     else resolves to a filter that matches no row, which surfaces as the same
     404 the endpoint already returns for an unknown identifier.
     """
-    if is_uuid(identifier):
+    if is_uuid(identifier) or (isinstance(identifier, str) and identifier.startswith("dev-")):
         return {"id": f"eq.{identifier}"}
     if not _SLUG_SEGMENT.match(identifier or ""):
         return dict(_UNMATCHABLE_FILTER)

@@ -325,7 +325,11 @@ async def list_reviews(
     "/{identifier}/reviews",
     response_model=ReviewOut,
     status_code=status.HTTP_201_CREATED,
-    dependencies=[Depends(REVIEW_WRITE), Depends(require_feature("feature_reviews"))],
+    dependencies=[
+        Depends(require_feature("feature_reviews")),
+        Depends(get_current_user),
+        Depends(REVIEW_WRITE),
+    ],
     summary="Create a review (authenticated)",
 )
 async def create_review(
@@ -396,7 +400,11 @@ async def create_review(
 @router.patch(
     "/{identifier}/reviews/{review_id}",
     response_model=ReviewOut,
-    dependencies=[Depends(REVIEW_WRITE), Depends(require_feature("feature_reviews"))],
+    dependencies=[
+        Depends(require_feature("feature_reviews")),
+        Depends(get_current_user),
+        Depends(REVIEW_WRITE),
+    ],
     summary="Edit your own review (returns it to moderation)",
 )
 async def update_review(
@@ -474,7 +482,11 @@ async def update_review(
     status_code=status.HTTP_204_NO_CONTENT,
     response_class=Response,
     response_model=None,
-    dependencies=[Depends(REVIEW_WRITE), Depends(require_feature("feature_reviews"))],
+    dependencies=[
+        Depends(require_feature("feature_reviews")),
+        Depends(get_current_user),
+        Depends(REVIEW_WRITE),
+    ],
     summary="Delete your own review",
 )
 async def delete_review(
@@ -521,7 +533,11 @@ async def delete_review(
 @router.post(
     "/{identifier}/reviews/{review_id}/helpful",
     response_model=HelpfulVoteResponse,
-    dependencies=[Depends(REVIEW_WRITE), Depends(require_feature("feature_reviews"))],
+    dependencies=[
+        Depends(require_feature("feature_reviews")),
+        Depends(get_current_user),
+        Depends(REVIEW_WRITE),
+    ],
     summary="Mark a review as helpful (authenticated, one vote per account)",
 )
 async def vote_review_helpful(

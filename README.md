@@ -429,6 +429,7 @@ backend/
 │ POST    │ /api/v1/compare           │ Multi-device spec normalization  │
 │ GET     │ /api/v1/retail/card/{code}│ Shopkeeper shortcode lookup      │
 │ POST    │ /api/v1/ai/query          │ Vector similarity RAG retrieval  │
+│ POST    │ /api/v1/ai/advisor/chat   │ RMDU Assistant: Budget & Category│
 │ GET     │ /docs                     │ Interactive Swagger UI Explorer  │
 │ GET     │ /redoc                    │ ReDoc Technical Documentation    │
 └─────────┴───────────────────────────┴──────────────────────────────────┘

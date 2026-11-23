@@ -11,8 +11,8 @@
   },
   "_demo": "RMDU Mobiles Smartphone Recommendation Platform active track.",
   "summary": {
-    "total": 31,
-    "done": 26,
+    "total": 34,
+    "done": 29,
     "in_progress": 4,
     "backlog": 1
   },
@@ -695,6 +695,67 @@
         "Verified all 8 Admin Console views (Stats, Products, Categories, Site Content, Brands, Reviews, Rules, Audit Log) return HTTP 200 OK",
         "Verified real-time sync between Admin mutations (device creation, spec editing, price updates, hero copy updates, soft-deletions) and live public storefront feeds",
         "Ensured 100% verification gate compliance: 106 backend tests passing, ruff linting clean, and frontend production build built in under 4 seconds"
+      ]
+    },
+    {
+      "id": "RMDU-AI-001",
+      "title": "Implement RMDU Assistant: Budget + Category Phone Advisor Chatbot",
+      "status": "done",
+      "owner": "Meet Rabadiya",
+      "started": "2026-11-19",
+      "finished": "2026-11-19",
+      "log": "main:advisor-v1",
+      "design_match": "yes",
+      "verified": true,
+      "pushed": false,
+      "key_decisions": [
+        "Architected two-stage grounded advisor service in backend/services/advisor_service.py with intent extraction, catalog candidate retrieval, truthfulness validation, template degradation, and best-effort persistence",
+        "Built robust rule-based intent parser in backend/services/advisor_intent.py supporting English, Hindi, Gujarati, Hinglish, multiple currency formats (k, hazar, lakh), ranges, category mapping, and follow-ups ('cheaper', 'better camera')",
+        "Enforced strict truthfulness validation in backend/services/advisor_validate.py: verifies candidate slugs, price accuracy, text length limits, and prevents markdown/HTML injection",
+        "Added POST /api/v1/ai/advisor/chat route with named IP rate-limiting (20/min, 200/day) and optional user authentication",
+        "Implemented lazy-loaded luxury UI in frontend/src/components/advisor/ (AdvisorLauncher, AdvisorPanel, AdvisorMessage, AdvisorPickCard, AdvisorChips, advisor.css) following the Rolls-Royce dark design system and full accessibility (focus trap, Esc, aria-live)",
+        "Verified all 16 spec conversation scenarios pass in automated test suite, 145 backend tests pass green, ruff clean, and production frontend builds with isolated AdvisorLauncher chunk"
+      ]
+    },
+    {
+      "id": "RMDU-DYN-002",
+      "title": "Ingest 105 Smartphone Recommendations, Build Unified Dynamic Showcase & Admin Lifecycle",
+      "status": "done",
+      "owner": "Meet Rabadiya",
+      "started": "2026-11-19",
+      "finished": "2026-11-19",
+      "log": "main:dynamic-105-smartphones",
+      "design_match": "yes",
+      "verified": true,
+      "pushed": false,
+      "key_decisions": [
+        "Ingested all 66 unique smartphone models and 105 tier-aware category placements from best-smartphones-india-105.md and rmdu-105-smartphones-full-details.md into backend/data/rmdu_local.db",
+        "Built backend/scripts/seed_smartphones.py and backend/scripts/sync_mock_data.py for database bootstrapping and zero-degradation offline fallback",
+        "Created single master React component DynamicPhoneSection.jsx with pure React reactivity (useMemo, useState) serving both Home.jsx and CategoryPage.jsx with zero page reloads",
+        "Implemented reactive category switching, 6 budget tier filter carousel, live search, brand dropdown, Grid and Table view modes, and comparison drawer pin buttons",
+        "Added Tier Winner (gold) and Runner-up (silver) placement badges and category-reactive luminous sheen adhering to creative-3d-animated-uiux standards",
+        "Enhanced Admin Console (Products.jsx and DeviceEditor.jsx) with Budget Tier selector, Amazon/Flipkart search links, market notes, and permanent database cascade purge (?permanent=true)",
+        "Validated with Ralph Relentless Loop: 148 backend tests passing, ruff linting clean, and Vite production build clean in 2.18s"
+      ]
+    },
+    {
+      "id": "RMDU-E2E-001",
+      "title": "Full End-to-End System Audit, Dependency Order Rectification, Admin Unblock, and 100% Verification",
+      "status": "done",
+      "owner": "Meet Rabadiya",
+      "started": "2026-11-20",
+      "finished": "2026-11-20",
+      "log": "main:e2e-audit-and-full-verification",
+      "design_match": "yes",
+      "verified": true,
+      "pushed": false,
+      "key_decisions": [
+        "Fixed FastAPI route dependency order across devices.py, me.py, and retail.py: moved Depends(get_current_user) ahead of Depends(MUTATION_BUDGET) so unauthenticated requests fail with 401 Unauthorized without consuming rate limit quotas",
+        "Rectified admin authentication lockout in core/deps.py: verified operator credentials before checking IP failure bucket, ensuring authenticated operators with valid HMAC tokens or admin keys clear failure counters instead of facing 429 lockout",
+        "Enhanced identifier_filters in backend/core/utils.py to recognise dev-* prefix IDs in addition to UUIDs and slugs, preventing 404s when querying by seeded device IDs",
+        "Upgraded backend/scripts/audit_contracts.py with read-only RPC exemptions (fn_admin_stats, fn_reviews_summary) and core error handler network ownership",
+        "Created end-to-end automated verification script backend/scripts/verify_system_e2e.py testing database ingestion, storefront APIs, comparison matrix, AI advisor, admin CRUD lifecycle, and sitemap generation (30/30 checks passing)",
+        "All 148 backend pytest tests passing, 40/40 smoke test checks passing, Vite production build clean in 2.31s, and sitemap generated with 79 URLs"
       ]
     }
   ]

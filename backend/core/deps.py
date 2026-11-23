@@ -127,6 +127,18 @@ async def require_admin(
         raise APIError(403, "admin_ip_blocked", "This client address may not use the admin API.")
 
     bucket = _admin_bucket(request)
+    operator: Optional[Operator] = verify_token(x_admin_token)
+    if operator is None and x_admin_key and settings.admin_api_key:
+        if secrets.compare_digest(x_admin_key, settings.admin_api_key):
+            operator = shared_key_operator()
+
+    if operator is not None:
+        await _admin_failures.clear(bucket)
+        set_current(operator)
+        # Exposed for middleware and for tests; the value is a name, never a secret.
+        request.state.admin_operator = operator.name
+        return
+
     retry_after = await _admin_failures.blocked_for(bucket, settings.admin_max_failed_attempts)
     if retry_after:
         raise APIError(
@@ -137,29 +149,18 @@ async def require_admin(
             headers={"Retry-After": str(retry_after)},
         )
 
-    operator: Optional[Operator] = verify_token(x_admin_token)
-    if operator is None and x_admin_key and settings.admin_api_key:
-        if secrets.compare_digest(x_admin_key, settings.admin_api_key):
-            operator = shared_key_operator()
-
-    if operator is None:
-        allowed, wait = await _admin_failures.hit(
-            bucket, settings.admin_max_failed_attempts, settings.admin_lockout_seconds
-        )
-        if not allowed:
-            logger.warning("invalid admin credential from %s; locked out for %ss", ip, wait)
-        else:
-            logger.warning("invalid admin credential from %s", ip)
-        raise APIError(
-            401,
-            "invalid_admin_key",
-            "Missing or invalid admin credential (X-Admin-Token or X-Admin-Key).",
-        )
-
-    await _admin_failures.clear(bucket)
-    set_current(operator)
-    # Exposed for middleware and for tests; the value is a name, never a secret.
-    request.state.admin_operator = operator.name
+    allowed, wait = await _admin_failures.hit(
+        bucket, settings.admin_max_failed_attempts, settings.admin_lockout_seconds
+    )
+    if not allowed:
+        logger.warning("invalid admin credential from %s; locked out for %ss", ip, wait)
+    else:
+        logger.warning("invalid admin credential from %s", ip)
+    raise APIError(
+        401,
+        "invalid_admin_key",
+        "Missing or invalid admin credential (X-Admin-Token or X-Admin-Key).",
+    )
 
 
 def require_feature(flag: str):

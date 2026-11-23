@@ -11,11 +11,13 @@ from core.config import settings
 from core.db import db
 from core.deps import CurrentUser, get_current_user, get_optional_user, require_feature
 from core.errors import APIError
-from core.ratelimit import AI_QUERY, CHAT_SESSION
+from core.ratelimit import ADVISOR_CHAT, AI_QUERY, CHAT_SESSION
 from core.utils import offset_for, pagination_meta
 from schemas.ai import (
     AIQueryRequest,
     AIQueryResponse,
+    AdvisorChatRequest,
+    AdvisorChatResponse,
     ChatMessageCreateRequest,
     ChatMessageOut,
     ChatSessionCreateRequest,
@@ -24,6 +26,7 @@ from schemas.ai import (
     EmbeddingStatus,
 )
 from schemas.common import Page
+from services.advisor_service import chat_advisor
 from services.vector_search import (
     answer_chat_turn,
     answer_query,
@@ -285,3 +288,19 @@ async def send_chat_message(
         "mode": mode,
         "ai_enabled": settings.ai_enabled,
     }
+
+
+@router.post(
+    "/advisor/chat",
+    response_model=AdvisorChatResponse,
+    dependencies=[Depends(ADVISOR_CHAT)],
+    summary="RMDU Assistant: Budget + Category Phone Advisor turn",
+)
+async def advisor_chat(
+    payload: AdvisorChatRequest,
+    user: Optional[CurrentUser] = Depends(get_optional_user),
+) -> AdvisorChatResponse:
+    if not settings.advisor_enabled:
+        raise APIError(503, "advisor_disabled", "The shopping advisor is currently disabled.")
+    return await chat_advisor(payload, user=user)
+

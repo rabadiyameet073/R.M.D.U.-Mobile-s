@@ -28,6 +28,7 @@ from core.deps import (  # noqa: E402
 )
 from core.ratelimit import (  # noqa: E402
     ADMIN_MUTATION,
+    ADVISOR_CHAT,
     AI_QUERY,
     CARD_CREATE,
     CARD_LOOKUP,
@@ -38,6 +39,7 @@ from core.ratelimit import (  # noqa: E402
     REVIEW_WRITE,
     USER_MUTATION,
 )
+from routers.admin_session import SESSION_EXCHANGE  # noqa: E402
 from main import app  # noqa: E402
 
 MUTATION_METHODS = {"POST", "PUT", "PATCH", "DELETE"}
@@ -53,6 +55,7 @@ LIMIT_GUARDS = {
     id(budget)
     for budget in (
         ADMIN_MUTATION,
+        ADVISOR_CHAT,
         AI_QUERY,
         CARD_CREATE,
         CARD_LOOKUP,
@@ -62,6 +65,7 @@ LIMIT_GUARDS = {
         RECOMMEND_QUERY,
         REVIEW_WRITE,
         USER_MUTATION,
+        SESSION_EXCHANGE,
     )
 }
 
@@ -72,8 +76,10 @@ PUBLIC_WRITES = {
     "POST /api/v1/ai/query": "guest ask-the-catalog; budget 10/min per caller",
     "POST /api/v1/ai/chat/sessions": "guest chat; 10 sessions/hour per caller",
     "POST /api/v1/ai/chat/sessions/{token}/messages": "guest chat turn; 10/min",
+    "POST /api/v1/ai/advisor/chat": "guest advisor chat; 20/min 200/day per IP",
     "POST /api/v1/compare": "guest comparison; 30/min per caller",
     "POST /api/v1/recommendations": "guest engine; persisted runs still need a token",
+    "POST /api/v1/admin/session": "operator sign-in exchange; budget 5 per 15 min per IP",
 }
 
 # Probes that carry no data and need neither guard.

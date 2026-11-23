@@ -441,6 +441,84 @@ export default function DeviceEditor({ deviceId, navigate, notify, refreshStats 
             </section>
 
             <section className="adm-card">
+              <h3>Budget Tier & Market Metadata</h3>
+              <p className="adm-muted">
+                Controls dynamic budget carousel tagging, retail links, and price snapshot info.
+              </p>
+              <div className="adm-form-grid">
+                <Field label="Budget Tier" hint="Explicit tier placement in the dynamic catalogue.">
+                  <Select
+                    value={form.extra?.budget_tier || ''}
+                    onChange={(val) =>
+                      set({
+                        extra: {
+                          ...form.extra,
+                          budget_tier: val,
+                        },
+                      })
+                    }
+                    options={[
+                      { value: '', label: 'Auto-detect from price' },
+                      { value: 'under-10k', label: 'Under ₹10,000' },
+                      { value: '10k-20k', label: '₹10,000 – ₹20,000' },
+                      { value: '20k-30k', label: '₹20,000 – ₹30,000' },
+                      { value: '30k-40k', label: '₹30,000 – ₹40,000' },
+                      { value: '40k-50k', label: '₹40,000 – ₹50,000' },
+                      { value: 'above-50k', label: 'Above ₹50,000' },
+                    ]}
+                  />
+                </Field>
+
+                <Field label="Retail Notes" hint="E.g. Bank discounts, launch offers">
+                  <TextInput
+                    value={form.extra?.retail_notes || ''}
+                    onChange={(val) =>
+                      set({
+                        extra: {
+                          ...form.extra,
+                          retail_notes: val,
+                        },
+                      })
+                    }
+                    placeholder="E.g. Available on Amazon/Flipkart with ₹1,500 bank discount"
+                  />
+                </Field>
+
+                <Field label="Amazon Search URL" hint="Direct link or search query URL">
+                  <TextInput
+                    value={form.extra?.amazon_search_url || form.extra?.retail_search?.amazon || ''}
+                    onChange={(val) =>
+                      set({
+                        extra: {
+                          ...form.extra,
+                          amazon_search_url: val,
+                          retail_search: { ...(form.extra?.retail_search || {}), amazon: val },
+                        },
+                      })
+                    }
+                    placeholder="https://www.amazon.in/s?k=..."
+                  />
+                </Field>
+
+                <Field label="Flipkart Search URL" hint="Direct link or search query URL">
+                  <TextInput
+                    value={form.extra?.flipkart_search_url || form.extra?.retail_search?.flipkart || ''}
+                    onChange={(val) =>
+                      set({
+                        extra: {
+                          ...form.extra,
+                          flipkart_search_url: val,
+                          retail_search: { ...(form.extra?.retail_search || {}), flipkart: val },
+                        },
+                      })
+                    }
+                    placeholder="https://www.flipkart.com/search?q=..."
+                  />
+                </Field>
+              </div>
+            </section>
+
+            <section className="adm-card">
               <h3>Preview</h3>
               <div className="adm-preview">
                 {form.image_url ? <img src={form.image_url} alt="" /> : <span className="adm-thumb adm-thumb--empty" />}

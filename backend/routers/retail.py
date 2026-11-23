@@ -184,7 +184,7 @@ async def list_my_cards(
     status_code=status.HTTP_204_NO_CONTENT,
     response_class=Response,
     response_model=None,
-    dependencies=[Depends(USER_MUTATION)],
+    dependencies=[Depends(get_current_user), Depends(USER_MUTATION)],
 )
 async def delete_card(card_id: str, user: CurrentUser = Depends(get_current_user)) -> None:
     card = await db.select_one(

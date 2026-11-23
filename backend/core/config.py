@@ -135,6 +135,18 @@ class Settings(BaseSettings):
     )
     embedding_dimensions: int = Field(1536, validation_alias="EMBEDDING_DIMENSIONS")
 
+    # ── RMDU Assistant / Advisor ────────────────────────────────
+    advisor_enabled: bool = Field(True, validation_alias="ADVISOR_ENABLED")
+    advisor_max_candidates: int = Field(5, validation_alias="ADVISOR_MAX_CANDIDATES")
+    advisor_stretch_pct: int = Field(10, validation_alias="ADVISOR_STRETCH_PCT")
+    advisor_price_fresh_days: int = Field(30, validation_alias="ADVISOR_PRICE_FRESH_DAYS")
+    advisor_history_turns: int = Field(6, validation_alias="ADVISOR_HISTORY_TURNS")
+    advisor_intent_temperature: float = Field(0.0, validation_alias="ADVISOR_INTENT_TEMPERATURE")
+    advisor_answer_temperature: float = Field(0.2, validation_alias="ADVISOR_ANSWER_TEMPERATURE")
+    advisor_llm_timeout_seconds: float = Field(8.0, validation_alias="ADVISOR_LLM_TIMEOUT_SECONDS")
+    advisor_rate_per_minute: int = Field(20, validation_alias="ADVISOR_RATE_PER_MINUTE")
+    advisor_rate_per_day: int = Field(200, validation_alias="ADVISOR_RATE_PER_DAY")
+
     # ── Derived helpers ─────────────────────────────────────────
     @model_validator(mode="after")
     def _refuse_wildcard_cors(self) -> "Settings":

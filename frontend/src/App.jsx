@@ -17,6 +17,7 @@ import { useRoute, useScrollToTopOnRouteChange } from './lib/router';
  * they cannot use. Loading it on demand keeps the storefront bundle small.
  */
 const AdminApp = lazy(() => import('./admin/AdminApp'));
+const AdvisorLauncher = lazy(() => import('./components/advisor/AdvisorLauncher'));
 
 /**
  * Route dispatch.
@@ -67,6 +68,9 @@ function App() {
       {renderPublicView()}
       <ComparisonDrawer />
       <ComparisonModal />
+      <Suspense fallback={null}>
+        <AdvisorLauncher />
+      </Suspense>
     </CompareProvider>
   );
 }
