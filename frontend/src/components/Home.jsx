@@ -12,7 +12,6 @@ import offerVid from '/media/offer.mp4';
 
 import FeaturedPhones from './sections/FeaturedPhones';
 import LiveCategories from './sections/LiveCategories';
-import DynamicPhoneSection from './sections/DynamicPhoneSection';
 import { CustomCursor, HomeNavbar, HomeSidebar, Preloader, SectionDots } from './home/HomeChrome';
 import LazyVideo from './LazyVideo';
 import AiMatchmakerModal from './quiz/AiMatchmakerModal';
@@ -303,7 +302,7 @@ export default function Home() {
         .fromTo('.scroll-indicator', { opacity: 0, y: 10 }, { opacity: 1, y: 0, duration: 0.8, ease: 'power2.out' }, '-=0.5');
     };
     document.addEventListener('intro-start', playIntro);
-    const fallbackTimer = setTimeout(playIntro, 5000);
+    const fallbackTimer = setTimeout(playIntro, 600);
 
     /* ── Parallax Backgrounds ── */
     document.querySelectorAll('.hero-bg, .section-bg').forEach((bg) => {
@@ -548,7 +547,6 @@ export default function Home() {
   /* Navigation is derived from the live categories, so publishing one adds a
    * menu entry in the same visit. */
   const menuLinks = [
-    { label: 'Smartphones Index', href: '#smartphones', tag: '105 Models' },
     ...categories.slice(0, 6).map((category) => ({
       label: category.name,
       href: categoryHref(category),
@@ -559,7 +557,7 @@ export default function Home() {
   ];
 
   /* ── Section dot click handler ── */
-  const sectionIds = ['hero', 'problem', 'categories', 'smartphones', 'trust', 'offers'];
+  const sectionIds = ['hero', 'problem', 'categories', 'trust', 'offers'];
   const handleDotClick = (index) => {
     const section = document.getElementById(sectionIds[index]);
     if (section) section.scrollIntoView({ behavior: 'smooth' });
@@ -681,11 +679,23 @@ export default function Home() {
                 onRetry={reloadHome}
               />
             </div>
+
+            <FeaturedPhones
+              devices={featured}
+              loading={homeLoading}
+              error={homeError}
+              onRetry={reloadHome}
+              eyebrow="Live from the catalog"
+              title="Trending picks"
+              subtitle={
+                stats.devices
+                  ? `${stats.devices} devices across ${stats.categories} categories — ranked by how they actually perform.`
+                  : undefined
+              }
+              action={{ label: 'Search the catalog', href: '/search' }}
+            />
           </div>
         </section>
-
-        {/* ─── DYNAMIC SMARTPHONE INDEX (105 MODELS & TIERS) ─── */}
-        <DynamicPhoneSection />
 
 
 
