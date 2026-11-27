@@ -232,10 +232,17 @@ def resolve_brand(name: str) -> str:
 
 
 def parse_price(price_str: str, name: str) -> float:
+    # Check for "k" notation like ₹30K, ₹20k, 30K
+    k_match = re.search(r"₹?\s*([\d,]+)\s*[kK]", price_str)
+    if k_match:
+        val = float(k_match.group(1).replace(",", ""))
+        return val * 1000.0 if val < 1000 else val
+
     nums = re.findall(r"₹([\d,]+)", price_str)
     if nums:
-        # Take the base price or average
         val = float(nums[0].replace(",", ""))
+        if val <= 100:
+            return val * 1000.0
         return val
     if name in FALLBACK_PRICES:
         return FALLBACK_PRICES[name]
