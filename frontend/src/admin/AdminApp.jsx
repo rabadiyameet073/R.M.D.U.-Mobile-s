@@ -325,14 +325,14 @@ function LoginGate({ error, busy, onSubmit }) {
               onChange={setOperator}
               autoFocus
               autoComplete="username"
-              placeholder="Operator name"
+              placeholder="Operator name (e.g. rmdu)"
             />
             <TextInput
               value={secret}
               onChange={setSecret}
               type="password"
               autoComplete="current-password"
-              placeholder="Operator secret"
+              placeholder="Operator secret (e.g. rmdu)"
             />
           </>
         ) : (
