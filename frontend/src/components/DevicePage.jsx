@@ -12,6 +12,7 @@ import React, { useEffect, useState } from 'react';
 import DataState, { EmptyState } from './DataState';
 import PhoneCard from './PhoneCard';
 import SiteNav from './SiteNav';
+import HomeFooter from './home/HomeFooter';
 import { categoryHref, formatPrice } from '../lib/api';
 import { breadcrumbJsonLd, absoluteUrl, useDocumentHead } from '../lib/head';
 import { useApi } from '../lib/useApi';
@@ -428,6 +429,7 @@ export default function DevicePage({ identifier }) {
           </DataState>
         )}
       </div>
+      <HomeFooter showFeatures={false} />
     </div>
   );
 }

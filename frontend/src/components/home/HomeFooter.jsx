@@ -1,11 +1,31 @@
 /**
- * Home-page footer. Static copy plus the live category links, so publishing a
- * category also adds a footer link without touching this file.
+ * Home-page & Site footer — Rolls-Royce luxury aesthetic.
+ *
+ * Displays editorial trust pillars, brand identity, live category links,
+ * search navigation, social presence, and transparent integrity statement.
+ * Self-contained: automatically falls back to live /categories if not supplied.
  */
 
 import React from 'react';
 
 import { categoryHref } from '../../lib/api';
+import { useApi } from '../../lib/useApi';
+import defaultLogo from '/media/logo.png';
+
+const FEATURE_CARDS = [
+  {
+    title: 'Data-Backed Buying Advice',
+    body: 'Every recommendation is based on practical testing, performance benchmarks, and transparent evaluation criteria.',
+  },
+  {
+    title: 'Category-Specific Expertise',
+    body: 'From value devices to flagship performers, we map each model to real user needs and budgets.',
+  },
+  {
+    title: 'Independent & Transparent',
+    body: 'No paid rankings, no hidden influence. Just clear, unbiased guidance to help you buy with confidence.',
+  },
+];
 
 const SOCIAL = [
   {
@@ -26,48 +46,65 @@ const SOCIAL = [
   },
 ];
 
-export default function HomeFooter({ categories, logoImg }) {
+export default function HomeFooter({
+  categories: propCategories,
+  logoImg = defaultLogo,
+  showFeatures = true,
+  footerNote,
+}) {
+  const { data: apiCategories } = useApi(!propCategories || !propCategories.length ? '/categories' : null);
+  const categories = (propCategories && propCategories.length ? propCategories : apiCategories) || [];
+
   return (
-    <>
-      {/* The invisible spacer for the fixed revealing footer */}
-      <div className="footer-spacer" aria-hidden="true"></div>
-
-      <footer className="footer" id="footer">
-        <div className="footer-logo-section">
-          <img src={logoImg} alt="RMDU Mobile" className="footer-logo" />
-          <p className="footer-tagline">Independent Mobile Intelligence</p>
-        </div>
-
-        <div className="footer-link-rows">
-          {categories.map((category) => (
-            <a key={category.id} href={categoryHref(category)}>
-              {category.name}
-            </a>
-          ))}
-          <a href="/search">Search</a>
-          <a href="#trust">About Us</a>
-          <a href="mailto:contact@rmdumobile.com">Contact</a>
-          <a href="#footer">Business Enquiries</a>
-          <a href="#offers">Offers</a>
-        </div>
-
-        <div className="footer-social">
-          {SOCIAL.map((item) => (
-            <a key={item.label} href="#" aria-label={item.label}>
-              <svg viewBox="0 0 24 24">
-                <path d={item.path} />
-              </svg>
-            </a>
+    <footer className="footer" id="footer">
+      {showFeatures && (
+        <div className="footer-features">
+          {FEATURE_CARDS.map((card) => (
+            <div className="footer-feature-card" key={card.title}>
+              <h3>{card.title}</h3>
+              <p>{card.body}</p>
+            </div>
           ))}
         </div>
+      )}
 
-        <div className="footer-bottom">
-          <p>
-            &copy; {new Date().getFullYear()} RMDU Mobile. All rights reserved. Built on integrity, clarity, and
-            performance insight.
-          </p>
-        </div>
-      </footer>
-    </>
+      <div className="footer-logo-section">
+        <a href="/" style={{ display: 'inline-block' }} aria-label="RMDU Mobiles Home">
+          <img src={logoImg || defaultLogo} alt="RMDU Mobiles" className="footer-logo" />
+        </a>
+        <p className="footer-tagline">Independent Mobile Intelligence</p>
+      </div>
+
+      <div className="footer-link-rows">
+        {categories.slice(0, 8).map((category) => (
+          <a key={category.id || category.slug} href={categoryHref(category)}>
+            {category.name}
+          </a>
+        ))}
+        <a href="/search">Search Catalog</a>
+        <a href="/#trust">About Us</a>
+        <a href="mailto:contact@rmdumobile.com">Contact</a>
+        <a href="mailto:business@rmdumobile.com">Business Enquiries</a>
+        <a href="/#offers">Offers</a>
+      </div>
+
+      <div className="footer-social">
+        {SOCIAL.map((item) => (
+          <a key={item.label} href="#" aria-label={item.label} onClick={(e) => e.preventDefault()}>
+            <svg viewBox="0 0 24 24">
+              <path d={item.path} />
+            </svg>
+          </a>
+        ))}
+      </div>
+
+      <div className="footer-bottom">
+        {footerNote && <p className="footer-note">{footerNote}</p>}
+        <p>
+          &copy; {new Date().getFullYear()} RMDU Mobiles. All rights reserved. Built on integrity, clarity, and
+          performance insight.
+        </p>
+      </div>
+    </footer>
   );
 }
