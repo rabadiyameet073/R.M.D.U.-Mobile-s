@@ -12,6 +12,7 @@ import offerVid from '/media/offer.mp4';
 
 import FeaturedPhones from './sections/FeaturedPhones';
 import LiveCategories from './sections/LiveCategories';
+import DynamicPhoneSection from './sections/DynamicPhoneSection';
 import HomeFooter from './home/HomeFooter';
 import { CustomCursor, HomeNavbar, HomeSidebar, Preloader, SectionDots } from './home/HomeChrome';
 import LazyVideo from './LazyVideo';
@@ -606,37 +607,17 @@ export default function Home() {
       {/* ═══ Main Content ═══ */}
       <main id="main-content" className="main-content">
 
-        {/* ─── SECTION 1: HERO ─── */}
-        <section className="section hero-section" id="hero">
-          <div className="hero-bg">
-            <LazyVideo src={bgv5} className="section-video" priority />
-          </div>
-          <div className="section-overlay hero-gradient"></div>
-
-          <div className="hero-content">
-            <p className="hero-subtitle">{heroCopy.eyebrow || "Don't Just Upgrade Your Phone"}</p>
-            <h1 className="hero-title hero-title--live">{heroCopy.title || 'Upgrade Your Statement'}</h1>
-            <p className="hero-description">{heroCopy.subtitle || 'Honest guidance. Full transparency. Zero bias.'}</p>
-            <div className="hero-actions">
-              <a href={heroCopy.primary_cta?.href || '#problem'} className="btn-cta magnetic-btn">
-                {heroCopy.primary_cta?.label || 'Discover More'} <span className="arrow">→</span>
-              </a>
-              <button
-                type="button"
-                onClick={() => setIsQuizOpen(true)}
-                className="btn-quiz-hero"
-                aria-label="Open AI Recommendation Quiz"
-              >
-                ✨ AI Recommendation Quiz
-              </button>
-            </div>
-          </div>
-
-          <div className="scroll-indicator">
-            <span>Scroll</span>
-            <div className="scroll-line"></div>
-          </div>
-        </section>
+        {/* ─── SECTION 1: HERO (DYNAMIC SMARTPHONE INDEX & STATEMENT) ─── */}
+        <DynamicPhoneSection
+          id="hero"
+          eyebrow={heroCopy.eyebrow || "Don't Just Upgrade Your Phone"}
+          title={heroCopy.title || 'Upgrade Your Statement'}
+          subtitle={
+            heroCopy.subtitle ||
+            'Honest guidance. Full transparency. Zero bias. 105 smartphones scored and verified across 6 granular budget tiers.'
+          }
+          onOpenQuiz={() => setIsQuizOpen(true)}
+        />
 
         {/* ─── SECTION 2: THE PROBLEM ─── */}
         <section className="section" id="problem">

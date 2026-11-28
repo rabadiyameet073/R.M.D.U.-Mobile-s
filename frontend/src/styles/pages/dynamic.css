@@ -826,6 +826,11 @@ body[data-page='search'] { scroll-snap-type: none; }
   z-index: 2;
 }
 
+.dynamic-catalogue-section#hero {
+  padding-top: 120px;
+  min-height: 100vh;
+}
+
 .dynamic-catalogue-glow {
   position: absolute;
   top: 15%;
