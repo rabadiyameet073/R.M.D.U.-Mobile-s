@@ -71,10 +71,11 @@ const PAGE_SIZE = 12;
 
 export default function DynamicPhoneSection({
   id = 'smartphones',
-  eyebrow = 'Live From The Database · 105 Recommendations',
-  title = 'The Smartphone Index',
-  subtitle = 'Precision benchmark scoring, honest price snapshots, and verified recommendations for the Indian market.',
+  eyebrow = '',
+  title = '',
+  subtitle = '',
   initialCategory = 'all',
+  showHeader = false,
   onOpenQuiz,
 }) {
   const [activeCategory, setActiveCategory] = useState(initialCategory);
@@ -234,30 +235,34 @@ export default function DynamicPhoneSection({
       <div className="dynamic-catalogue-glow" aria-hidden="true" />
 
       <div className="dynamic-catalogue-container">
-        {/* ── Header ── */}
-        <div className="dynamic-catalogue-head">
-          <p className="dynamic-catalogue-eyebrow hero-subtitle">
-            <span className="live-dot" />
-            {eyebrow}
-          </p>
-          <h1 className="dynamic-catalogue-title hero-title hero-title--live">{title}</h1>
-          <p className="dynamic-catalogue-subtitle hero-description">{subtitle}</p>
-          {onOpenQuiz ? (
-            <div className="hero-actions" style={{ marginTop: '22px', display: 'flex', gap: '14px', justifyContent: 'center', flexWrap: 'wrap' }}>
-              <a href="#problem" className="btn-cta magnetic-btn">
-                Discover More <span className="arrow">→</span>
-              </a>
-              <button
-                type="button"
-                onClick={onOpenQuiz}
-                className="btn-quiz-hero"
-                aria-label="Open AI Recommendation Quiz"
-              >
-                ✨ AI Recommendation Quiz
-              </button>
-            </div>
-          ) : null}
-        </div>
+        {/* ── Optional Header (Disabled by default to avoid duplicate hero banners) ── */}
+        {showHeader && title ? (
+          <div className="dynamic-catalogue-head">
+            {eyebrow ? (
+              <p className="dynamic-catalogue-eyebrow hero-subtitle">
+                <span className="live-dot" />
+                {eyebrow}
+              </p>
+            ) : null}
+            <h1 className="dynamic-catalogue-title hero-title hero-title--live">{title}</h1>
+            {subtitle ? <p className="dynamic-catalogue-subtitle hero-description">{subtitle}</p> : null}
+            {onOpenQuiz ? (
+              <div className="hero-actions" style={{ marginTop: '22px', display: 'flex', gap: '14px', justifyContent: 'center', flexWrap: 'wrap' }}>
+                <a href="#problem" className="btn-cta magnetic-btn">
+                  Discover More <span className="arrow">→</span>
+                </a>
+                <button
+                  type="button"
+                  onClick={onOpenQuiz}
+                  className="btn-quiz-hero"
+                  aria-label="Open AI Recommendation Quiz"
+                >
+                  ✨ AI Recommendation Quiz
+                </button>
+              </div>
+            ) : null}
+          </div>
+        ) : null}
 
         {/* ── Category Switcher Tabs ── */}
         <div className="dynamic-category-nav" role="tablist" aria-label="Smartphone Categories">

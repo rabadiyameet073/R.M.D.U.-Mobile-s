@@ -132,9 +132,7 @@ export default function CategoryPage({ slug }) {
           {/* ── Single Master Component Re-rendered for this category ── */}
           <DynamicPhoneSection
             initialCategory={slug}
-            eyebrow={`Verified Category Rankings · ${data?.name || slug}`}
-            title={`${data?.name || slug} Recommendations`}
-            subtitle={data?.subtitle || `Every ${data?.name || slug} smartphone scored and ranked across 6 budget tiers.`}
+            showHeader={false}
           />
         </>
       )}
