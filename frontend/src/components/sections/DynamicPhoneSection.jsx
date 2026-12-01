@@ -435,11 +435,9 @@ export default function DynamicPhoneSection({
             viewMode === 'grid' ? (
               <div className="dynamic-phones-grid">
                 {paginatedDevices.map((device, index) => {
-                  const placement = (device.extra?.placements || []).find((p) =>
-                    activeCategory === 'all' ? true : p.category_id === `cat-${activeCategory}`
-                  );
                   const rankNumber =
-                    placement?.overall_rank ||
+                    (device.extra?.placements || []).find((p) => p.category_id === `cat-${activeCategory}`)
+                      ?.overall_rank ||
                     (activeCategory === 'all' ? (currentPage - 1) * PAGE_SIZE + index + 1 : null);
 
                   return (
@@ -447,7 +445,6 @@ export default function DynamicPhoneSection({
                       key={device.id || device.slug}
                       device={device}
                       rank={rankNumber}
-                      tierRank={placement?.tier_rank}
                       accentColor={currentCategoryObj.color}
                     />
                   );
@@ -543,7 +540,7 @@ export default function DynamicPhoneSection({
  * LuxuryPhoneCard: High-craft, tactile phone card adhering to Don Norman's 3 levels
  * of emotional design and creative-3d-animated-uiux standards.
  */
-function LuxuryPhoneCard({ device, rank, tierRank, accentColor }) {
+function LuxuryPhoneCard({ device, rank, accentColor }) {
   const [imageFailed, setImageFailed] = useState(false);
   const { isPinned, togglePin } = useCompare();
 
@@ -589,14 +586,8 @@ function LuxuryPhoneCard({ device, rank, tierRank, accentColor }) {
         {/* Rank Tag */}
         {rank ? <span className="lux-card-rank">#{rank}</span> : null}
 
-        {/* Tier Winner / Runner-up / Featured Tag */}
-        {tierRank === 1 ? (
-          <span className="lux-card-winner-badge">🏆 Tier Winner</span>
-        ) : tierRank === 2 ? (
-          <span className="lux-card-runnerup-badge">🥈 Runner-up</span>
-        ) : device.is_featured ? (
-          <span className="lux-card-featured">Editor Pick</span>
-        ) : null}
+        {/* Featured Tag */}
+        {device.is_featured ? <span className="lux-card-featured">Editor Pick</span> : null}
 
         {/* Compare Pin Button */}
         <button
