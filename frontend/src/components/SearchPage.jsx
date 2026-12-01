@@ -9,6 +9,8 @@
 
 import React, { useEffect, useState } from 'react';
 
+import bgv4 from '/media/bgv4.mp4';
+import LazyVideo from './LazyVideo';
 import DataState, { EmptyState } from './DataState';
 import Pager from './Pager';
 import PhoneCard from './PhoneCard';
@@ -77,25 +79,46 @@ export default function SearchPage({ initialQuery = '' }) {
     <div className="search-page">
       <SiteNav action={{ label: 'Contact', href: '/', ariaLabel: 'Go to contact section on homepage' }} />
 
-      <div className="search-wrap">
-        {/* The design has no visible page title, but a document without an h1
-         * leaves screen-reader and outline navigation with nothing to jump to. */}
-        <h1 className="sr-only">{query ? `Search results for ${query}` : 'Search the catalog'}</h1>
+      {/* ── Exact Cinematic Hero Section matching Home Page with Relative Search Title ── */}
+      <section className="section hero-section search-hero-exact" id="hero" style={{ minHeight: '65vh' }}>
+        <div className="hero-bg">
+          <LazyVideo className="section-video" src={bgv4} priority />
+        </div>
+        <div className="section-overlay hero-gradient" />
 
-        <form className="search-form" onSubmit={handleSubmit} role="search">
-          <input
-            type="search"
-            className="search-input"
-            placeholder="Search a phone, e.g. Pixel 8a"
-            value={draft}
-            maxLength={80}
-            onChange={(event) => setDraft(event.target.value)}
-            aria-label="Search devices"
-          />
-          <button type="submit" className="search-submit">
-            Search
-          </button>
-        </form>
+        <div className="hero-content" style={{ maxWidth: '840px', width: '100%' }}>
+          <p className="hero-subtitle">LIVE SEARCH · 105 SMARTPHONES</p>
+          <h1 className="hero-title hero-title--live">
+            {query ? `SEARCH: ${query}` : 'FIND YOUR DEVICE'}
+          </h1>
+          <p className="hero-description">
+            Precision benchmark scoring, honest price snapshots, and verified recommendations.
+          </p>
+
+          <form className="search-form" onSubmit={handleSubmit} role="search" style={{ margin: '22px auto 0', maxWidth: '640px' }}>
+            <input
+              type="search"
+              className="search-input"
+              placeholder="Search a phone, e.g. Pixel 8a, Snapdragon, 5G..."
+              value={draft}
+              maxLength={80}
+              onChange={(event) => setDraft(event.target.value)}
+              aria-label="Search devices"
+            />
+            <button type="submit" className="search-submit">
+              Search
+            </button>
+          </form>
+        </div>
+
+        <div className="scroll-indicator">
+          <span>Scroll</span>
+          <div className="scroll-line" />
+        </div>
+      </section>
+
+      <div className="search-wrap" style={{ paddingTop: '32px' }}>
+        <h1 className="sr-only">{query ? `Search results for ${query}` : 'Search the catalog'}</h1>
 
         <div className="search-meta">
           <span>

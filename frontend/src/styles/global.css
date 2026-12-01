@@ -1428,7 +1428,7 @@ body[data-page='home'] .rrmc-carousel-nav-item button {
   background: var(--accent);
   border: none;
   transition: background 0.4s, color 0.4s, transform 0.4s var(--ease-out-expo), box-shadow 0.4s;
-  opacity: 0;
+  opacity: 1;
 }
 
 .btn-cta:hover {
@@ -2131,6 +2131,21 @@ body[data-page='home'] .rrmc-carousel-nav-item button {
   transform: translateY(-2px);
   background: var(--category-cta-hover-bg, rgba(201, 169, 110, 0.2));
   border-color: var(--category-accent, var(--accent));
+}
+
+.category-hero-exact,
+.search-hero-exact {
+  width: 100%;
+}
+
+.category-hero-exact .btn-cta,
+.search-hero-exact .btn-cta {
+  opacity: 1;
+}
+
+.category-hero-exact .hero-content,
+.search-hero-exact .hero-content {
+  padding-top: calc(var(--category-nav-height, 100px) + 20px);
 }
 
 .category-content-wrap {
