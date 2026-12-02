@@ -53,11 +53,14 @@ export default function LiveCategories({ categories, loading, error, onRetry, li
                 ) : null}
 
                 <div className="live-category-overlay" />
+                <div className="live-category-glow" aria-hidden="true" />
 
                 <div className="live-category-body">
-                  <span className="live-category-icon" aria-hidden="true">
-                    {category.icon || '•'}
-                  </span>
+                  <div className="live-category-icon-wrap">
+                    <span className="live-category-icon" aria-hidden="true">
+                      {category.icon || '✨'}
+                    </span>
+                  </div>
                   <h3 className="live-category-name">{category.name}</h3>
 
                   {category.subtitle || category.description ? (
@@ -66,20 +69,22 @@ export default function LiveCategories({ categories, loading, error, onRetry, li
 
                   {members.length ? (
                     <div className="live-category-members">
-                      {members.map((entry) => (
-                        <span key={entry.device?.id || entry.device?.name}>
-                          {entry.rank ? `#${entry.rank} ` : ''}
-                          {entry.device?.name}
+                      {members.slice(0, 3).map((entry) => (
+                        <span key={entry.device?.id || entry.device?.name} className="live-category-pill">
+                          <strong className="live-category-pill-rank">{entry.rank ? `#${entry.rank}` : '•'}</strong>
+                          <span className="live-category-pill-name">{entry.device?.name}</span>
                         </span>
                       ))}
                     </div>
                   ) : null}
 
                   <div className="live-category-meta">
-                    <span>
-                      {category.device_count ?? 0} {(category.device_count ?? 0) === 1 ? 'device' : 'devices'}
+                    <span className="live-category-count-badge">
+                      {category.device_count ?? 0} {(category.device_count ?? 0) === 1 ? 'Device' : 'Devices'}
                     </span>
-                    <span>Explore →</span>
+                    <span className="live-category-cta-pill">
+                      Explore <span className="arrow">→</span>
+                    </span>
                   </div>
                 </div>
               </a>
