@@ -1419,34 +1419,33 @@ body[data-page='home'] .rrmc-carousel-nav-item button {
   font-weight: 300;
 }
 
-/* CTA Buttons — Luxury Amber Glass Pill Architecture */
+/* CTA Buttons — Rolls-Royce Editorial Luxury Square Architecture */
 .btn-cta {
   display: inline-flex;
   align-items: center;
   gap: 0.75rem;
-  padding: 12px 28px;
+  padding: 0.9rem 2.2rem;
   font-family: var(--ff-body);
-  font-size: 0.82rem;
-  font-weight: 600;
-  letter-spacing: 0.08em;
+  font-size: 0.72rem;
+  font-weight: 500;
+  letter-spacing: 0.2em;
   text-transform: uppercase;
   color: #000000;
-  background: linear-gradient(135deg, #f59e0b 0%, #d97706 100%);
-  border: 1.5px solid #fbbf24;
-  border-radius: 9999px;
-  box-shadow: 0 0 24px rgba(245, 158, 11, 0.35);
-  transition: all 0.3s cubic-bezier(0.16, 1, 0.3, 1);
+  background: var(--accent);
+  border: 1px solid var(--accent);
+  border-radius: 0;
+  transition: background 0.35s ease, color 0.35s ease, border-color 0.35s ease, transform 0.35s var(--ease-out-expo), box-shadow 0.35s ease;
   opacity: 1;
   text-decoration: none;
   cursor: pointer;
 }
 
 .btn-cta:hover {
-  background: linear-gradient(135deg, #fbbf24 0%, #f59e0b 100%);
-  border-color: #f59e0b;
+  background: var(--accent-light);
+  border-color: var(--accent-light);
   color: #000000;
-  transform: translateY(-2px) scale(1.02);
-  box-shadow: 0 0 35px rgba(245, 158, 11, 0.6);
+  transform: translateY(-2px);
+  box-shadow: 0 8px 30px var(--accent-glow);
 }
 
 .btn-cta .arrow {
@@ -1461,30 +1460,27 @@ body[data-page='home'] .rrmc-carousel-nav-item button {
   display: inline-flex;
   align-items: center;
   gap: 0.75rem;
-  padding: 12px 28px;
+  padding: 0.9rem 2.2rem;
   font-family: var(--ff-body);
-  font-size: 0.82rem;
-  font-weight: 600;
-  letter-spacing: 0.08em;
+  font-size: 0.72rem;
+  font-weight: 500;
+  letter-spacing: 0.2em;
   text-transform: uppercase;
-  color: #fbbf24;
-  background: rgba(20, 16, 10, 0.65);
-  border: 1.5px solid rgba(245, 158, 11, 0.75);
-  border-radius: 9999px;
-  backdrop-filter: blur(14px);
-  -webkit-backdrop-filter: blur(14px);
-  box-shadow: 0 0 20px rgba(245, 158, 11, 0.15);
-  transition: all 0.3s cubic-bezier(0.16, 1, 0.3, 1);
+  color: #ffffff;
+  background: transparent;
+  border: 1px solid rgba(255, 255, 255, 0.30);
+  border-radius: 0;
+  transition: background 0.35s ease, color 0.35s ease, border-color 0.35s ease, transform 0.35s var(--ease-out-expo), box-shadow 0.35s ease;
   cursor: pointer;
   text-decoration: none;
 }
 
 .btn-cta-outline:hover {
-  background: #f59e0b;
-  border-color: #f59e0b;
+  background: var(--accent);
   color: #000000;
-  transform: translateY(-2px) scale(1.02);
-  box-shadow: 0 0 35px rgba(245, 158, 11, 0.5);
+  border-color: var(--accent);
+  transform: translateY(-2px);
+  box-shadow: 0 8px 30px var(--accent-glow);
 }
 
 .btn-cta-outline .arrow {
@@ -1493,6 +1489,36 @@ body[data-page='home'] .rrmc-carousel-nav-item button {
 
 .btn-cta-outline:hover .arrow {
   transform: translateX(5px);
+}
+
+.btn-quiz-hero {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  background: rgba(14, 14, 14, 0.75);
+  border: 1px solid var(--accent, #c9a96e);
+  color: var(--accent, #c9a96e);
+  padding: 0.9rem 2.2rem;
+  border-radius: 0;
+  font-family: var(--ff-body);
+  font-size: 0.72rem;
+  font-weight: 500;
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  cursor: pointer;
+  transition: background 0.35s ease, color 0.35s ease, border-color 0.35s ease, transform 0.35s var(--ease-out-expo), box-shadow 0.35s ease;
+  box-shadow: 0 0 20px rgba(201, 169, 110, 0.15);
+  text-decoration: none;
+}
+
+.btn-quiz-hero:hover {
+  background: var(--accent, #c9a96e);
+  border-color: var(--accent, #c9a96e);
+  color: #000000;
+  transform: translateY(-2px);
+  box-shadow: 0 8px 30px var(--accent-glow, rgba(201, 169, 110, 0.35));
 }
 
 /* Scroll Indicator — RR Style */
@@ -1933,30 +1959,26 @@ body[data-page='home'] .rrmc-carousel-nav-item button {
   display: inline-flex;
   align-items: center;
   gap: 8px;
-  background: rgba(20, 16, 10, 0.65);
-  border: 1.5px solid rgba(245, 158, 11, 0.45);
-  color: #fbbf24;
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  color: rgba(255, 255, 255, 0.88);
   font-family: var(--ff-body, inherit);
-  font-size: 0.68rem;
-  font-weight: 600;
-  letter-spacing: 0.16em;
+  font-size: 0.64rem;
+  letter-spacing: 0.22em;
   text-transform: uppercase;
-  padding: 8px 16px;
+  padding: 9px 16px;
   cursor: pointer;
   transition: all 0.28s cubic-bezier(0.16, 1, 0.3, 1);
   text-decoration: none;
-  border-radius: 9999px;
+  border-radius: 0;
   line-height: 1;
-  backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
-  box-shadow: 0 0 12px rgba(245, 158, 11, 0.1);
 }
 
 .site-nav-btn:hover {
-  background: #f59e0b;
-  border-color: #f59e0b;
-  color: #000000;
-  box-shadow: 0 0 20px rgba(245, 158, 11, 0.4);
+  background: rgba(201, 169, 110, 0.18);
+  border-color: var(--accent, #c9a96e);
+  color: #ffffff;
+  box-shadow: 0 0 14px rgba(201, 169, 110, 0.25);
   transform: translateY(-1px);
 }
 
@@ -2139,30 +2161,29 @@ body[data-page='home'] .rrmc-carousel-nav-item button {
 .category-cta {
   display: inline-flex;
   align-items: center;
-  gap: 8px;
+  gap: 0.75rem;
   margin-top: 28px;
-  padding: 12px 28px;
+  padding: 0.9rem 2.2rem;
+  font-family: var(--ff-body);
+  font-size: 0.72rem;
+  font-weight: 500;
+  letter-spacing: 0.2em;
   text-transform: uppercase;
-  font-size: 0.8rem;
-  font-weight: 600;
-  letter-spacing: 0.08em;
-  color: #fbbf24;
-  background: rgba(20, 16, 10, 0.65);
-  border: 1.5px solid rgba(245, 158, 11, 0.75);
-  border-radius: 9999px;
-  backdrop-filter: blur(14px);
-  -webkit-backdrop-filter: blur(14px);
-  transition: all 0.3s cubic-bezier(0.16, 1, 0.3, 1);
+  color: #000000;
+  background: var(--accent);
+  border: 1px solid var(--accent);
+  border-radius: 0;
+  transition: all 0.35s ease;
   text-decoration: none;
-  box-shadow: 0 0 20px rgba(245, 158, 11, 0.18);
+  box-shadow: 0 0 20px var(--accent-glow);
 }
 
 .category-cta:hover {
-  transform: translateY(-2px) scale(1.02);
-  background: #f59e0b;
-  border-color: #f59e0b;
+  transform: translateY(-2px);
+  background: var(--accent-light);
+  border-color: var(--accent-light);
   color: #000000;
-  box-shadow: 0 0 35px rgba(245, 158, 11, 0.5);
+  box-shadow: 0 8px 30px var(--accent-glow);
 }
 
 .category-hero-exact,
