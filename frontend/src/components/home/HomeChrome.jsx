@@ -13,13 +13,13 @@
 
 import React from 'react';
 
-export function Preloader({ containerRef, logoRef, barRef, tagRef, logoImg }) {
+export function Preloader({ containerRef, logoRef, barRef, tagRef, logoImg, tagline }) {
   return (
     <div className="preloader" id="preloader" ref={containerRef}>
       <img src={logoImg} alt="RMDU" className="preloader-logo-img" id="preloader-logo" ref={logoRef} />
       <div className="preloader-bar" id="preloader-bar" ref={barRef}></div>
       <p className="preloader-tagline" id="preloader-tagline" ref={tagRef}>
-        Upgrade Your Statement
+        {tagline}
       </p>
     </div>
   );
@@ -156,7 +156,7 @@ export function HomeNavbar({
   );
 }
 
-export function HomeSidebar({ isMenuOpen, onToggle, links }) {
+export function HomeSidebar({ isMenuOpen, onToggle, links, note }) {
   return (
     <>
       <div className={`sidebar-overlay ${isMenuOpen ? 'open' : ''}`} id="overlay" onClick={onToggle}></div>
@@ -183,7 +183,7 @@ export function HomeSidebar({ isMenuOpen, onToggle, links }) {
           ))}
         </ul>
 
-        <div className="sidebar-footer-note">Curated guides with zero-bias recommendations.</div>
+        {note ? <div className="sidebar-footer-note">{note}</div> : null}
       </aside>
     </>
   );

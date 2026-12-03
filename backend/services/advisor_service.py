@@ -33,6 +33,7 @@ from services.advisor_intent import (
     parse_intent_rule_based,
 )
 from services.advisor_validate import validate_advisor_output
+from services import site_service
 from services.recommendation_engine import recommend
 
 logger = logging.getLogger("rmdu.advisor")
@@ -49,6 +50,9 @@ except Exception as _exc:  # pragma: no cover
     INTENT_PROMPT_TEMPLATE = ""
     ANSWER_PROMPT_TEMPLATE = ""
 
+# The advisor's intent vocabulary → the engine's priority keys. This is domain
+# logic (the intent parser and the LLM prompt emit these five words), not copy:
+# the labels and the price bands shown to the shopper come from site settings.
 CATEGORY_TO_PRIORITY: Dict[str, Priority] = {
     "budget": "value",
     "gaming": "gaming",
@@ -56,31 +60,35 @@ CATEGORY_TO_PRIORITY: Dict[str, Priority] = {
     "battery": "battery",
     "all-rounder": "all-rounder",
 }
+PRIORITY_TO_CATEGORY: Dict[str, str] = {value: key for key, value in CATEGORY_TO_PRIORITY.items()}
 
-CATEGORY_LABELS: Dict[str, str] = {
-    "budget": "Budget Killer",
-    "gaming": "Gaming Guru",
-    "camera": "Camera Champ",
-    "battery": "Battery Boss",
-    "all-rounder": "G.O.A.T",
-}
 
-BUDGET_CHIPS: List[AdvisorChipItem] = [
-    AdvisorChipItem(label="Under ₹10,000", value={"budget_min": 0, "budget_max": 10000}),
-    AdvisorChipItem(label="₹10,000–20,000", value={"budget_min": 10000, "budget_max": 20000}),
-    AdvisorChipItem(label="₹20,000–30,000", value={"budget_min": 20000, "budget_max": 30000}),
-    AdvisorChipItem(label="₹30,000–40,000", value={"budget_min": 30000, "budget_max": 40000}),
-    AdvisorChipItem(label="₹40,000–50,000", value={"budget_min": 40000, "budget_max": 50000}),
-    AdvisorChipItem(label="Above ₹50,000", value={"budget_min": 50000, "budget_max": None}),
-]
+class ChipSet:
+    """The shopper-facing choices for one turn, read from `site_settings`."""
 
-CATEGORY_CHIPS: List[AdvisorChipItem] = [
-    AdvisorChipItem(label="Budget Killer", value={"category": "budget"}),
-    AdvisorChipItem(label="Gaming Guru", value={"category": "gaming"}),
-    AdvisorChipItem(label="Camera Champ", value={"category": "camera"}),
-    AdvisorChipItem(label="Battery Boss", value={"category": "battery"}),
-    AdvisorChipItem(label="G.O.A.T", value={"category": "all-rounder"}),
-]
+    def __init__(self, site: Dict[str, Any]):
+        self.budget: List[AdvisorChipItem] = [
+            AdvisorChipItem(
+                label=str(tier["label"]),
+                value={"budget_min": tier.get("min") or 0, "budget_max": tier.get("max")},
+            )
+            for tier in site.get("budget_tiers") or []
+            if isinstance(tier, dict) and tier.get("label")
+        ]
+        self.category: List[AdvisorChipItem] = []
+        self.labels: Dict[str, str] = {}
+        for entry in site.get("priorities") or []:
+            if not isinstance(entry, dict):
+                continue
+            category = PRIORITY_TO_CATEGORY.get(str(entry.get("id")))
+            label = entry.get("label")
+            if category and label:
+                self.category.append(AdvisorChipItem(label=str(label), value={"category": category}))
+                self.labels[category] = str(label)
+
+
+async def load_chips() -> ChipSet:
+    return ChipSet(await site_service.public_settings())
 
 # Simple cache for catalog brand names
 _BRANDS_CACHE: List[str] = []
@@ -268,9 +276,10 @@ def _to_candidate_llm_json(candidate: dict) -> dict:
 def _build_template_answer(
     filters: AdvisorFilters,
     candidates: List[dict],
+    labels: Optional[Dict[str, str]] = None,
 ) -> Tuple[str, List[AdvisorPickItem]]:
     """Deterministic fallback built directly from database records."""
-    cat_label = CATEGORY_LABELS.get(filters.category or "all-rounder", "top")
+    cat_label = (labels or {}).get(filters.category or "all-rounder", "top")
     if filters.budget_max:
         budget_str = f"₹{int(filters.budget_max):,}"
         reply = f"Here are the best {cat_label} phones around {budget_str} in our catalog."
@@ -381,6 +390,7 @@ async def chat_advisor(
         request.session_token, user
     )
     brand_names = await get_active_brand_names()
+    chips = await load_chips()
 
     # 2. Extract intent (LLM call 1 or rule fallback)
     extracted_intent: Optional[Dict[str, Any]] = None
@@ -408,7 +418,7 @@ async def chat_advisor(
             filters=AdvisorFilters(),
             picks=[],
             needs=None,
-            chips=CATEGORY_CHIPS,
+            chips=chips.category,
             no_match=False,
             degraded=False,
         )
@@ -436,7 +446,7 @@ async def chat_advisor(
                 filters=merged_filters,
                 picks=[],
                 needs="category",
-                chips=CATEGORY_CHIPS,
+                chips=chips.category,
                 no_match=False,
                 degraded=False,
             )
@@ -452,7 +462,7 @@ async def chat_advisor(
             filters=merged_filters,
             picks=[],
             needs="budget",
-            chips=BUDGET_CHIPS,
+            chips=chips.budget,
             no_match=False,
             degraded=False,
         )
@@ -542,7 +552,7 @@ async def chat_advisor(
             needs=None,
             chips=[
                 AdvisorChipItem(label="Higher Budget", value={"budget_max": (merged_filters.budget_max or 20000) + 10000}),
-                *CATEGORY_CHIPS,
+                *chips.category,
             ],
             no_match=True,
             degraded=False,
@@ -606,10 +616,10 @@ async def chat_advisor(
                 )
             )
         if not picks:
-            reply, picks = _build_template_answer(merged_filters, approved_candidates)
+            reply, picks = _build_template_answer(merged_filters, approved_candidates, chips.labels)
             degraded = True
     else:
-        reply, picks = _build_template_answer(merged_filters, approved_candidates)
+        reply, picks = _build_template_answer(merged_filters, approved_candidates, chips.labels)
         degraded = True
 
     follow_up_chips: List[AdvisorChipItem] = [

@@ -1,33 +1,51 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { apiPost } from './api';
+import { budgetTiers, useSiteSettings } from './useSiteSettings';
 
 const SESSION_STORAGE_KEY = 'rmdu_advisor_session_token';
 
-export const INITIAL_CHIPS = [
-  { label: 'Under ₹10,000', value: { budget_min: 0, budget_max: 10000 } },
-  { label: '₹10,000–20,000', value: { budget_min: 10000, budget_max: 20000 } },
-  { label: '₹20,000–30,000', value: { budget_min: 20000, budget_max: 30000 } },
-  { label: '₹30,000–40,000', value: { budget_min: 30000, budget_max: 40000 } },
-  { label: '₹40,000–50,000', value: { budget_min: 40000, budget_max: 50000 } },
-  { label: 'Above ₹50,000', value: { budget_min: 50000, budget_max: null } },
-  { label: 'Budget Killer', value: { category: 'budget' } },
-  { label: 'Gaming Guru', value: { category: 'gaming' } },
-  { label: 'Camera Champ', value: { category: 'camera' } },
-  { label: 'Battery Boss', value: { category: 'battery' } },
-  { label: 'G.O.A.T', value: { category: 'all-rounder' } },
-];
+/* The engine priority → the advisor's intent word (backend CATEGORY_TO_PRIORITY). */
+const PRIORITY_TO_ADVISOR_CATEGORY = { value: 'budget' };
 
-const INITIAL_MESSAGE = {
-  id: 'welcome-0',
-  role: 'assistant',
-  content: "Tell me your budget and what matters most. I'll pick from phones in our catalog.",
-  chips: INITIAL_CHIPS,
-  picks: [],
-};
+/** Category chips from the `priorities` setting. */
+function categoryChips(settings) {
+  const priorities = Array.isArray(settings.priorities) ? settings.priorities : [];
+  return priorities
+    .filter((entry) => entry && entry.id && entry.label)
+    .map((entry) => ({
+      label: entry.label,
+      value: { category: PRIORITY_TO_ADVISOR_CATEGORY[entry.id] || entry.id },
+    }));
+}
+
+/** Budget chips from the shared `budget_tiers` setting. */
+function budgetChips(settings) {
+  return budgetTiers(settings).map((tier) => ({
+    label: tier.label,
+    value: { budget_min: tier.min ?? 0, budget_max: tier.max ?? null },
+  }));
+}
 
 export function useAdvisorChat() {
+  const { settings } = useSiteSettings();
+  const advisorCopy = settings.advisor || {};
+
+  /* The welcome turn is derived from the settings on every render rather than
+   * stored, so it fills in once they arrive. Only real turns are state. */
+  const welcome = useMemo(
+    () => ({
+      id: 'welcome',
+      role: 'assistant',
+      content: advisorCopy.welcome || '',
+      chips: [...budgetChips(settings), ...categoryChips(settings)],
+      picks: [],
+    }),
+    [settings, advisorCopy.welcome]
+  );
+
   const [isOpen, setIsOpen] = useState(false);
-  const [messages, setMessages] = useState([INITIAL_MESSAGE]);
+  const [turns, setTurns] = useState([]);
+  const messages = useMemo(() => [welcome, ...turns], [welcome, turns]);
   const [status, setStatus] = useState('idle'); // 'idle' | 'sending' | 'error'
   const [errorMessage, setErrorMessage] = useState(null);
   const [sessionToken, setSessionToken] = useState(() => {
@@ -64,15 +82,7 @@ export function useAdvisorChat() {
   const resetSession = useCallback(() => {
     cancelRequest();
     setSessionToken(null);
-    setMessages([
-      {
-        id: `welcome-${Date.now()}`,
-        role: 'assistant',
-        content: "Tell me your budget and what matters most. I'll pick from phones in our catalog.",
-        chips: INITIAL_CHIPS,
-        picks: [],
-      },
-    ]);
+    setTurns([]);
     setStatus('idle');
     setErrorMessage(null);
   }, [cancelRequest]);
@@ -89,7 +99,7 @@ export function useAdvisorChat() {
         content: trimmed,
       };
 
-      setMessages((prev) => [...prev, userMessage]);
+      setTurns((prev) => [...prev, userMessage]);
       setStatus('sending');
       setErrorMessage(null);
 
@@ -122,7 +132,7 @@ export function useAdvisorChat() {
           no_match: res.no_match || false,
         };
 
-        setMessages((prev) => [...prev, assistantMsg]);
+        setTurns((prev) => [...prev, assistantMsg]);
         setStatus('idle');
       } catch (err) {
         if (err.name === 'AbortError') {
@@ -130,12 +140,8 @@ export function useAdvisorChat() {
           return;
         }
 
-        let fallbackReply = "The assistant isn't available right now. Browse by category instead.";
-        let chips = [
-          { label: 'Budget Killer', value: { category: 'budget' } },
-          { label: 'Gaming Guru', value: { category: 'gaming' } },
-          { label: 'Camera Champ', value: { category: 'camera' } },
-        ];
+        let fallbackReply = advisorCopy.offline || "The assistant isn't available right now.";
+        let chips = categoryChips(settings).slice(0, 3);
 
         if (err.status === 429) {
           const waitSeconds = err.details?.retry_after || 60;
@@ -146,7 +152,7 @@ export function useAdvisorChat() {
         }
 
         setErrorMessage(fallbackReply);
-        setMessages((prev) => [
+        setTurns((prev) => [
           ...prev,
           {
             id: `err-${Date.now()}`,
@@ -164,7 +170,7 @@ export function useAdvisorChat() {
         }
       }
     },
-    [sessionToken, status]
+    [sessionToken, status, settings, advisorCopy.offline]
   );
 
   const openChat = useCallback(() => setIsOpen(true), []);

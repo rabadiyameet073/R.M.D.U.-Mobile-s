@@ -24,30 +24,37 @@ from core.errors import APIError
 from core.probes import probe
 from core.utils import as_float, identifier_filters, in_filter
 from services import catalog_service
+from services.site_defaults import DEFAULT_SETTINGS
 
 HOME_DEVICES_PER_CATEGORY = 3
 FEATURED_LIMIT = 8
 BRAND_LIMIT = 60
 RANK_SCAN_LIMIT = 1000
 
-# Copy that must exist before an admin has authored anything. Keys match the
-# rows the console writes into `site_settings`, so stored values win per key.
-DEFAULT_SETTINGS: Dict[str, Any] = {
-    "site": {
-        "name": "RMDU Mobiles",
-        "tagline": "Find the right phone, not the newest one.",
-    },
-    "hero": {
-        "eyebrow": "Don't Just Upgrade Your Phone",
-        "title": "Upgrade Your\nStatement",
-        "subtitle": "Honest guidance. Full transparency. Zero bias.",
-        "primary_cta": {"label": "Discover More", "href": "#problem"},
-    },
-    "nav": [],
-    "footer": {"note": "Prices and availability are updated from the live catalog."},
-}
+__all__ = ["DEFAULT_SETTINGS", "merge_setting", "public_settings"]
 
 _settings_state = probe("site.site_settings_table")
+
+
+def merge_setting(default: Any, stored: Any) -> Any:
+    """A stored section over its default.
+
+    Objects merge field by field (a row holds only what the admin changed, and a
+    field added to the defaults later still shows). Anything else, including
+    lists, is replaced whole. A stored value of a different type than its
+    default is ignored, so a malformed row cannot break the page.
+    """
+    if default is None:
+        return stored
+    if isinstance(default, dict):
+        if not isinstance(stored, dict):
+            return deepcopy(default)
+        merged = deepcopy(default)
+        merged.update(stored)
+        return merged
+    if isinstance(default, list) and not isinstance(stored, list):
+        return deepcopy(default)
+    return stored
 
 
 def _as_text_list(value: Any) -> List[str]:
@@ -83,7 +90,7 @@ async def public_settings() -> Dict[str, Any]:
     for row in result.rows:
         key = row.get("key")
         if key:
-            merged[key] = row.get("value")
+            merged[key] = merge_setting(DEFAULT_SETTINGS.get(key), row.get("value"))
     return merged
 
 
