@@ -8,6 +8,7 @@
  */
 
 import React, { useEffect, useState } from 'react';
+import { Check, Plus, ShoppingBag, ExternalLink } from 'lucide-react';
 
 import DataState, { EmptyState } from './DataState';
 import PhoneCard from './PhoneCard';
@@ -249,13 +250,21 @@ export default function DevicePage({ identifier }) {
                           fontWeight: 600,
                           fontSize: '0.8rem',
                           padding: '8px 16px',
-                          borderRadius: '8px',
+                          borderRadius: '0',
                           border: isDevicePinned ? '1px solid #f59e0b' : '1px solid rgba(255, 255, 255, 0.15)',
                           cursor: 'pointer',
                           transition: 'all 0.2s ease',
                         }}
                       >
-                        {isDevicePinned ? '✓ Added to Comparison' : '+ Compare with Another Phone'}
+                        {isDevicePinned ? (
+                          <>
+                            <Check size={13} className="inline-block mr-1.5" /> Added to Comparison
+                          </>
+                        ) : (
+                          <>
+                            <Plus size={13} className="inline-block mr-1.5" /> Compare with Another Phone
+                          </>
+                        )}
                       </button>
 
                       {data.extra?.amazon_search_url ? (
@@ -266,7 +275,7 @@ export default function DevicePage({ identifier }) {
                           className="lux-btn-retail"
                           style={{ padding: '8px 14px', fontSize: '0.75rem', textDecoration: 'none' }}
                         >
-                          🛒 Amazon
+                          <ShoppingBag size={13} className="inline-block mr-1.5" /> Amazon
                         </a>
                       ) : null}
 
@@ -278,7 +287,7 @@ export default function DevicePage({ identifier }) {
                           className="lux-btn-retail"
                           style={{ padding: '8px 14px', fontSize: '0.75rem', textDecoration: 'none' }}
                         >
-                          🛍️ Flipkart
+                          <ShoppingBag size={13} className="inline-block mr-1.5" /> Flipkart
                         </a>
                       ) : null}
 
@@ -290,7 +299,7 @@ export default function DevicePage({ identifier }) {
                           className="lux-btn-retail"
                           style={{ padding: '8px 14px', fontSize: '0.75rem', textDecoration: 'none' }}
                         >
-                          📋 Specs Source
+                          <ExternalLink size={13} className="inline-block mr-1.5" /> Specs Source
                         </a>
                       ) : null}
                     </div>

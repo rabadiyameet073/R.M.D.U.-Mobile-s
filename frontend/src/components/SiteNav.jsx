@@ -11,6 +11,7 @@
  */
 
 import React, { useEffect, useRef, useState } from 'react';
+import { Search, ChevronDown } from 'lucide-react';
 
 import { categoryHref } from '../lib/api';
 import { useApi } from '../lib/useApi';
@@ -113,7 +114,7 @@ export default function SiteNav({ action }) {
               aria-expanded={isDropdownOpen}
             >
               <span>CATEGORIES</span>
-              <span className="site-nav-caret" aria-hidden="true">▾</span>
+              <ChevronDown size={11} className="site-nav-caret inline-block" aria-hidden="true" />
             </button>
 
             {isDropdownOpen && (
@@ -137,7 +138,9 @@ export default function SiteNav({ action }) {
                   role="menuitem"
                   onClick={() => setIsDropdownOpen(false)}
                 >
-                  <span className="dropdown-link-name">🔍 All Phones</span>
+                  <span className="dropdown-link-name">
+                    <Search size={13} className="inline-block mr-1.5" /> All Phones
+                  </span>
                   <span className="dropdown-link-tag">Catalog</span>
                 </a>
               </div>

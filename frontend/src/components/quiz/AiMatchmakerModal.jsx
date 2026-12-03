@@ -1,14 +1,25 @@
 import React, { useState } from 'react';
+import {
+  Gamepad2,
+  Camera,
+  BatteryCharging,
+  Banknote,
+  Crown,
+  Sparkles,
+  Target,
+  Check,
+  X,
+} from 'lucide-react';
 import { DEVICES } from '../../lib/mockData';
 import { formatPrice, deviceHref, apiPost } from '../../lib/api';
 import { useCompare } from '../../lib/useCompare';
 
 const PRIORITIES = [
-  { id: 'gaming', title: 'Competitive Gaming', desc: 'Sustained 90/120 FPS, thermal cooling, low touch latency', icon: '🎮' },
-  { id: 'camera', title: 'Studio Photography', desc: 'Natural skin tones, OIS, low-light details, 4K HDR video', icon: '📸' },
-  { id: 'battery', title: '2-Day Battery Marathon', desc: '5,000+ mAh capacity, minimal standby drain, 100W+ charging', icon: '🔋' },
-  { id: 'budget', title: 'Maximum Value for Money', desc: 'Highest benchmark specs per rupee with zero gimmicks', icon: '⚡' },
-  { id: 'all-rounder', title: 'Uncompromising Flagship', desc: 'Premium materials, LTPO display, longest software updates', icon: '👑' },
+  { id: 'gaming', title: 'Competitive Gaming', desc: 'Sustained 90/120 FPS, thermal cooling, low touch latency', icon: Gamepad2 },
+  { id: 'camera', title: 'Studio Photography', desc: 'Natural skin tones, OIS, low-light details, 4K HDR video', icon: Camera },
+  { id: 'battery', title: '2-Day Battery Marathon', desc: '5,000+ mAh capacity, minimal standby drain, 100W+ charging', icon: BatteryCharging },
+  { id: 'budget', title: 'Maximum Value for Money', desc: 'Highest benchmark specs per rupee with zero gimmicks', icon: Banknote },
+  { id: 'all-rounder', title: 'Uncompromising Flagship', desc: 'Premium materials, LTPO display, longest software updates', icon: Crown },
 ];
 
 const BUDGET_TIERS = [
@@ -145,10 +156,10 @@ export default function AiMatchmakerModal({ isOpen, onClose }) {
           </div>
           <button
             onClick={onClose}
-            className="w-8 h-8 rounded-full bg-white/5 hover:bg-white/15 text-white/70 hover:text-white flex items-center justify-center transition-colors text-lg"
+            className="w-8 h-8 rounded-full bg-white/5 hover:bg-white/15 text-white/70 hover:text-white flex items-center justify-center transition-colors"
             aria-label="Close matchmaker quiz"
           >
-            &times;
+            <X size={16} />
           </button>
         </div>
 
@@ -166,7 +177,7 @@ export default function AiMatchmakerModal({ isOpen, onClose }) {
                       : 'bg-white/10 text-white/40'
                   }`}
                 >
-                  {step > s ? '✓' : s}
+                  {step > s ? <Check size={12} strokeWidth={3} /> : s}
                 </div>
                 {s < 3 && (
                   <div
@@ -187,23 +198,28 @@ export default function AiMatchmakerModal({ isOpen, onClose }) {
               What matters most to you in your daily usage?
             </h4>
             <div className="space-y-2 max-h-[300px] overflow-y-auto pr-1">
-              {PRIORITIES.map((p) => (
-                <button
-                  key={p.id}
-                  onClick={() => setPriority(p.id)}
-                  className={`w-full text-left p-3.5 rounded-xl border transition-all flex items-start gap-3.5 ${
-                    priority === p.id
-                      ? 'bg-amber-400/10 border-amber-400 text-white'
-                      : 'bg-white/[0.02] border-white/10 hover:border-white/20 text-white/70'
-                  }`}
-                >
-                  <span className="text-2xl shrink-0">{p.icon}</span>
-                  <div>
-                    <p className="text-sm font-bold text-white">{p.title}</p>
-                    <p className="text-xs text-white/50 mt-0.5">{p.desc}</p>
-                  </div>
-                </button>
-              ))}
+              {PRIORITIES.map((p) => {
+                const IconComponent = p.icon;
+                return (
+                  <button
+                    key={p.id}
+                    onClick={() => setPriority(p.id)}
+                    className={`w-full text-left p-3.5 rounded-xl border transition-all flex items-start gap-3.5 ${
+                      priority === p.id
+                        ? 'bg-amber-400/10 border-amber-400 text-white'
+                        : 'bg-white/[0.02] border-white/10 hover:border-white/20 text-white/70'
+                    }`}
+                  >
+                    <span className="p-2 rounded-lg bg-white/5 text-amber-400 shrink-0">
+                      <IconComponent size={20} strokeWidth={1.75} />
+                    </span>
+                    <div>
+                      <p className="text-sm font-bold text-white">{p.title}</p>
+                      <p className="text-xs text-white/50 mt-0.5">{p.desc}</p>
+                    </div>
+                  </button>
+                );
+              })}
             </div>
             <div className="pt-4 flex justify-end">
               <button
@@ -276,7 +292,7 @@ export default function AiMatchmakerModal({ isOpen, onClose }) {
                   <span className={`w-4 h-4 rounded flex items-center justify-center text-[10px] ${
                     selectedFeatures.includes(f.id) ? 'bg-amber-400 text-black font-bold' : 'border border-white/20'
                   }`}>
-                    {selectedFeatures.includes(f.id) ? '✓' : ''}
+                    {selectedFeatures.includes(f.id) ? <Check size={11} strokeWidth={3} /> : null}
                   </span>
                 </button>
               ))}
@@ -291,9 +307,15 @@ export default function AiMatchmakerModal({ isOpen, onClose }) {
               <button
                 onClick={handleCalculateMatch}
                 disabled={isCalculating}
-                className="bg-amber-400 hover:bg-amber-300 text-black font-bold text-xs px-6 py-2.5 rounded-lg transition-colors shadow-[0_0_20px_rgba(245,158,11,0.35)] cursor-pointer disabled:opacity-60"
+                className="bg-amber-400 hover:bg-amber-300 text-black font-bold text-xs px-6 py-2.5 rounded-lg transition-colors shadow-[0_0_20px_rgba(245,158,11,0.35)] cursor-pointer disabled:opacity-60 flex items-center gap-1.5"
               >
-                {isCalculating ? 'Computing Recommendation…' : 'Calculate Top Recommendation ✨'}
+                {isCalculating ? (
+                  'Computing Recommendation…'
+                ) : (
+                  <>
+                    Calculate Top Recommendation <Sparkles size={13} className="inline-block" />
+                  </>
+                )}
               </button>
             </div>
           </div>
@@ -310,7 +332,9 @@ export default function AiMatchmakerModal({ isOpen, onClose }) {
             ) : (
               <>
                 <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-emerald-500/15 border border-emerald-500/30 text-emerald-300 text-xs font-bold">
-                  <span>🎯 {activePercentage}% Compatibility Match</span>
+                  <span className="flex items-center gap-1.5">
+                    <Target size={13} className="inline-block text-emerald-400" /> {activePercentage}% Compatibility Match
+                  </span>
                 </div>
 
                 <div className="bg-white/[0.03] border border-white/10 rounded-2xl p-5 text-left flex flex-col sm:flex-row items-center gap-5">

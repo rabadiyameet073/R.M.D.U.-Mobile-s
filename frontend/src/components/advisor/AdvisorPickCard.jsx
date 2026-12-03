@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { Check, Copy } from 'lucide-react';
 import PhoneCard from '../PhoneCard';
 import { deviceHref } from '../../lib/api';
 
@@ -75,7 +76,15 @@ export default function AdvisorPickCard({ pick }) {
               aria-label={`Copy store code ${shopkeeper_code}`}
             >
               <span>Code: <strong>{shopkeeper_code}</strong></span>
-              <span className="advisor-copy-status">{copied ? '✓' : 'Copy'}</span>
+              <span className="advisor-copy-status">
+                {copied ? (
+                  <>
+                    <Check size={11} className="inline-block mr-1 text-emerald-400" /> Copied
+                  </>
+                ) : (
+                  'Copy'
+                )}
+              </span>
             </button>
           ) : null}
         </div>

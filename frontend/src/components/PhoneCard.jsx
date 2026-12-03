@@ -8,6 +8,7 @@
  */
 
 import React, { useState } from 'react';
+import { Check, Plus } from 'lucide-react';
 
 import { deviceHref, formatPrice } from '../lib/api';
 import { useCompare } from '../lib/useCompare';
@@ -95,7 +96,15 @@ export default function PhoneCard({ device, rank = null, secondaryScore = null, 
             aria-label={pinned ? `Remove ${device.name} from comparison` : `Add ${device.name} to comparison`}
             title={pinned ? 'Remove from comparison' : 'Add to compare'}
           >
-            {pinned ? '✓ Pinned' : '+ Compare'}
+            {pinned ? (
+              <>
+                <Check size={11} className="inline-block mr-1" /> Pinned
+              </>
+            ) : (
+              <>
+                <Plus size={11} className="inline-block mr-1" /> Compare
+              </>
+            )}
           </button>
         </div>
 

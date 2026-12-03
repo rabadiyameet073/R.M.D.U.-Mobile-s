@@ -1,4 +1,5 @@
 import React, { useRef } from 'react';
+import { MessageSquare, X } from 'lucide-react';
 import { useAdvisorChat } from '../../lib/useAdvisorChat';
 import AdvisorPanel from './AdvisorPanel';
 import '../../styles/advisor.css';
@@ -37,7 +38,7 @@ export default function AdvisorLauncher() {
         aria-expanded={isOpen}
       >
         <span className="advisor-launcher-icon" aria-hidden="true">
-          {isOpen ? '✕' : '💬'}
+          {isOpen ? <X size={16} /> : <MessageSquare size={16} />}
         </span>
         <span className="advisor-launcher-label">Ask RMDU</span>
       </button>

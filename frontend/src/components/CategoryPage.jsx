@@ -8,6 +8,7 @@
  */
 
 import React, { useMemo, useState } from 'react';
+import { Sparkles } from 'lucide-react';
 
 import LazyVideo from './LazyVideo';
 import SiteNav from './SiteNav';
@@ -120,7 +121,7 @@ export default function CategoryPage({ slug }) {
                   className="btn-quiz-hero"
                   aria-label="Open AI Recommendation Quiz"
                 >
-                  ✨ AI Recommendation Quiz
+                  <Sparkles size={14} className="inline-block mr-1.5" /> AI Recommendation Quiz
                 </button>
               </div>
             </div>

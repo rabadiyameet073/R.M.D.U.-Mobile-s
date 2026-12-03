@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import gsap from 'gsap';
 import { ScrollTrigger } from 'gsap/ScrollTrigger';
+import { Sparkles, Microscope, Scale, Target } from 'lucide-react';
 
 import logoImg from '/media/logo.png';
 import logo2Img from '/media/logo_2_bg_fornav.png';
@@ -629,7 +630,7 @@ export default function Home() {
                 className="btn-quiz-hero"
                 aria-label="Open AI Recommendation Quiz"
               >
-                ✨ AI Recommendation Quiz
+                <Sparkles size={14} className="inline-block mr-1.5" /> AI Recommendation Quiz
               </button>
             </div>
           </div>
@@ -722,17 +723,23 @@ export default function Home() {
 
             <div className="trust-features mt-md">
               <div className="trust-feature reveal reveal-delay-2">
-                <span className="trust-feature-icon">🔬</span>
+                <span className="trust-feature-icon">
+                  <Microscope size={28} strokeWidth={1.5} />
+                </span>
                 <h4>Benchmark-Driven</h4>
                 <p>Real-world tests, not marketing specs.</p>
               </div>
               <div className="trust-feature reveal reveal-delay-3">
-                <span className="trust-feature-icon">⚖️</span>
+                <span className="trust-feature-icon">
+                  <Scale size={28} strokeWidth={1.5} />
+                </span>
                 <h4>Zero Brand Partnerships</h4>
                 <p>We don't take money from brands. Ever.</p>
               </div>
               <div className="trust-feature reveal reveal-delay-4">
-                <span className="trust-feature-icon">🎯</span>
+                <span className="trust-feature-icon">
+                  <Target size={28} strokeWidth={1.5} />
+                </span>
                 <h4>Tailored For You</h4>
                 <p>Matched to how you actually use your phone.</p>
               </div>

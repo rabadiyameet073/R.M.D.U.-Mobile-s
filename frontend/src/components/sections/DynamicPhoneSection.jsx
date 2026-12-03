@@ -14,21 +14,36 @@
  */
 
 import React, { useEffect, useMemo, useState } from 'react';
+import {
+  Sparkles,
+  Search,
+  X,
+  LayoutGrid,
+  List,
+  Check,
+  Plus,
+  Star,
+  Cpu,
+  Smartphone,
+  Camera,
+  Battery,
+} from 'lucide-react';
 
 import DataState, { EmptyState } from '../DataState';
 import PhoneCard from '../PhoneCard';
 import Pager from '../Pager';
+import CategoryIcon from '../common/CategoryIcon';
 import { useApi } from '../../lib/useApi';
 import { deviceHref, formatPrice } from '../../lib/api';
 import { useCompare } from '../../lib/useCompare';
 
 const CATEGORIES = [
-  { id: 'all', name: 'All Categories', slug: 'all', icon: '✨', color: '#f59e0b' },
-  { id: 'budget-killer', name: 'Budget Killer', slug: 'budget-killer', icon: '💸', color: '#22c55e' },
-  { id: 'gaming-guru', name: 'Gaming Guru', slug: 'gaming-guru', icon: '🎮', color: '#8b5cf6' },
-  { id: 'camera-champ', name: 'Camera Champ', slug: 'camera-champ', icon: '📸', color: '#ec4899' },
-  { id: 'battery-boss', name: 'Battery Boss', slug: 'battery-boss', icon: '🔋', color: '#f59e0b' },
-  { id: 'goat', name: 'G.O.A.T', slug: 'goat', icon: '🐐', color: '#ef4444' },
+  { id: 'all', name: 'All Categories', slug: 'all', color: '#f59e0b' },
+  { id: 'budget-killer', name: 'Budget Killer', slug: 'budget-killer', color: '#22c55e' },
+  { id: 'gaming-guru', name: 'Gaming Guru', slug: 'gaming-guru', color: '#8b5cf6' },
+  { id: 'camera-champ', name: 'Camera Champ', slug: 'camera-champ', color: '#ec4899' },
+  { id: 'battery-boss', name: 'Battery Boss', slug: 'battery-boss', color: '#f59e0b' },
+  { id: 'goat', name: 'G.O.A.T', slug: 'goat', color: '#ef4444' },
 ];
 
 const BUDGET_TIERS = [
@@ -257,7 +272,7 @@ export default function DynamicPhoneSection({
                   className="btn-quiz-hero"
                   aria-label="Open AI Recommendation Quiz"
                 >
-                  ✨ AI Recommendation Quiz
+                  <Sparkles size={13} className="inline-block mr-1.5" /> AI Recommendation Quiz
                 </button>
               </div>
             ) : null}
@@ -279,7 +294,7 @@ export default function DynamicPhoneSection({
                 style={isActive ? { borderColor: cat.color, color: '#ffffff' } : undefined}
               >
                 <span className="dynamic-category-tab-icon" aria-hidden="true">
-                  {cat.icon}
+                  <CategoryIcon slug={cat.slug} name={cat.name} size={15} />
                 </span>
                 <span className="dynamic-category-tab-name">{cat.name}</span>
                 {cat.slug !== 'all' ? (
@@ -319,7 +334,7 @@ export default function DynamicPhoneSection({
         <div className="dynamic-catalogue-toolbar">
           <div className="dynamic-search-box">
             <span className="dynamic-search-icon" aria-hidden="true">
-              🔍
+              <Search size={14} />
             </span>
             <input
               type="text"
@@ -339,7 +354,7 @@ export default function DynamicPhoneSection({
                 onClick={() => setSearchQuery('')}
                 aria-label="Clear search"
               >
-                ✕
+                <X size={13} />
               </button>
             ) : null}
           </div>
@@ -398,7 +413,7 @@ export default function DynamicPhoneSection({
                 title="Grid Cards"
                 aria-label="Grid layout"
               >
-                ⊞
+                <LayoutGrid size={15} />
               </button>
               <button
                 type="button"
@@ -407,7 +422,7 @@ export default function DynamicPhoneSection({
                 title="Specs Table"
                 aria-label="Table layout"
               >
-                ☰
+                <List size={15} />
               </button>
             </div>
           </div>
@@ -420,7 +435,7 @@ export default function DynamicPhoneSection({
               Showing <strong>{filteredDevices.length}</strong> matching phones
             </span>
             <button type="button" className="dynamic-filter-reset-btn" onClick={handleResetFilters}>
-              Reset all filters ✕
+              Reset all filters <X size={12} className="inline-block ml-1" />
             </button>
           </div>
         )}
@@ -602,7 +617,15 @@ function LuxuryPhoneCard({ device, rank, accentColor }) {
           aria-label={pinned ? `Remove ${device.name} from comparison` : `Pin ${device.name} to comparison`}
           title={pinned ? 'Pinned to compare drawer' : 'Add to compare'}
         >
-          {pinned ? '✓ Pinned' : '+ Compare'}
+          {pinned ? (
+            <>
+              <Check size={11} className="inline-block mr-1" /> Pinned
+            </>
+          ) : (
+            <>
+              <Plus size={11} className="inline-block mr-1" /> Compare
+            </>
+          )}
         </button>
       </div>
 
@@ -612,7 +635,8 @@ function LuxuryPhoneCard({ device, rank, accentColor }) {
           <span className="lux-card-brand">{device.brand?.name || 'RMDU Verified'}</span>
           {device.overall_score ? (
             <span className="lux-card-score" title="RMDU Benchmark Composite Score">
-              ★ {device.overall_score.toFixed(1)}
+              <Star size={11} className="inline-block fill-amber-400 text-amber-400 mr-1" />
+              {device.overall_score.toFixed(1)}
             </span>
           ) : null}
         </div>
@@ -627,22 +651,26 @@ function LuxuryPhoneCard({ device, rank, accentColor }) {
         <ul className="lux-card-specs" aria-label="Key Specifications">
           {specs.processor_name ? (
             <li className="lux-chip" title="Processor">
-              ⚡ {specs.processor_name}
+              <Cpu size={12} className="inline-block mr-1 text-amber-400/90" />
+              {specs.processor_name}
             </li>
           ) : null}
           {specs.display_size_inch ? (
             <li className="lux-chip" title="Display">
-              📱 {specs.display_size_inch}&quot; {specs.refresh_rate_hz ? `${specs.refresh_rate_hz}Hz` : ''}
+              <Smartphone size={12} className="inline-block mr-1 text-cyan-400/90" />
+              {specs.display_size_inch}&quot; {specs.refresh_rate_hz ? `${specs.refresh_rate_hz}Hz` : ''}
             </li>
           ) : null}
           {specs.camera_primary_mp ? (
             <li className="lux-chip" title="Primary Camera">
-              📷 {specs.camera_primary_mp}MP
+              <Camera size={12} className="inline-block mr-1 text-pink-400/90" />
+              {specs.camera_primary_mp}MP
             </li>
           ) : null}
           {specs.battery_mah ? (
             <li className="lux-chip" title="Battery & Charging">
-              🔋 {specs.battery_mah}mAh {specs.charging_watt ? `· ${specs.charging_watt}W` : ''}
+              <Battery size={12} className="inline-block mr-1 text-emerald-400/90" />
+              {specs.battery_mah}mAh {specs.charging_watt ? `· ${specs.charging_watt}W` : ''}
             </li>
           ) : null}
           {specs.five_g ? (
