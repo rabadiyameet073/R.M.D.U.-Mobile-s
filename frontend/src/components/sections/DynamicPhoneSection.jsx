@@ -1,16 +1,17 @@
 /**
- * DynamicPhoneSection — Unified Dynamic Smartphone Catalogue & Recommendations.
+ * DynamicPhoneSection — the smartphone catalogue, read live from the API.
  *
- * A single, high-performance React component that dynamically renders and re-renders
- * the entire smartphone recommendation index from the live database.
+ * Every list on this surface comes from the database through the backend:
+ * - Category tabs and their counts: `GET /categories`
+ * - Brand filter: `GET /brands`
+ * - A category with no other filter: `GET /site/categories/{slug}`, which is
+ *   the order the admin set in the console (manual rank), not a client sort.
+ * - Any filter (brand, budget tier, search, sort) or "All": `GET /devices`
+ *   with the filter as query parameters, paged on the server.
  *
- * Capabilities:
- * - Reactive Category Tabs (All, Budget Killer, Gaming Guru, Camera Champ, Battery Boss, GOAT)
- * - Dynamic Budget Tier Pills (Under ₹10K, ₹10K–₹20K, ₹20K–₹30K, ₹30K–₹40K, ₹40K–₹50K, Above ₹50K)
- * - Live Search, Brand Filtering, and Multi-criteria Sorting
- * - Pure React state reactivity: instant re-rendering with zero page reloads
- * - 100% synchronized with SQLite / Admin panel (Add/Remove/Edit reflects immediately)
- * - Luxury glassmorphic styling with category-reactive luminous sheen
+ * Nothing is filtered or paginated in the browser, so a phone saved in the
+ * admin panel appears here on the next request, under every category it was
+ * assigned to, however large the catalogue grows.
  */
 
 import React, { useEffect, useMemo, useState } from 'react';
@@ -36,53 +37,35 @@ import CategoryIcon from '../common/CategoryIcon';
 import { useApi } from '../../lib/useApi';
 import { deviceHref, formatPrice } from '../../lib/api';
 import { useCompare } from '../../lib/useCompare';
+import { budgetTiers, useSiteSettings } from '../../lib/useSiteSettings';
 
-const CATEGORIES = [
-  { id: 'all', name: 'All Categories', slug: 'all', color: '#f59e0b' },
-  { id: 'budget-killer', name: 'Budget Killer', slug: 'budget-killer', color: '#22c55e' },
-  { id: 'gaming-guru', name: 'Gaming Guru', slug: 'gaming-guru', color: '#8b5cf6' },
-  { id: 'camera-champ', name: 'Camera Champ', slug: 'camera-champ', color: '#ec4899' },
-  { id: 'battery-boss', name: 'Battery Boss', slug: 'battery-boss', color: '#f59e0b' },
-  { id: 'goat', name: 'G.O.A.T', slug: 'goat', color: '#ef4444' },
-];
+/** Accent used when "All" is selected or a category row has no colour. */
+const DEFAULT_ACCENT = '#f59e0b';
 
-const BUDGET_TIERS = [
-  { id: 'all', label: 'All Budgets', tagSlug: 'all', min: 0, max: Infinity },
-  { id: 'sub-10k', label: 'Under ₹10,000', tag: 'Up to ₹10,000', tagSlug: 'under-10k', min: 0, max: 10000 },
-  { id: '10k-20k', label: '₹10K – ₹20K', tag: '₹10,001–₹20,000', tagSlug: '10k-20k', min: 10001, max: 20000 },
-  { id: '20k-30k', label: '₹20K – ₹30K', tag: '₹20,001–₹30,000', tagSlug: '20k-30k', min: 20001, max: 30000 },
-  { id: '30k-40k', label: '₹30K – ₹40K', tag: '₹30,001–₹40,000', tagSlug: '30k-40k', min: 30001, max: 40000 },
-  { id: '40k-50k', label: '₹40K – ₹50K', tag: '₹40,001–₹50,000', tagSlug: '40k-50k', min: 40001, max: 50000 },
-  { id: 'above-50k', label: 'Above ₹50,000', tag: 'Above ₹50,000', tagSlug: 'above-50k', min: 50001, max: Infinity },
-];
+/** The "All" pseudo-tab; every real tab comes from `GET /categories`. */
+const ALL_TAB = { id: 'all', name: 'All Categories', slug: 'all', color_hex: DEFAULT_ACCENT };
 
-/** Robust matcher for category assignment across relational rows and metadata */
-function matchesCategory(dev, catSlug) {
-  if (!catSlug || catSlug === 'all') return true;
-  const extra = dev.extra || {};
-  const catSlugs = extra.category_slugs || [];
-  if (catSlugs.includes(catSlug)) return true;
-  const categoriesList = dev.categories || [];
-  return categoriesList.some((c) => c.slug === catSlug || c.category_slug === catSlug);
-}
 
-/** Robust matcher for budget tiers across tag slug, label, and numeric price */
-function matchesTier(dev, tier) {
-  if (!tier || tier.id === 'all') return true;
-  const extra = dev.extra || {};
-  const explicitTier = extra.budget_tier;
-  if (explicitTier && (explicitTier === tier.id || explicitTier === tier.tagSlug)) {
-    return true;
-  }
-  const budgetTiers = extra.budget_tiers || [];
-  if (tier.tag && budgetTiers.some((bt) => bt.includes(tier.tag) || tier.tag.includes(bt))) {
-    return true;
-  }
-  const price = Number(dev.price) || 0;
-  return price >= tier.min && price <= tier.max;
-}
+/** UI sort key → `GET /devices` sort key. */
+const SORT_PARAM = {
+  relevance: 'featured',
+  score: 'score_desc',
+  price_asc: 'price_asc',
+  price_desc: 'price_desc',
+};
 
 const PAGE_SIZE = 12;
+const SEARCH_DEBOUNCE_MS = 300;
+
+/** The value of `value`, `delay` ms after it last changed. */
+function useDebounced(value, delay) {
+  const [debounced, setDebounced] = useState(value);
+  useEffect(() => {
+    const timer = setTimeout(() => setDebounced(value), delay);
+    return () => clearTimeout(timer);
+  }, [value, delay]);
+  return debounced;
+}
 
 export default function DynamicPhoneSection({
   id = 'smartphones',
@@ -109,116 +92,69 @@ export default function DynamicPhoneSection({
     }
   }, [initialCategory]);
 
-  // Fetch complete live devices catalogue from DB
-  const { data, loading, error, refetch } = useApi('/devices', {
-    params: { page_size: 100, sort: 'relevance' },
+  const debouncedSearch = useDebounced(searchQuery.trim(), SEARCH_DEBOUNCE_MS);
+
+  /* Tabs, counts and brands are rows in the database, not constants. */
+  const { data: categoryRows } = useApi('/categories');
+  const { data: brandRows } = useApi('/brands');
+  const { data: catalogueTotal } = useApi('/devices', { params: { page_size: 1 } });
+
+  const categoryTabs = useMemo(() => [ALL_TAB, ...(categoryRows || [])], [categoryRows]);
+  const brandNames = useMemo(
+    () => (brandRows || []).map((brand) => brand.name).filter(Boolean),
+    [brandRows]
+  );
+  const currentCategoryObj =
+    categoryTabs.find((category) => category.slug === activeCategory) || ALL_TAB;
+  const accentColor = currentCategoryObj.color_hex || DEFAULT_ACCENT;
+  /* Price bands are the shared `budget_tiers` setting (same as quiz + advisor),
+   * sent to the API as `min_price` / `max_price`. */
+  const { settings } = useSiteSettings();
+  const tierOptions = useMemo(() => budgetTiers(settings, { withAll: true }), [settings]);
+  const tier = tierOptions.find((item) => item.id === activeTier) || tierOptions[0];
+
+  /* A category with no other filter is shown in the admin's ranking order.
+   * Anything else is a filtered query, answered by `/devices`. */
+  const rankedMode =
+    activeCategory !== 'all' &&
+    activeTier === 'all' &&
+    selectedBrand === 'all' &&
+    !debouncedSearch &&
+    sortBy === 'relevance';
+
+  const ranked = useApi(rankedMode ? `/site/categories/${encodeURIComponent(activeCategory)}` : null, {
+    params: { page, page_size: PAGE_SIZE },
+  });
+  const filtered = useApi(rankedMode ? null : '/devices', {
+    params: {
+      category: activeCategory !== 'all' ? activeCategory : undefined,
+      brand: selectedBrand !== 'all' ? selectedBrand : undefined,
+      q: debouncedSearch || undefined,
+      min_price: tier.min,
+      max_price: tier.max,
+      sort: SORT_PARAM[sortBy] || 'featured',
+      page,
+      page_size: PAGE_SIZE,
+    },
   });
 
-  const rawDevices = data?.items || [];
-
-  // Extract unique brands from live devices
-  const availableBrands = useMemo(() => {
-    const set = new Set();
-    rawDevices.forEach((d) => {
-      const bName = d.brand?.name || (typeof d.brand === 'string' ? d.brand : null);
-      if (bName) set.add(bName);
-    });
-    return Array.from(set).sort();
-  }, [rawDevices]);
-
-  // Active category definition
-  const currentCategoryObj = useMemo(
-    () => CATEGORIES.find((c) => c.slug === activeCategory) || CATEGORIES[0],
-    [activeCategory]
-  );
-
-  // Compute live tier counts within current category
-  const tierCounts = useMemo(() => {
-    const counts = { all: 0 };
-    BUDGET_TIERS.forEach((t) => {
-      counts[t.id] = 0;
-    });
-
-    rawDevices.forEach((dev) => {
-      if (!matchesCategory(dev, activeCategory)) return;
-
-      counts.all += 1;
-
-      BUDGET_TIERS.forEach((tier) => {
-        if (tier.id === 'all') return;
-        if (matchesTier(dev, tier)) {
-          counts[tier.id] += 1;
-        }
-      });
-    });
-
-    return counts;
-  }, [rawDevices, activeCategory]);
-
-  // Main reactive filter pipeline
-  const filteredDevices = useMemo(() => {
-    let list = [...rawDevices];
-
-    // 1. Filter Category
-    if (activeCategory !== 'all') {
-      list = list.filter((dev) => matchesCategory(dev, activeCategory));
+  const { data, loading, error, refetch } = rankedMode ? ranked : filtered;
+  const devices = useMemo(() => {
+    if (!data) return [];
+    if (rankedMode) {
+      return (data.devices || [])
+        .filter((row) => row.device)
+        .map((row) => ({ ...row.device, rank: row.rank ?? row.manual_rank ?? null }));
     }
+    return data.items || [];
+  }, [data, rankedMode]);
+  const meta = data?.meta || null;
+  const totalMatches = meta?.total ?? devices.length;
 
-    // 2. Filter Budget Tier
-    if (activeTier !== 'all') {
-      const tierObj = BUDGET_TIERS.find((t) => t.id === activeTier);
-      if (tierObj) {
-        list = list.filter((dev) => matchesTier(dev, tierObj));
-      }
-    }
-
-    // 3. Filter Brand
-    if (selectedBrand !== 'all') {
-      list = list.filter((dev) => {
-        const bName = dev.brand?.name || (typeof dev.brand === 'string' ? dev.brand : '');
-        return bName.toLowerCase() === selectedBrand.toLowerCase();
-      });
-    }
-
-    // 4. Filter Search Query
-    if (searchQuery.trim()) {
-      const q = searchQuery.toLowerCase().trim();
-      list = list.filter((dev) => {
-        const name = (dev.name || '').toLowerCase();
-        const brand = (dev.brand?.name || '').toLowerCase();
-        const proc = (dev.key_specs?.processor_name || dev.specs?.processor_name || '').toLowerCase();
-        const slug = (dev.slug || '').toLowerCase();
-        return name.includes(q) || brand.includes(q) || proc.includes(q) || slug.includes(q);
-      });
-    }
-
-    // 5. Sorting
-    if (sortBy === 'price_asc') {
-      list.sort((a, b) => (Number(a.price) || 0) - (Number(b.price) || 0));
-    } else if (sortBy === 'price_desc') {
-      list.sort((a, b) => (Number(b.price) || 0) - (Number(a.price) || 0));
-    } else if (sortBy === 'score') {
-      list.sort((a, b) => (Number(b.overall_score) || 0) - (Number(a.overall_score) || 0));
-    } else {
-      // Relevance / Rank: top featured or placement rank first
-      list.sort((a, b) => {
-        if (a.is_featured && !b.is_featured) return -1;
-        if (!a.is_featured && b.is_featured) return 1;
-        return (Number(b.overall_score) || 0) - (Number(a.overall_score) || 0);
-      });
-    }
-
-    return list;
-  }, [rawDevices, activeCategory, activeTier, selectedBrand, searchQuery, sortBy]);
-
-  // Pagination slice
-  const totalItems = filteredDevices.length;
-  const totalPages = Math.ceil(totalItems / PAGE_SIZE) || 1;
-  const currentPage = Math.min(page, totalPages);
-  const paginatedDevices = useMemo(() => {
-    const start = (currentPage - 1) * PAGE_SIZE;
-    return filteredDevices.slice(start, start + PAGE_SIZE);
-  }, [filteredDevices, currentPage]);
+  /* Search typing resets to page 1 once the debounced term actually changes. */
+  useEffect(() => {
+    setPage(1);
+  }, [debouncedSearch]);
 
   const handleCategoryChange = (slug) => {
     setActiveCategory(slug);
@@ -244,7 +180,7 @@ export default function DynamicPhoneSection({
     <section
       className="dynamic-catalogue-section"
       id={id}
-      style={{ '--catalogue-accent': currentCategoryObj.color }}
+      style={{ '--catalogue-accent': accentColor }}
     >
       {/* ── Ambient Background Sheen ── */}
       <div className="dynamic-catalogue-glow" aria-hidden="true" />
@@ -281,8 +217,9 @@ export default function DynamicPhoneSection({
 
         {/* ── Category Switcher Tabs ── */}
         <div className="dynamic-category-nav" role="tablist" aria-label="Smartphone Categories">
-          {CATEGORIES.map((cat) => {
+          {categoryTabs.map((cat) => {
             const isActive = activeCategory === cat.slug;
+            const count = cat.slug === 'all' ? catalogueTotal?.meta?.total : cat.device_count;
             return (
               <button
                 key={cat.id}
@@ -291,19 +228,15 @@ export default function DynamicPhoneSection({
                 aria-selected={isActive}
                 className={`dynamic-category-tab ${isActive ? 'is-active' : ''}`}
                 onClick={() => handleCategoryChange(cat.slug)}
-                style={isActive ? { borderColor: cat.color, color: '#ffffff' } : undefined}
+                style={isActive ? { borderColor: cat.color_hex || DEFAULT_ACCENT, color: '#ffffff' } : undefined}
               >
                 <span className="dynamic-category-tab-icon" aria-hidden="true">
-                  <CategoryIcon slug={cat.slug} name={cat.name} size={15} />
+                  <CategoryIcon slug={cat.slug} name={cat.name} icon={cat.icon} size={15} />
                 </span>
                 <span className="dynamic-category-tab-name">{cat.name}</span>
-                {cat.slug !== 'all' ? (
-                  <span className="dynamic-category-tab-badge">
-                    {rawDevices.filter((d) => matchesCategory(d, cat.slug)).length}
-                  </span>
-                ) : (
-                  <span className="dynamic-category-tab-badge">{rawDevices.length}</span>
-                )}
+                {typeof count === 'number' ? (
+                  <span className="dynamic-category-tab-badge">{count}</span>
+                ) : null}
               </button>
             );
           })}
@@ -312,18 +245,18 @@ export default function DynamicPhoneSection({
         {/* ── Budget Tier Carousel / Filter Bar ── */}
         <div className="dynamic-tier-wrapper">
           <div className="dynamic-tier-scroller" role="group" aria-label="Filter by Budget Range">
-            {BUDGET_TIERS.map((tier) => {
-              const isActive = activeTier === tier.id;
-              const count = tierCounts[tier.id] ?? 0;
+            {tierOptions.map((item) => {
+              const isActive = activeTier === item.id;
               return (
                 <button
-                  key={tier.id}
+                  key={item.id}
                   type="button"
                   className={`dynamic-tier-btn ${isActive ? 'is-active' : ''}`}
-                  onClick={() => handleTierChange(tier.id)}
+                  onClick={() => handleTierChange(item.id)}
                 >
-                  <span className="dynamic-tier-label">{tier.label}</span>
-                  <span className="dynamic-tier-count">{count}</span>
+                  <span className="dynamic-tier-label">{item.label}</span>
+                  {/* Only the active band's count is known without one query per band. */}
+                  {isActive && meta ? <span className="dynamic-tier-count">{totalMatches}</span> : null}
                 </button>
               );
             })}
@@ -339,12 +272,9 @@ export default function DynamicPhoneSection({
             <input
               type="text"
               className="dynamic-search-input"
-              placeholder="Search phone, chipset, 5G, 7000mAh..."
+              placeholder="Search by phone or model name..."
               value={searchQuery}
-              onChange={(e) => {
-                setSearchQuery(e.target.value);
-                setPage(1);
-              }}
+              onChange={(e) => setSearchQuery(e.target.value)}
               aria-label="Search smartphones"
             />
             {searchQuery ? (
@@ -374,8 +304,8 @@ export default function DynamicPhoneSection({
                   setPage(1);
                 }}
               >
-                <option value="all">All Brands ({availableBrands.length})</option>
-                {availableBrands.map((b) => (
+                <option value="all">All Brands ({brandNames.length})</option>
+                {brandNames.map((b) => (
                   <option key={b} value={b}>
                     {b}
                   </option>
@@ -432,7 +362,7 @@ export default function DynamicPhoneSection({
         {(activeCategory !== 'all' || activeTier !== 'all' || selectedBrand !== 'all' || searchQuery) && (
           <div className="dynamic-filter-summary">
             <span className="dynamic-filter-summary-text">
-              Showing <strong>{filteredDevices.length}</strong> matching phones
+              Showing <strong>{totalMatches}</strong> matching phones
             </span>
             <button type="button" className="dynamic-filter-reset-btn" onClick={handleResetFilters}>
               Reset all filters <X size={12} className="inline-block ml-1" />
@@ -442,33 +372,26 @@ export default function DynamicPhoneSection({
 
         {/* ── Devices Surface ── */}
         <DataState
-          loading={loading && !rawDevices.length}
+          loading={loading && !devices.length}
           error={error}
           onRetry={refetch}
           errorLabel="Could not load smartphone catalogue."
           label="Connecting to live database…"
-          empty={!loading && filteredDevices.length === 0}
+          empty={!loading && !error && devices.length === 0}
           emptyTitle="No smartphones found"
           emptyHint="Try selecting 'All Categories' or loosening your search and price filters."
         >
-          {filteredDevices.length > 0 ? (
+          {devices.length > 0 ? (
             viewMode === 'grid' ? (
               <div className="dynamic-phones-grid">
-                {paginatedDevices.map((device, index) => {
-                  const rankNumber =
-                    (device.extra?.placements || []).find((p) => p.category_id === `cat-${activeCategory}`)
-                      ?.overall_rank ||
-                    (activeCategory === 'all' ? (currentPage - 1) * PAGE_SIZE + index + 1 : null);
-
-                  return (
-                    <LuxuryPhoneCard
-                      key={device.id || device.slug}
-                      device={device}
-                      rank={rankNumber}
-                      accentColor={currentCategoryObj.color}
-                    />
-                  );
-                })}
+                {devices.map((device) => (
+                  <LuxuryPhoneCard
+                    key={device.id || device.slug}
+                    device={device}
+                    rank={rankedMode ? device.rank : null}
+                    accentColor={accentColor}
+                  />
+                ))}
               </div>
             ) : (
               <div className="dynamic-phones-table-wrap">
@@ -487,7 +410,7 @@ export default function DynamicPhoneSection({
                     </tr>
                   </thead>
                   <tbody>
-                    {paginatedDevices.map((dev) => (
+                    {devices.map((dev) => (
                       <tr key={dev.id}>
                         <td>
                           <div className="tbl-device-cell">
@@ -505,14 +428,20 @@ export default function DynamicPhoneSection({
                         <td>{dev.brand?.name || '—'}</td>
                         <td>{dev.key_specs?.processor_name || dev.specs?.processor_name || '—'}</td>
                         <td>
-                          {dev.key_specs?.display_size_inch ? `${dev.key_specs.display_size_inch}" ` : ''}
-                          {dev.key_specs?.refresh_rate_hz ? `${dev.key_specs.refresh_rate_hz}Hz` : 'AMOLED'}
+                          {dev.key_specs?.display_size_inch || dev.key_specs?.refresh_rate_hz
+                            ? [
+                                dev.key_specs?.display_size_inch ? `${dev.key_specs.display_size_inch}"` : null,
+                                dev.key_specs?.refresh_rate_hz ? `${dev.key_specs.refresh_rate_hz}Hz` : null,
+                              ]
+                                .filter(Boolean)
+                                .join(' ')
+                            : '—'}
                         </td>
                         <td>
-                          {dev.key_specs?.battery_mah ? `${dev.key_specs.battery_mah}mAh` : '5000mAh'}{' '}
+                          {dev.key_specs?.battery_mah ? `${dev.key_specs.battery_mah}mAh` : '—'}{' '}
                           {dev.key_specs?.charging_watt ? `(${dev.key_specs.charging_watt}W)` : ''}
                         </td>
-                        <td>{dev.key_specs?.camera_primary_mp ? `${dev.key_specs.camera_primary_mp}MP` : '50MP'}</td>
+                        <td>{dev.key_specs?.camera_primary_mp ? `${dev.key_specs.camera_primary_mp}MP` : '—'}</td>
                         <td>
                           <span className="tbl-score">
                             {dev.overall_score ? dev.overall_score.toFixed(1) : '—'}
@@ -540,14 +469,9 @@ export default function DynamicPhoneSection({
           )}
 
           {/* ── Pagination ── */}
-          {totalPages > 1 ? (
+          {meta && meta.total_pages > 1 ? (
             <div className="dynamic-catalogue-pager">
-              <Pager
-                meta={{ total: totalItems, page: currentPage, page_size: PAGE_SIZE, pages: totalPages }}
-                page={currentPage}
-                onChange={setPage}
-                label="Smartphone pages"
-              />
+              <Pager meta={meta} page={page} onChange={setPage} label="Smartphone pages" />
             </div>
           ) : null}
         </DataState>

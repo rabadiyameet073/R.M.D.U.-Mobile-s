@@ -1,23 +1,21 @@
 /**
  * Public API client.
  *
- * The storefront renders only what the API returns — there is no hardcoded
- * catalog anywhere in `src/components` — so every page has exactly one source
- * of truth. Failures arrive in the API's standard envelope
+ * The storefront renders only what the API returns. There is no offline
+ * catalogue: when the API fails, the page shows the failure (with a retry)
+ * instead of stand-in data, so a visitor never sees a phone, price or category
+ * that is not in the database. Failures arrive in the API's standard envelope
  * (`{ error: { code, message, details } }`) and are rethrown as `ApiError` so a
  * page can render the server's own words instead of guessing.
  */
 
-import {
-  BRANDS,
-  CATEGORIES,
-  MOCK_HOME_PAYLOAD,
-  getMockCategory,
-  getMockDevice,
-  getMockSearchResults,
-} from './mockData';
-
 const DEFAULT_BASE = 'http://127.0.0.1:8000/api/v1';
+
+if (import.meta.env.PROD && !import.meta.env.VITE_API_BASE_URL) {
+  // A production build without this variable would call the visitor's own
+  // machine. Say so loudly in the console instead of failing silently.
+  console.error('[RMDU API] VITE_API_BASE_URL was not set at build time; API calls will fail.');
+}
 
 export const API_BASE = (import.meta.env.VITE_API_BASE_URL || DEFAULT_BASE).replace(/\/+$/, '');
 
@@ -29,24 +27,6 @@ export class ApiError extends Error {
     this.code = code;
     this.details = details;
   }
-}
-
-function resolveMockFallback(path, params) {
-  if (path === '/site/home') return MOCK_HOME_PAYLOAD;
-  if (path === '/categories') return CATEGORIES;
-  if (path === '/brands') return BRANDS;
-  if (path.startsWith('/site/categories/')) {
-    const slug = decodeURIComponent(path.replace('/site/categories/', ''));
-    return getMockCategory(slug);
-  }
-  if (path.startsWith('/devices/')) {
-    const id = decodeURIComponent(path.replace('/devices/', ''));
-    return getMockDevice(id);
-  }
-  if (path === '/devices') {
-    return getMockSearchResults(params?.q, params?.sort);
-  }
-  return null;
 }
 
 function safeJson(text) {
@@ -76,11 +56,6 @@ export async function apiGet(path, { params, signal } = {}) {
     response = await fetch(url, { signal, headers: { Accept: 'application/json' } });
   } catch (error) {
     if (error.name === 'AbortError') throw error;
-    const fallback = resolveMockFallback(path, params);
-    if (fallback) {
-      console.warn(`[RMDU API] Catalog unreachable (${error.message}). Serving offline catalog fallback for: ${path}`);
-      return fallback;
-    }
     throw new ApiError('The catalog service is unreachable.', {
       status: 0,
       code: 'network_error',
@@ -92,11 +67,6 @@ export async function apiGet(path, { params, signal } = {}) {
   const data = text ? safeJson(text) : null;
 
   if (!response.ok) {
-    const fallback = resolveMockFallback(path, params);
-    if (fallback) {
-      console.warn(`[RMDU API] HTTP ${response.status}. Serving offline catalog fallback for: ${path}`);
-      return fallback;
-    }
     const envelope = data?.error || {};
     throw new ApiError(
       envelope.message || `Request failed (HTTP ${response.status}).`,
