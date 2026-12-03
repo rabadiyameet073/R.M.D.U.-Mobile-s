@@ -68,6 +68,12 @@ async def get_optional_user(
     try:
         payload = await db.get_auth_user(token)
     except DataAccessError as exc:
+        if exc.status_code >= 500:
+            # The auth service could not be asked. Say so: a 401 would tell the
+            # client to sign out a session that may be perfectly valid.
+            raise APIError(
+                503, "auth_unavailable", "Sign-in cannot be checked right now. Try again shortly."
+            ) from exc
         raise APIError(401, "invalid_token", "Access token is invalid or expired.") from exc
 
     metadata = payload.get("user_metadata") or {}

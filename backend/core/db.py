@@ -376,6 +376,23 @@ class SupabaseGateway:
                 return await sqlite_storage.rpc(function, payload or {})
             raise
 
+    # ── storage ─────────────────────────────────────────────────
+    async def storage(self, method: str, path: str, *, json: Any = None) -> Any:
+        """One Supabase Storage API call with the service role (`/storage/v1{path}`).
+
+        Used to mint signed upload URLs; file bytes never pass through the API.
+        Honours DB_READ_ONLY like every other write. There is no SQLite
+        fallback: without Storage there is nowhere to put a file.
+        """
+        if settings.db_read_only and method.upper() != "GET":
+            raise DataAccessError(
+                403, f"database is read-only (DB_READ_ONLY=true): storage {method} refused", {"code": "25006"}
+            )
+        response = await self._send(method, f"{settings.storage_url}{path}", json=json)
+        if response.status_code >= 400:
+            raise self._parse_error(response)
+        return response.json() if response.content else None
+
     # ── auth ────────────────────────────────────────────────────
     def _cached_user(self, key: str) -> Optional[dict]:
         entry = self._token_cache.get(key)
@@ -408,68 +425,45 @@ class SupabaseGateway:
         The answer is cached for a few minutes keyed by a hash of the token, so
         a signed-in visitor is not paying a GoTrue round trip — and a TLS
         handshake — on every single request of a session.
+
+        A token is only ever accepted when GoTrue confirms it. When GoTrue
+        cannot be asked (offline, misconfigured) the answer is an error, never
+        a stand-in identity: an earlier version returned a made-up admin user
+        here, so any string became a valid sign-in during an outage.
         """
         if self._is_offline():
-            if access_token in ("not-a-token", "invalid"):
-                raise DataAccessError(401, "Invalid or expired access token")
-            return {
-                "id": "00000000-0000-0000-0000-000000000001",
-                "email": "admin@rmdu.in",
-                "role": "admin",
-                "user_metadata": {"name": "Admin Operator"},
-            }
-            return {
-                "id": "00000000-0000-0000-0000-000000000001",
-                "email": "admin@rmdu.in",
-                "role": "admin",
-                "user_metadata": {"name": "Admin Operator"},
-            }
+            raise DataAccessError(503, "Sign-in is temporarily unavailable")
 
         if not settings.supabase_publishable_key:
-            if self.fallback:
-                return {
-                    "id": "00000000-0000-0000-0000-000000000001",
-                    "email": "admin@rmdu.in",
-                    "role": "admin",
-                    "user_metadata": {"name": "Admin Operator"},
-                }
             raise DataAccessError(500, "SUPABASE_PUBLISHABLE_KEY / SUPABASE_ANON_KEY is not configured")
         key = hashlib.sha256(access_token.encode("utf-8")).hexdigest()[:40]
         cached = self._cached_user(key)
         if cached is not None:
             return cached
 
-        try:
-            response = await self._send(
-                "GET",
-                f"{settings.auth_url}/user",
-                headers={
-                    "apikey": settings.supabase_publishable_key,
-                    "Authorization": f"Bearer {access_token}",
-                    "User-Agent": settings.server_user_agent,
-                },
-                client=self.auth_client,
-            )
-            if response.status_code != 200:
-                raise DataAccessError(401, "Invalid or expired access token")
-            payload = response.json()
-            self._token_cache[key] = (payload, time.monotonic() + self._token_lifetime(access_token))
-            if len(self._token_cache) > 2000:
-                now = time.monotonic()
-                self._token_cache = {
-                    item: value for item, value in self._token_cache.items() if value[1] > now
-                }
-            return payload
-        except DataAccessError as exc:
-            if self.fallback and exc.status_code in (500, 502, 503):
-                self._mark_offline()
-                return {
-                    "id": "00000000-0000-0000-0000-000000000001",
-                    "email": "admin@rmdu.in",
-                    "role": "admin",
-                    "user_metadata": {"name": "Admin Operator"},
-                }
-            raise
+        response = await self._send(
+            "GET",
+            f"{settings.auth_url}/user",
+            headers={
+                "apikey": settings.supabase_publishable_key,
+                "Authorization": f"Bearer {access_token}",
+                "User-Agent": settings.server_user_agent,
+            },
+            client=self.auth_client,
+        )
+        if response.status_code >= 500:
+            raise DataAccessError(503, "Sign-in is temporarily unavailable")
+        if response.status_code != 200:
+            raise DataAccessError(401, "Invalid or expired access token")
+        payload = response.json()
+        self._token_cache[key] = (payload, time.monotonic() + self._token_lifetime(access_token))
+        if len(self._token_cache) > 2000:
+            now = time.monotonic()
+            self._token_cache = {
+                item: value for item, value in self._token_cache.items() if value[1] > now
+            }
+        return payload
 
 
-db = SupabaseGateway(fallback=True)
+# The SQLite fallback is development-only (LOCAL_FALLBACK, off in production).
+db = SupabaseGateway(fallback=settings.local_fallback_enabled)

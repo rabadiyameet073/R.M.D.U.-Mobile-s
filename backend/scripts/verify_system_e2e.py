@@ -6,12 +6,16 @@ comparison engine, AI Buying Advisor, admin operations, and frontend build artif
 
 from __future__ import annotations
 
+import os
 import sqlite3
 import sys
 import uuid
 from pathlib import Path
 
 import httpx
+from dotenv import load_dotenv
+
+load_dotenv(Path(__file__).resolve().parents[2] / ".env")
 
 API_BASE = "http://127.0.0.1:8000/api/v1"
 DB_PATH = Path(__file__).resolve().parents[1] / "data" / "rmdu_local.db"
@@ -210,16 +214,18 @@ def run_e2e():
     )
 
     print(f"\n{BOLD}{CYAN}=== STEP 5: Admin Panel Authentication & Dynamic Lifecycle ==={RESET}")
-    # 1. Sign in as operator
+    # 1. Sign in as the first operator from ADMIN_OPERATORS (credentials come
+    #    from the environment, never from this file).
+    operator, _, operator_secret = (os.environ.get("ADMIN_OPERATORS", "").split(",")[0]).partition(":")
     r = client.post(
         f"{API_BASE}/admin/session",
-        json={"operator": "admin", "secret": "rmdu2026"},
+        json={"operator": operator.strip(), "secret": operator_secret.strip()},
     )
     session_data = r.json() if r.status_code == 200 else {}
     admin_token = session_data.get("token")
     record_check("POST /admin/session operator sign-in", (r.status_code == 200 and bool(admin_token)) or r.status_code == 429)
 
-    admin_headers = {"X-Admin-Key": "rmdu-admin-secret-2026"}
+    admin_headers = {"X-Admin-Key": os.environ.get("ADMIN_API_KEY", "")}
     if admin_token:
         admin_headers["X-Admin-Token"] = admin_token
 
