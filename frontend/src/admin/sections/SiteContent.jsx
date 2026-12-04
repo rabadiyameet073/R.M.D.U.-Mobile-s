@@ -10,6 +10,7 @@
 import React, { useMemo, useState } from 'react';
 
 import { api } from '../api';
+import MediaUpload from '../MediaUpload';
 import {
   Badge,
   Button,
@@ -46,16 +47,22 @@ export default function SiteContentSection({ notify }) {
   const [editing, setEditing] = useState(null); // { key, value, description, is_public, version } | BLANK
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState(null);
+  const [uploadedUrl, setUploadedUrl] = useState('');
+  const [copied, setCopied] = useState(false);
 
   const items = useMemo(() => list.data?.items || [], [list.data]);
 
   const openCreate = () => {
     setProblem(null);
+    setUploadedUrl('');
+    setCopied(false);
     setEditing({ ...BLANK });
   };
 
   const openEdit = (row) => {
     setProblem(null);
+    setUploadedUrl('');
+    setCopied(false);
     setEditing({
       key: row.key,
       value: JSON.stringify(row.value ?? {}, null, 2),
@@ -63,6 +70,17 @@ export default function SiteContentSection({ notify }) {
       is_public: Boolean(row.is_public),
       version: row.version,
     });
+  };
+
+  const copyUrl = async () => {
+    if (!uploadedUrl) return;
+    try {
+      await navigator.clipboard.writeText(uploadedUrl);
+      setCopied(true);
+      notify('success', 'Media URL copied to clipboard.');
+    } catch {
+      notify('warn', 'Could not access clipboard; select and copy the URL manually.');
+    }
   };
 
   const submit = async () => {
@@ -245,6 +263,50 @@ export default function SiteContentSection({ notify }) {
                 maxLength={20000}
                 spellCheck={false}
               />
+            </Field>
+
+            <Field
+              label="Media upload"
+              span={2}
+              hint="Upload a video or image to Storage, then copy the returned URL into the document above."
+            >
+              <div className="adm-media-field adm-media-field--stack">
+                <div className="adm-import-actions">
+                  <MediaUpload
+                    kind="site-video"
+                    label="Upload video"
+                    onUploaded={(url) => {
+                      setUploadedUrl(url);
+                      setCopied(false);
+                      notify('success', 'Video uploaded. Copy the URL below.');
+                    }}
+                    onError={(error) => notify('danger', error.message)}
+                  />
+                  <MediaUpload
+                    kind="site-image"
+                    label="Upload image"
+                    onUploaded={(url) => {
+                      setUploadedUrl(url);
+                      setCopied(false);
+                      notify('success', 'Image uploaded. Copy the URL below.');
+                    }}
+                    onError={(error) => notify('danger', error.message)}
+                  />
+                </div>
+                {uploadedUrl ? (
+                  <div className="adm-media-field">
+                    <TextInput
+                      value={uploadedUrl}
+                      readOnly
+                      onChange={() => {}}
+                      onClick={(event) => event.target.select()}
+                    />
+                    <Button variant="ghost" size="sm" onClick={copyUrl}>
+                      {copied ? 'Copied' : 'Copy'}
+                    </Button>
+                  </div>
+                ) : null}
+              </div>
             </Field>
 
             <Field label="Description" span={2} hint="Internal note for the next editor.">

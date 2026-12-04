@@ -8,6 +8,7 @@
 import React, { useMemo, useState } from 'react';
 
 import { api } from '../api';
+import MediaUpload from '../MediaUpload';
 import {
   Badge,
   Button,
@@ -230,11 +231,21 @@ export default function BrandsSection({ notify, refreshStats }) {
                 maxLength={60}
               />
             </Field>
-            <Field label="Logo URL">
-              <TextInput
-                value={editing.logo_url}
-                onChange={(value) => setEditing({ ...editing, logo_url: value })}
-              />
+            <Field label="Logo URL" span={2}>
+              <div className="adm-media-field">
+                <TextInput
+                  value={editing.logo_url}
+                  onChange={(value) => setEditing({ ...editing, logo_url: value })}
+                  placeholder="https://…"
+                />
+                <MediaUpload
+                  kind="brand-logo"
+                  onUploaded={(url) =>
+                    setEditing((prev) => (prev ? { ...prev, logo_url: url } : prev))
+                  }
+                  onError={(error) => notify('danger', error.message)}
+                />
+              </div>
             </Field>
             <Field label="Active">
               <Toggle
