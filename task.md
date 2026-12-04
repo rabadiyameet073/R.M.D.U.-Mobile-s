@@ -86,7 +86,7 @@ Known debt: the creation logic lives in `routers/admin.py` (`create_device`), an
   4. admin tools
   5. Tailwind
   6. docs (`CLAUDE.md`, `report_v1.md`, `task.md`)
-- [ ] **2.4** Push, and check that `.github/workflows/ci.yml` passes (ruff, pytest, build).
+- [x] **2.4** Push, and check that `.github/workflows/ci.yml` passes (ruff, pytest, build).
 
 ---
 
