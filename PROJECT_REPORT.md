@@ -310,7 +310,7 @@ d:\rmdu mobiles\
 
 | Scheme | Header | Used For |
 |---|---|---|
-| `AdminKeyAuth` | `X-Admin-Key: rmdu-admin-secret-2026` | Admin write operations |
+| `AdminKeyAuth` | `X-Admin-Key: <ADMIN_API_KEY from .env>` | Admin write operations |
 | `AdminTokenAuth` | `X-Admin-Token: <token>` | Admin session token |
 | `BearerAuth` | `Authorization: Bearer <jwt>` | User-authenticated endpoints |
 
@@ -461,7 +461,7 @@ d:\rmdu mobiles\
 ### 🎛️ The Admin Console — 8 Sections
 
 **Access:** `http://localhost:5100/#/admin` (requires admin key)  
-**Admin Key:** `rmdu-admin-secret-2026`
+**Admin Key:** `<ADMIN_API_KEY from .env>`
 
 ---
 
@@ -1169,7 +1169,7 @@ npm --prefix frontend run dev
 
 ```
 URL:       http://localhost:5100/#/admin
-Admin Key: rmdu-admin-secret-2026
+Admin Key: <ADMIN_API_KEY from .env>
 ```
 
 #### API Documentation
@@ -1187,7 +1187,7 @@ OpenAPI JSON: http://localhost:8000/openapi.json
 DATABASE_URL=sqlite:///./rmdu_mobiles.db
 
 # Admin
-ADMIN_SECRET_KEY=rmdu-admin-secret-2026
+ADMIN_SECRET_KEY=<ADMIN_API_KEY from .env>
 ADMIN_TOKEN_SECRET=your-admin-token-secret
 
 # AI (for future chatbot features)
