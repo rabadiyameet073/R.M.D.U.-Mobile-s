@@ -11,6 +11,18 @@
 # formatting is not enforced (the codebase is already hand-wrapped to 110
 # columns and a formatter would rewrite every file).
 
+[project]
+name = "rmdu-mobiles-backend"
+version = "1.0.0"
+requires-python = ">=3.12"
+dependencies = [
+    "fastapi==0.115.6",
+    "uvicorn[standard]==0.34.0",
+    "httpx==0.28.1",
+    "pydantic==2.10.4",
+    "pydantic-settings==2.7.0",
+]
+
 [tool.pytest.ini_options]
 minversion = "8.0"
 testpaths = ["tests"]
