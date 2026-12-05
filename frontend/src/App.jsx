@@ -20,6 +20,9 @@ import { useRoute, useScrollToTopOnRouteChange } from './lib/router';
  */
 const AdminApp = lazy(() => import('./admin/AdminApp'));
 const AdvisorLauncher = lazy(() => import('./components/advisor/AdvisorLauncher'));
+const AccountPage = lazy(() => import('./components/AccountPage'));
+const ComparePage = lazy(() => import('./components/ComparePage'));
+const CardPage = lazy(() => import('./components/CardPage'));
 
 /**
  * Route dispatch.
@@ -51,6 +54,27 @@ function App() {
   }
 
   const renderPublicView = () => {
+    if (route.kind === 'account') {
+      return (
+        <Suspense fallback={<PageSplash />}>
+          <AccountPage />
+        </Suspense>
+      );
+    }
+    if (route.kind === 'compare') {
+      return (
+        <Suspense fallback={<PageSplash />}>
+          <ComparePage sessionId={route.sessionId} />
+        </Suspense>
+      );
+    }
+    if (route.kind === 'card') {
+      return (
+        <Suspense fallback={<PageSplash />}>
+          <CardPage code={route.code} />
+        </Suspense>
+      );
+    }
     if (route.kind === 'search') {
       return <SearchPage initialQuery={route.query} />;
     }
@@ -66,7 +90,7 @@ function App() {
     return <Home />;
   };
 
-  const routeKey = `${route.kind}:${route.slug || route.identifier || route.query || ''}`;
+  const routeKey = `${route.kind}:${route.slug || route.identifier || route.query || route.sessionId || route.code || ''}`;
 
   return (
     <CompareProvider>
@@ -90,6 +114,15 @@ function ConsoleSplash() {
   return (
     <div className="data-state" role="status" aria-live="polite">
       <p className="data-state-label">Loading the console…</p>
+    </div>
+  );
+}
+
+/** Shown while an account/compare/card chunk downloads. */
+function PageSplash() {
+  return (
+    <div className="data-state" role="status" aria-live="polite">
+      <p className="data-state-label">Loading…</p>
     </div>
   );
 }

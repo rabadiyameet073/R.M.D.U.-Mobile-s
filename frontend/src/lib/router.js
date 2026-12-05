@@ -47,12 +47,26 @@ export function parseRoute(pathname = window.location.pathname) {
   const lower = first.toLowerCase();
 
   if (lower === 'admin') {
+    const rawSection = (rest[0] || 'overview').toLowerCase();
+    const section = rawSection === 'product' ? 'products' : rawSection;
     return {
       kind: 'admin',
       pageKey: 'admin',
-      section: rest[0] || 'overview',
+      section,
       param: rest.slice(1).join('/') || null,
     };
+  }
+
+  if (lower === 'account' && rest.length === 0) {
+    return { kind: 'account', pageKey: 'account' };
+  }
+
+  if (lower === 'compare') {
+    return { kind: 'compare', pageKey: 'compare', sessionId: rest[0] || '' };
+  }
+
+  if (lower === 'card') {
+    return { kind: 'card', pageKey: 'card', code: rest[0] || '' };
   }
 
   if (lower === 'search') {
@@ -80,6 +94,12 @@ export function routePath(route) {
       return `/admin${route.section && route.section !== 'overview' ? `/${route.section}` : ''}${
         route.param ? `/${route.param}` : ''
       }`;
+    case 'account':
+      return '/account';
+    case 'compare':
+      return route.sessionId ? `/compare/${encodeURIComponent(route.sessionId)}` : '/compare';
+    case 'card':
+      return route.code ? `/card/${encodeURIComponent(route.code)}` : '/card';
     case 'search':
       return route.query ? `/search/${encodeURIComponent(route.query)}` : '/search';
     case 'device':

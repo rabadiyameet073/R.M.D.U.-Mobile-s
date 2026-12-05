@@ -14,14 +14,13 @@ from core.deps import require_admin, require_admin_write
 from core.errors import APIError
 from core.ratelimit import ADMIN_MUTATION
 from core.security import client_ip_from_request
-from routers import admin as admin_devices
 from schemas.admin import (
     DeviceImportOut,
     DeviceImportRequest,
     MediaUploadOut,
     MediaUploadRequest,
 )
-from services import device_import, media_service
+from services import device_import, device_service, media_service
 from services.audit import log_action
 
 router = APIRouter(prefix="/admin", tags=["admin"], dependencies=[Depends(require_admin)])
@@ -90,7 +89,9 @@ async def import_devices(payload: DeviceImportRequest, request: Request) -> dict
             continue
         device.is_active = payload.publish
         try:
-            created = await admin_devices.create_device(device, request)
+            created = await device_service.create_device(
+                device, ip_address=client_ip_from_request(request)
+            )
         except APIError as exc:
             entry["status"] = "failed"
             entry["errors"].append(f"{exc.code}: {exc.message}")

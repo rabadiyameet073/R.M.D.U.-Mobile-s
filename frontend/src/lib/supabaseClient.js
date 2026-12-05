@@ -11,9 +11,7 @@
  * the sign-in call reports the misconfiguration.
  */
 
-import { createClient } from '@supabase/supabase-js';
-
-let client = null;
+let clientPromise = null;
 
 function readConfig() {
   const url = import.meta.env.VITE_SUPABASE_URL;
@@ -26,19 +24,22 @@ function readConfig() {
   return { url, key };
 }
 
-/** The shared browser client. Throws a readable error when unconfigured. */
-export function getSupabase() {
-  if (!client) {
-    const { url, key } = readConfig();
-    client = createClient(url, key, {
-      auth: {
-        persistSession: true,
-        autoRefreshToken: true,
-        detectSessionInUrl: true,
-      },
-    });
+/** The shared browser client (loaded dynamically only when needed). */
+export async function getSupabase() {
+  if (!clientPromise) {
+    clientPromise = (async () => {
+      const { url, key } = readConfig();
+      const { createClient } = await import('@supabase/supabase-js');
+      return createClient(url, key, {
+        auth: {
+          persistSession: true,
+          autoRefreshToken: true,
+          detectSessionInUrl: true,
+        },
+      });
+    })();
   }
-  return client;
+  return clientPromise;
 }
 
 /**
@@ -46,7 +47,8 @@ export function getSupabase() {
  * Redirects back to current page on localhost:5100
  */
 export async function signInWithGoogle() {
-  const { data, error } = await getSupabase().auth.signInWithOAuth({
+  const supabase = await getSupabase();
+  const { data, error } = await supabase.auth.signInWithOAuth({
     provider: 'google',
     options: {
       redirectTo: window.location.origin, // Automatically uses http://localhost:5100
@@ -63,7 +65,8 @@ export async function signInWithGoogle() {
  * Signs out current user
  */
 export async function signOut() {
-  const { error } = await getSupabase().auth.signOut();
+  const supabase = await getSupabase();
+  const { error } = await supabase.auth.signOut();
   if (error) {
     console.error('Error signing out:', error.message);
     throw error;
@@ -74,11 +77,33 @@ export async function signOut() {
  * Get current logged in user
  */
 export async function getCurrentUser() {
-  if (!import.meta.env.VITE_SUPABASE_URL) return null;
+  if (!isSupabaseConfigured()) return null;
+  const supabase = await getSupabase();
   const {
     data: { user },
     error,
-  } = await getSupabase().auth.getUser();
+  } = await supabase.auth.getUser();
   if (error) return null;
   return user;
+}
+
+export function isSupabaseConfigured() {
+  return Boolean(
+    import.meta.env.VITE_SUPABASE_URL &&
+      (import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY || import.meta.env.VITE_SUPABASE_ANON_KEY),
+  );
+}
+
+/** Current Supabase access token, or null when unconfigured / signed out. */
+export async function getAccessToken() {
+  if (!isSupabaseConfigured()) return null;
+  try {
+    const supabase = await getSupabase();
+    const {
+      data: { session },
+    } = await supabase.auth.getSession();
+    return session?.access_token || null;
+  } catch {
+    return null;
+  }
 }

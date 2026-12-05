@@ -157,7 +157,7 @@ app = FastAPI(
     # so they render perfectly with full CSS in all environments and behind CSP.
     docs_url=None,
     redoc_url="/redoc" if settings.docs_enabled else None,
-    openapi_url="/openapi.json",
+    openapi_url="/openapi.json" if settings.docs_enabled else None,
     openapi_tags=OPENAPI_TAGS,
     lifespan=lifespan,
 )
@@ -375,38 +375,39 @@ for module in (
 
 @app.get("/", tags=["system"], include_in_schema=False)
 async def root(request: Request):
-    # If a browser requests the API root URL, direct them straight to the FastAPI interactive doc template
-    if "text/html" in request.headers.get("accept", ""):
+    # If a browser requests the API root URL while docs are enabled, open Swagger UI.
+    if settings.docs_enabled and "text/html" in request.headers.get("accept", ""):
         return RedirectResponse(url="/docs")
-    return {
+    payload = {
         "service": "RMDU Mobiles API",
         "version": APP_VERSION,
         "health": "/health",
         "api": settings.api_prefix,
-        "docs": "/docs",
     }
+    if settings.docs_enabled:
+        payload["docs"] = "/docs"
+    return payload
 
 
-@app.get("/api", include_in_schema=False)
-@app.get("/api/", include_in_schema=False)
-@app.get("/api/v1", include_in_schema=False)
-@app.get("/api/v1/", include_in_schema=False)
-@app.get(f"{settings.api_prefix}/docs", include_in_schema=False)
-async def api_docs_redirect():
-    """Ensure accessing API root or prefix URLs opens the FastAPI Swagger UI doc template."""
-    return RedirectResponse(url="/docs")
+if settings.docs_enabled:
+    @app.get("/api", include_in_schema=False)
+    @app.get("/api/", include_in_schema=False)
+    @app.get("/api/v1", include_in_schema=False)
+    @app.get("/api/v1/", include_in_schema=False)
+    @app.get(f"{settings.api_prefix}/docs", include_in_schema=False)
+    async def api_docs_redirect():
+        """Ensure accessing API root or prefix URLs opens the FastAPI Swagger UI doc template."""
+        return RedirectResponse(url="/docs")
 
+    @app.get(f"{settings.api_prefix}/openapi.json", include_in_schema=False)
+    async def openapi_prefix_endpoint():
+        """Ensure /api/v1/openapi.json returns the exact OpenAPI JSON document for admin console parity."""
+        return JSONResponse(content=app.openapi())
 
-@app.get(f"{settings.api_prefix}/openapi.json", include_in_schema=False)
-async def openapi_prefix_endpoint():
-    """Ensure /api/v1/openapi.json returns the exact OpenAPI JSON document for admin console parity."""
-    return JSONResponse(content=app.openapi())
-
-
-@app.get(f"{settings.api_prefix}/redoc", include_in_schema=False)
-async def redoc_prefix_alias():
-    """Ensure accessing /api/v1/redoc redirects to the ReDoc page."""
-    return RedirectResponse(url="/redoc")
+    @app.get(f"{settings.api_prefix}/redoc", include_in_schema=False)
+    async def redoc_prefix_alias():
+        """Ensure accessing /api/v1/redoc redirects to the ReDoc page."""
+        return RedirectResponse(url="/redoc")
 
 
 def custom_openapi():

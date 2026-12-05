@@ -63,6 +63,7 @@ export default function SiteNav({ action }) {
       href: categoryHref(cat),
     })),
     ...extraLinks,
+    { label: 'Account', tag: 'Profile & Alerts', href: '/account' },
   ];
 
   return (

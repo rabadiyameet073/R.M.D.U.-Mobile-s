@@ -8,15 +8,17 @@
  */
 
 import React, { useEffect, useState } from 'react';
-import { Check, Plus, ShoppingBag, ExternalLink } from 'lucide-react';
+import { Bell, Check, ExternalLink, Plus, ShoppingBag, Star, ThumbsUp } from 'lucide-react';
 
 import DataState, { EmptyState } from './DataState';
+import Pager from './Pager';
 import PhoneCard from './PhoneCard';
 import SiteNav from './SiteNav';
 import HomeFooter from './home/HomeFooter';
-import { categoryHref, formatPrice } from '../lib/api';
+import { apiPost, categoryHref, formatPrice } from '../lib/api';
 import { breadcrumbJsonLd, absoluteUrl, useDocumentHead } from '../lib/head';
 import { useApi } from '../lib/useApi';
+import { useAuth } from '../lib/useAuth';
 import { useCompare } from '../lib/useCompare';
 
 const SCORE_FIELDS = [
@@ -142,12 +144,18 @@ function productJsonLd(device, { path, images }) {
 
 export default function DevicePage({ identifier }) {
   const { data, error, loading, refetch } = useApi(`/devices/${encodeURIComponent(identifier)}`);
+  const { user } = useAuth();
   const [activeImage, setActiveImage] = useState(null);
+  const [alertOpen, setAlertOpen] = useState(false);
+  const [targetPrice, setTargetPrice] = useState('');
+  const [alertFeedback, setAlertFeedback] = useState(null);
   const { isPinned, togglePin } = useCompare();
   const isDevicePinned = isPinned(data?.id) || isPinned(data?.slug);
 
   useEffect(() => {
     setActiveImage(null);
+    setAlertOpen(false);
+    setAlertFeedback(null);
   }, [identifier]);
 
   const similar = useApi(`/devices/${encodeURIComponent(data?.id || identifier)}/similar`, {
@@ -302,7 +310,67 @@ export default function DevicePage({ identifier }) {
                           <ExternalLink size={13} className="inline-block mr-1.5" /> Specs Source
                         </a>
                       ) : null}
+
+                      <button
+                        type="button"
+                        className="lux-btn-retail"
+                        style={{ padding: '8px 14px', fontSize: '0.75rem', cursor: 'pointer' }}
+                        onClick={() => {
+                          setAlertOpen((prev) => !prev);
+                          if (!targetPrice && data.price) {
+                            setTargetPrice(String(Math.max(1000, Math.round(Number(data.price) * 0.9))));
+                          }
+                        }}
+                      >
+                        <Bell size={13} className="inline-block mr-1.5" /> Price Alert
+                      </button>
                     </div>
+
+                    {alertOpen ? (
+                      <div className="device-alert-box">
+                        {user ? (
+                          <form
+                            className="device-alert-form"
+                            onSubmit={async (event) => {
+                              event.preventDefault();
+                              setAlertFeedback(null);
+                              try {
+                                await apiPost('/me/price-alerts', {
+                                  device_id: data.id,
+                                  target_price: Number(targetPrice),
+                                });
+                                setAlertFeedback({ tone: 'ok', text: 'Price alert saved in your account.' });
+                              } catch (err) {
+                                setAlertFeedback({ tone: 'err', text: err.message });
+                              }
+                            }}
+                          >
+                            <input
+                              type="number"
+                              min="1"
+                              required
+                              value={targetPrice}
+                              onChange={(e) => setTargetPrice(e.target.value)}
+                              aria-label="Target price in INR"
+                              placeholder="Target price"
+                            />
+                            <button type="submit" className="lux-btn-view" style={{ border: 0, cursor: 'pointer' }}>
+                              Save alert
+                            </button>
+                          </form>
+                        ) : (
+                          <p className="account-row-meta">
+                            <a href="/account" className="tbl-action-link">
+                              Sign in on your account page
+                            </a>{' '}
+                            to get notified when this phone hits your target price.
+                          </p>
+                        )}
+                        {alertFeedback ? (
+                          <p className={`device-alert-msg is-${alertFeedback.tone}`}>{alertFeedback.text}</p>
+                        ) : null}
+                      </div>
+                    ) : null}
 
                     {data.extra?.validation_note ? (
                       <div
@@ -423,6 +491,8 @@ export default function DevicePage({ identifier }) {
                   </section>
                 ) : null}
 
+                <DeviceReviews deviceId={data.id} summary={data.reviews_summary} user={user} onPosted={refetch} />
+
                 {similar.data?.length ? (
                   <section className="device-panel">
                     <h2 className="device-panel-title">Similar phones</h2>
@@ -440,5 +510,174 @@ export default function DevicePage({ identifier }) {
       </div>
       <HomeFooter showFeatures={false} />
     </div>
+  );
+}
+
+function DeviceReviews({ deviceId, summary, user, onPosted }) {
+  const [sort, setSort] = useState('newest');
+  const [page, setPage] = useState(1);
+  const [rating, setRating] = useState(5);
+  const [title, setTitle] = useState('');
+  const [reviewText, setReviewText] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [feedback, setFeedback] = useState(null);
+
+  const list = useApi(`/devices/${encodeURIComponent(deviceId)}/reviews`, {
+    params: { sort, page, page_size: 5 },
+    skip: !deviceId,
+  });
+
+  const submitReview = async (event) => {
+    event.preventDefault();
+    setBusy(true);
+    setFeedback(null);
+    try {
+      await apiPost(`/devices/${encodeURIComponent(deviceId)}/reviews`, {
+        rating: Number(rating),
+        title: title.trim() || null,
+        review_text: reviewText.trim() || null,
+      });
+      setTitle('');
+      setReviewText('');
+      setFeedback({
+        tone: 'ok',
+        text: 'Review submitted. It will appear here after moderation.',
+      });
+      list.refetch();
+      onPosted?.();
+    } catch (err) {
+      setFeedback({ tone: 'err', text: err.message });
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const voteHelpful = async (reviewId) => {
+    setFeedback(null);
+    try {
+      await apiPost(`/devices/${encodeURIComponent(deviceId)}/reviews/${reviewId}/helpful`);
+      list.refetch();
+    } catch (err) {
+      setFeedback({ tone: 'err', text: err.message });
+    }
+  };
+
+  const items = list.data?.items || [];
+
+  return (
+    <section className="device-panel">
+      <div className="account-head" style={{ marginBottom: '16px' }}>
+        <div>
+          <h2 className="device-panel-title" style={{ marginBottom: '4px' }}>
+            Community reviews
+          </h2>
+          {summary?.count ? (
+            <p className="account-row-meta">
+              <Star size={12} className="inline-block mr-1" />
+              {summary.average_rating} / 5 across {summary.count}{' '}
+              {summary.count === 1 ? 'review' : 'reviews'}
+            </p>
+          ) : null}
+        </div>
+        <select
+          aria-label="Sort reviews"
+          className="compare-priority-select"
+          value={sort}
+          onChange={(e) => {
+            setSort(e.target.value);
+            setPage(1);
+          }}
+        >
+          <option value="newest">Newest</option>
+          <option value="rating">Highest rated</option>
+          <option value="helpful">Most helpful</option>
+        </select>
+      </div>
+
+      {user ? (
+        <form className="account-form" style={{ marginBottom: '22px' }} onSubmit={submitReview}>
+          <label className="account-field">
+            <span>Rating</span>
+            <select value={rating} onChange={(e) => setRating(Number(e.target.value))}>
+              <option value={5}>5 — Excellent</option>
+              <option value={4}>4 — Very good</option>
+              <option value={3}>3 — Solid</option>
+              <option value={2}>2 — Mixed</option>
+              <option value={1}>1 — Skip</option>
+            </select>
+          </label>
+          <label className="account-field">
+            <span>Headline</span>
+            <input
+              type="text"
+              maxLength={120}
+              placeholder="Short summary of your experience"
+              value={title}
+              onChange={(e) => setTitle(e.target.value)}
+            />
+          </label>
+          <label className="account-field account-field--wide">
+            <span>Review</span>
+            <textarea
+              rows={3}
+              maxLength={3000}
+              placeholder="Camera, battery life, thermals, or software notes…"
+              value={reviewText}
+              onChange={(e) => setReviewText(e.target.value)}
+            />
+          </label>
+          <div className="account-form-actions">
+            <button type="submit" className="button" disabled={busy}>
+              {busy ? 'Submitting…' : 'Submit review'}
+            </button>
+          </div>
+        </form>
+      ) : (
+        <p className="account-row-meta" style={{ marginBottom: '18px' }}>
+          <a href="/account" className="tbl-action-link">
+            Sign in on your account page
+          </a>{' '}
+          to write a review or mark reviews helpful.
+        </p>
+      )}
+
+      {feedback ? <p className={`device-alert-msg is-${feedback.tone}`}>{feedback.text}</p> : null}
+
+      <DataState loading={list.loading} error={list.error} onRetry={list.refetch}>
+        {items.length ? (
+          <div className="account-list">
+            {items.map((rev) => (
+              <article key={rev.id} className="review-card">
+                <div className="retail-card-meta">
+                  <strong>
+                    {rev.rating}/5 {rev.title ? `— ${rev.title}` : ''}
+                  </strong>
+                  <span className="account-row-meta">
+                    {rev.author?.name || 'RMDU reader'}
+                    {rev.verified_owner ? ' · Verified owner' : ''}
+                  </span>
+                </div>
+                {rev.review_text ? <p className="review-card-body">{rev.review_text}</p> : null}
+                <div className="review-card-foot">
+                  <button
+                    type="button"
+                    className="lux-btn-retail"
+                    disabled={!user}
+                    onClick={() => voteHelpful(rev.id)}
+                    title={user ? 'Mark review as helpful' : 'Sign in to vote'}
+                  >
+                    <ThumbsUp size={12} className="inline-block mr-1" /> Helpful ({rev.helpful_votes || 0})
+                  </button>
+                </div>
+              </article>
+            ))}
+          </div>
+        ) : (
+          <EmptyState title="No published reviews yet" hint="Be the first reader to share real-world feedback." />
+        )}
+      </DataState>
+
+      <Pager meta={list.data?.meta} onPage={setPage} />
+    </section>
   );
 }

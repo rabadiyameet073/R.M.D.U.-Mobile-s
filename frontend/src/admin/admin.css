@@ -1332,3 +1332,72 @@ code {
   color: var(--adm-bad);
   font-size: 0.8rem;
 }
+
+/* ── category icon & colour pickers (Categories.jsx) ────────── */
+.adm-icon-picker {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.adm-icon-preview {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  flex: none;
+  border-radius: 8px;
+  border: 1px solid var(--adm-line);
+  background: var(--adm-surface-2);
+  color: var(--accent);
+}
+
+.adm-icon-grid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.adm-icon-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 10px;
+  border-radius: 999px;
+  border: 1px solid var(--adm-line);
+  background: var(--adm-surface-2);
+  color: var(--text-secondary);
+  font-size: 0.72rem;
+  cursor: pointer;
+  transition: border-color var(--transition-fast, 0.2s), color var(--transition-fast, 0.2s),
+    background var(--transition-fast, 0.2s);
+}
+
+.adm-icon-chip:hover {
+  border-color: rgba(201, 169, 110, 0.45);
+  color: var(--text-primary);
+}
+
+.adm-icon-chip.is-active {
+  border-color: var(--accent);
+  background: rgba(201, 169, 110, 0.14);
+  color: var(--accent);
+}
+
+.adm-color-field {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.adm-color-swatch {
+  width: 38px;
+  height: 38px;
+  padding: 2px;
+  border-radius: 8px;
+  border: 1px solid var(--adm-line);
+  background: var(--adm-surface-2);
+  cursor: pointer;
+  flex: none;
+}

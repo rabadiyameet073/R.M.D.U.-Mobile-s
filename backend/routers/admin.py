@@ -9,8 +9,8 @@ because referential history (reviews, recommendations, cards) must survive.
 from __future__ import annotations
 
 import asyncio
-from datetime import date, datetime, timezone
-from typing import Any, Dict, List, Literal, Optional
+from datetime import datetime, timezone
+from typing import Dict, List, Literal, Optional
 
 from fastapi import APIRouter, Depends, Query, Request, Response, status
 
@@ -23,7 +23,6 @@ from core.probes import probe
 from core.ratelimit import ADMIN_MUTATION
 from core.security import client_ip_from_request
 from core.utils import (
-    SlugError,
     as_float,
     clean_search_term,
     identifier_filters,
@@ -31,13 +30,11 @@ from core.utils import (
     is_uuid,
     offset_for,
     pagination_meta,
-    slugify,
 )
 from schemas.admin import (
     AuditLogOut,
     BrandCreate,
     BrandUpdate,
-    CategoryAssignment,
     CategoryAssignmentsRequest,
     DeviceCreate,
     DeviceScoresResponse,
@@ -51,6 +48,7 @@ from schemas.admin import (
 from schemas.catalog import BrandOut, DeviceCard, DeviceDetail, ReviewOut
 from schemas.catalog import ReviewModerationRequest
 from schemas.common import Page
+from services import device_service
 from services.audit import log_action, supports_actor_label
 from services.catalog_service import (
     brand_device_counts,
@@ -60,7 +58,6 @@ from services.catalog_service import (
     get_device_row,
     shape_device,
 )
-from services.concurrency import call_rpc, interpret_rank
 
 router = APIRouter(
     prefix="/admin",
@@ -106,98 +103,6 @@ COUNT_TABLES = [
 def _ip(request: Request) -> Optional[str]:
     """Caller address as audit rows record it (proxy-aware, never a header)."""
     return client_ip_from_request(request)
-
-
-def _jsonable(values: Dict[str, Any]) -> Dict[str, Any]:
-    """httpx cannot serialise date/datetime, so normalise before writing."""
-    for key, value in list(values.items()):
-        if isinstance(value, (date, datetime)):
-            values[key] = value.isoformat()
-    return values
-
-
-async def _resolve_brand(
-    *, brand_id: Optional[str], brand_name: Optional[str], create: bool
-) -> dict:
-    if brand_id:
-        row = await db.select_one("brands", columns="id,name", filters={"id": f"eq.{brand_id}"})
-        if not row:
-            raise APIError(404, "brand_not_found", f"No brand with id '{brand_id}'.")
-        return row
-    name = (brand_name or "").strip()
-    if not name:
-        raise APIError(422, "brand_required", "brand_id or brand_name is required.")
-    # Matched through `ilike` with the reserved characters stripped. Quoting the
-    # value (`ilike."..."`) compares against the quote characters themselves and
-    # finds nothing, which is how this lookup silently started creating brands
-    # that already existed.
-    needle = clean_search_term(name)
-    row = None
-    if needle:
-        row = await db.select_one("brands", columns="id,name", filters={"name": f"ilike.{needle}"})
-    if row:
-        return row
-    if not create:
-        raise APIError(404, "brand_not_found", f"No brand named '{name}'.")
-    created = await db.insert("brands", {"name": name}, columns="id,name")
-    return created[0]
-
-
-async def _resolve_category(assignment: CategoryAssignment) -> str:
-    if assignment.category_id:
-        row = await db.select_one(
-            "categories", columns="id", filters={"id": f"eq.{assignment.category_id}"}
-        )
-    else:
-        row = await db.select_one(
-            "categories", columns="id", filters={"slug": f"eq.{assignment.category_slug}"}
-        )
-    if not row:
-        raise APIError(
-            404,
-            "category_not_found",
-            f"No category matches '{assignment.category_id or assignment.category_slug}'.",
-        )
-    return row["id"]
-
-
-async def _upsert_category_rank(
-    device_id: str,
-    assignment: CategoryAssignment,
-    *,
-    actor_id: Optional[str] = None,
-    ip_address: Optional[str] = None,
-) -> dict:
-    """Place a device at a 1-based position through `fn_rerank_device`.
-
-    The RPC takes a transaction-scoped advisory lock, row-locks the category,
-    verifies the caller's expected revision and shifts siblings in the same
-    transaction. The old delete-then-reinsert rewrite is gone: two admins
-    re-ranking at once could interleave and leave a sparse or duplicated list.
-
-    Status mapping (the RPC returns business outcomes instead of raising; the
-    mapping lives in `services.concurrency.interpret_rank` so every ranking
-    route answers the same way):
-      ok               → applied
-      version_conflict → 409, the ranking moved after the caller read it
-      busy             → 409, another writer holds the rank lock
-    """
-    category_id = await _resolve_category(assignment)
-    result = await call_rpc(
-        "fn_rerank_device",
-        {
-            "p_category_id": category_id,
-            "p_device_id": device_id,
-            "p_new_rank": assignment.rank,
-            "p_expected_version": assignment.expected_version,
-            "p_rank_locked": assignment.rank_locked,
-            "p_justification": assignment.justification,
-            "p_actor": actor_id,
-            "p_ip": ip_address,
-        },
-        feature="Category ranking",
-    )
-    return interpret_rank(result)
 
 
 @router.get("/stats", response_model=StatsOut, summary="Row counts and catalog health")
@@ -575,178 +480,8 @@ async def get_admin_device(device_id: str) -> dict:
     summary="Create a device with specs, scores and category ranks",
 )
 async def create_device(payload: DeviceCreate, request: Request) -> dict:
-    """Create a device as a draft, fill the related tables, then publish.
-
-    PostgREST gives one transaction per call, so a device plus its specs,
-    scores, pros/cons, features, USSD codes and ranks is seven statements. If
-    the fourth fails, a plain create would leave a *visible* device with half a
-    spec sheet on the storefront. Instead the row is inserted inactive and only
-    flipped active once every related write landed: a partial failure leaves an
-    invisible draft the operator can finish with PATCH, never a broken product
-    page.
-    """
-    brand = await _resolve_brand(
-        brand_id=payload.brand_id, brand_name=payload.brand_name, create=True
-    )
-    publish = bool(payload.is_active)
-    try:
-        slug = payload.slug or slugify(payload.name)
-    except SlugError as exc:
-        # A name with no letters or digits has no addressable URL. Refusing is
-        # the point: the previous behaviour invented `device-<hex>`, which made
-        # the device unreachable at an address nobody could guess.
-        raise APIError(
-            422,
-            "slug_required",
-            "That name cannot be turned into a URL slug; supply an explicit slug.",
-            {"field": "slug"},
-        ) from exc
-    values = _jsonable(
-        {
-            "brand_id": brand["id"],
-            "name": payload.name,
-            "slug": slug,
-            "model_number": payload.model_number,
-            "launch_date": payload.launch_date,
-            "price": payload.price,
-            "currency": payload.currency,
-            "image_url": payload.image_url,
-            "gallery_urls": payload.gallery_urls,
-            "color_options": payload.color_options,
-            "is_featured": payload.is_featured,
-            "is_active": False,
-            "extra": payload.extra,
-        }
-    )
-    try:
-        rows = await db.insert("devices", values, columns="id")
-    except DataAccessError as exc:
-        if exc.status_code == 409:
-            raise APIError(
-                409,
-                "device_exists",
-                "A device with that slug or name already exists.",
-            ) from exc
-        raise
-    device_id = rows[0]["id"]
-
-    try:
-        await _fill_device_relations(device_id, payload, request)
-    except (DataAccessError, APIError) as exc:
-        await log_action(
-            "device.create.failed",
-            target_type="device",
-            target_id=device_id,
-            new_value={"reason": str(exc), "stayed_inactive": True},
-            ip_address=_ip(request),
-        )
-        raise APIError(
-            502,
-            "device_partial",
-            "The device was saved as an inactive draft because one of its sections "
-            "failed. Finish it with PATCH /admin/devices/{device_id} instead of "
-            "creating it again.",
-            {"device_id": device_id, "reason": str(exc)},
-        ) from exc
-
-    if publish:
-        try:
-            await db.update(
-                "devices", {"id": f"eq.{device_id}"}, {"is_active": True}, columns="id"
-            )
-        except DataAccessError as exc:
-            # The device is complete but still invisible. Record the state so the
-            # audit trail explains why the storefront never showed it, and send
-            # the operator to PATCH instead of a second create.
-            await log_action(
-                "device.publish.failed",
-                target_type="device",
-                target_id=device_id,
-                new_value={"stayed_inactive": True, "reason": exc.message},
-                ip_address=_ip(request),
-            )
-            raise APIError(
-                502,
-                "device_unpublished",
-                "The device was saved as an inactive draft but could not be published. "
-                "Finish it with PATCH /admin/devices/{device_id}?is_active=true.",
-                {"device_id": device_id},
-            ) from exc
-
-    await log_action(
-        "device.create",
-        target_type="device",
-        target_id=device_id,
-        new_value={"name": payload.name, "price": payload.price, "brand": brand["name"]},
-        ip_address=_ip(request),
-    )
-    return await get_device(device_id, detail=True)
-
-
-async def _fill_device_relations(
-    device_id: str, payload: DeviceCreate, request: Request
-) -> None:
-    """Every related row a new device carries, in dependency order."""
-    if payload.specs:
-        await db.insert(
-            "device_specs",
-            {"device_id": device_id, **payload.specs.model_dump(exclude_none=True)},
-            columns="id",
-        )
-    if payload.scores:
-        await db.insert(
-            "device_scores",
-            {"device_id": device_id, **payload.scores.model_dump(exclude_none=True)},
-            columns="id",
-        )
-    if payload.pros_cons:
-        await db.insert(
-            "device_pros_cons",
-            [
-                {
-                    "device_id": device_id,
-                    "type": item.type,
-                    "description": item.description,
-                    "importance": item.importance,
-                    "display_order": item.display_order,
-                }
-                for item in payload.pros_cons
-            ],
-            columns="id",
-        )
-    if payload.features:
-        await db.insert(
-            "device_features",
-            [
-                {
-                    "device_id": device_id,
-                    "feature_name": item.feature_name,
-                    "feature_value": item.feature_value,
-                    "icon": item.icon,
-                    "display_order": item.display_order,
-                }
-                for item in payload.features
-            ],
-            columns="id",
-        )
-    if payload.ussd_codes:
-        await db.insert(
-            "device_ussd_codes",
-            [
-                {
-                    "device_id": device_id,
-                    "code": item.code,
-                    "description": item.description,
-                    "category": item.category,
-                    "is_universal": False,
-                }
-                for item in payload.ussd_codes
-            ],
-            columns="id",
-        )
-    for assignment in payload.categories:
-        # Audited by fn_rerank_device inside the ranking transaction.
-        await _upsert_category_rank(device_id, assignment, ip_address=_ip(request))
+    """Create a device as a draft, fill the related tables, then publish."""
+    return await device_service.create_device(payload, ip_address=_ip(request))
 
 
 @router.patch(
@@ -756,46 +491,7 @@ async def _fill_device_relations(
     summary="Update a device",
 )
 async def update_device(device_id: str, payload: DeviceUpdate, request: Request) -> dict:
-    existing = await get_device_row(device_id, detail=False)
-    updates = _jsonable(payload.model_dump(exclude_unset=True))
-    # `version` is a precondition, not a column to write; the DB trigger bumps it.
-    expected_version = updates.pop("version", None)
-    if "brand_id" in updates or "brand_name" in updates:
-        brand = await _resolve_brand(
-            brand_id=payload.brand_id,
-            brand_name=payload.brand_name,
-            create=False,
-        )
-        updates.pop("brand_name", None)
-        updates["brand_id"] = brand["id"]
-    if not updates:
-        return await get_device(existing["id"], detail=True)
-    filters = {"id": f"eq.{existing['id']}"}
-    if expected_version is not None:
-        filters["version"] = f"eq.{expected_version}"
-    rows = await db.update("devices", filters, updates, columns="id")
-    if not rows:
-        current = await db.select_one(
-            "devices", columns="id,version", filters={"id": f"eq.{existing['id']}"}
-        )
-        if current and expected_version is not None:
-            raise APIError(
-                409,
-                "version_conflict",
-                f"Another writer already moved this device to version {current['version']}; "
-                "reload and retry.",
-                {"current_version": current["version"]},
-            )
-        raise APIError(404, "device_not_found", "No device with that id.")
-    await log_action(
-        "device.update",
-        target_type="device",
-        target_id=existing["id"],
-        old_value={"name": existing.get("name"), "price": existing.get("price")},
-        new_value=updates,
-        ip_address=_ip(request),
-    )
-    return await get_device(existing["id"], detail=True)
+    return await device_service.update_device(device_id, payload, ip_address=_ip(request))
 
 
 @router.delete(
@@ -809,29 +505,9 @@ async def deactivate_device(
     request: Request,
     permanent: bool = Query(default=False, description="If true, permanently delete from DB instead of deactivating"),
 ) -> dict:
-    existing = await get_device_row(device_id, detail=True)
-    if permanent:
-        await db.delete("devices", {"id": f"eq.{device_id}"})
-        await log_action(
-            "device.delete",
-            target_type="device",
-            target_id=device_id,
-            old_value={"name": existing.get("name"), "slug": existing.get("slug")},
-            new_value=None,
-            ip_address=_ip(request),
-        )
-        return shape_device(existing, detail=True)
-
-    await db.update("devices", {"id": f"eq.{device_id}"}, {"is_active": False}, columns="id")
-    await log_action(
-        "device.deactivate",
-        target_type="device",
-        target_id=device_id,
-        old_value={"is_active": existing.get("is_active")},
-        new_value={"is_active": False},
-        ip_address=_ip(request),
+    return await device_service.deactivate_device(
+        device_id, permanent=permanent, ip_address=_ip(request)
     )
-    return await get_device(device_id, detail=True)
 
 
 @router.put(
@@ -889,7 +565,7 @@ async def assign_categories(
     existing = await get_device_row(device_id, detail=False)
     for assignment in payload.categories:
         # The RPC writes the audit row in the same transaction as the rank.
-        await _upsert_category_rank(
+        await device_service.upsert_category_rank(
             existing["id"], assignment, ip_address=_ip(request)
         )
     return await get_device(existing["id"], detail=True)

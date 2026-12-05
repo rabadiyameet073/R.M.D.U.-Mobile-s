@@ -79,6 +79,14 @@ def _matches_any(value: str, entries: Iterable[str]) -> bool:
     return False
 
 
+def _peer_is_trusted(peer: Optional[str], trusted: List[str]) -> bool:
+    if not trusted:
+        return False
+    if "*" in trusted:
+        return True
+    return bool(peer and _matches_any(peer, trusted))
+
+
 def client_ip(scope: dict) -> Optional[str]:
     """Resolve the caller address, trusting forwarding headers only from proxies.
 
@@ -86,20 +94,27 @@ def client_ip(scope: dict) -> Optional[str]:
     is the first address that cannot be forged by the caller. If every hop is
     trusted (a misconfiguration), the left-most entry is the best available
     answer rather than `None`.
+
+    `TRUSTED_PROXIES=*` trusts the immediate serverless/edge proxy (such as
+    Vercel, where `scope["client"]` may be an ephemeral proxy IP or `None`) and
+    checks `x-forwarded-for`, `x-vercel-forwarded-for`, then `x-real-ip`.
     """
     peer = _peer_address(scope)
     trusted = settings.trusted_proxies_list
-    if not peer or not trusted or not _matches_any(peer, trusted):
+    if not _peer_is_trusted(peer, trusted):
         return peer
 
-    forwarded = _header(scope, b"x-forwarded-for")
-    if not forwarded:
-        return peer
-    chain = [part.strip() for part in forwarded.split(",") if part.strip()]
-    for candidate in reversed(chain):
-        if not _matches_any(candidate, trusted):
-            return candidate
-    return chain[0] if chain else peer
+    forwarded = _header(scope, b"x-forwarded-for") or _header(scope, b"x-vercel-forwarded-for")
+    if forwarded:
+        chain = [part.strip() for part in forwarded.split(",") if part.strip()]
+        for candidate in reversed(chain):
+            if not _matches_any(candidate, trusted):
+                return candidate
+        if chain:
+            return chain[0]
+
+    real_ip = (_header(scope, b"x-real-ip") or "").strip()
+    return real_ip or peer
 
 
 def client_ip_from_request(request) -> Optional[str]:
@@ -116,8 +131,7 @@ def is_ip_allowed(ip: Optional[str], entries: List[str]) -> bool:
 
 
 def _client_is_trusted_proxy(scope: dict) -> bool:
-    peer = _peer_address(scope)
-    return bool(peer and _matches_any(peer, settings.trusted_proxies_list))
+    return _peer_is_trusted(_peer_address(scope), settings.trusted_proxies_list)
 
 
 def _origin_of(scope: dict) -> Optional[str]:

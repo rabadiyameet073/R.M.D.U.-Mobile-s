@@ -85,8 +85,9 @@ If yes, it goes in the database.
 ### Adding a phone (the V1 flow)
 
 1. Admin → Products → New. `DeviceEditor.jsx` sends `POST /api/v1/admin/devices`.
-2. `routers/admin.py` saves a draft, then specs, scores, categories, pros/cons,
-   features and USSD codes, then publishes. Every write lands in `audit_log`.
+2. `routers/admin.py` delegates to `services/device_service.py`, which saves a
+   draft, then specs, scores, categories, pros/cons, features and USSD codes,
+   then publishes. Every write lands in `audit_log`.
 3. The website reads it on the next request:
    - lists: `GET /devices` (filters + paging on the server)
    - category page: `GET /site/categories/{slug}` (the admin's rank order)

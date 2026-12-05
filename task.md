@@ -4,8 +4,8 @@ Last updated: 2026-12-16. Work through this file from top to bottom and tick eac
 Rules for every task: `CLAUDE.md`. History and details: `report_v1.md` (see its "Update log").
 
 **Current state:**
-- Phases 1–5 are done in code (Phase 5 live check 1.7 awaits migration 13 in 0.2).
-- **Nothing is committed to git yet.**
+- Phases 1–6 are done and green in CI (`main`).
+- Phase 7 repo configs (`frontend/vercel.json`, `backend/vercel.json`, `backend/api/index.py`, proxy IP hardening), `services/device_service.py` extraction, and category icon/colour pickers are done in code.
 - The live database has 0 phones and 0 brands, only 5 categories and 5 scoring rules. Keep it that way until you add real, verified models yourself.
 
 ---
@@ -71,7 +71,7 @@ Rules for every task: `CLAUDE.md`. History and details: `report_v1.md` (see its 
   - run the import as a dry run only (it writes nothing)
 - [x] **1.8 Update the docs:** add a Phase 5 row to the "Update log" in `report_v1.md`, and add the import CSV format and upload kinds to `CLAUDE.md` §3/§4.
 
-Known debt: the creation logic lives in `routers/admin.py` (`create_device`), and the import calls it from there. Later, move it into `services/device_service.py`.
+Resolved debt: device create/update/deactivate and category ranking helpers have been extracted into `services/device_service.py` (used by both `routers/admin.py` and `routers/admin_tools.py`).
 
 ---
 
@@ -92,13 +92,13 @@ Known debt: the creation logic lives in `routers/admin.py` (`create_device`), an
 
 ## 3. Phase 7: deploy to Vercel (details: `report_v1.md` §9)
 
-- [ ] **3.1 Set up the frontend project.**
+- [ ] **3.1 Set up the frontend project.** (`frontend/vercel.json` is added in the repo)
   - Root `frontend/`, framework Vite, build `npm run build`, output `dist`.
-  - Add `frontend/vercel.json` with an SPA rewrite of `/(.*)` → `/index.html`, while letting `/media`, `/assets` and files through.
-  - Set the env var `VITE_API_BASE_URL=https://<backend-domain>/api/v1`.
-- [ ] **3.2 Set up the backend project.**
+  - `frontend/vercel.json` provides the SPA rewrite `/(.*)` → `/index.html` plus `/assets` and `/media` cache headers.
+  - Set the env var `VITE_API_BASE_URL=https://<backend-domain>/api/v1` in Vercel.
+- [ ] **3.2 Set up the backend project.** (`backend/vercel.json` and `backend/api/index.py` are added in the repo)
   - Root `backend/`, running FastAPI as a Python function.
-  - Add `backend/vercel.json` plus an entry file such as `api/index.py` that imports `main:app`.
+  - `backend/vercel.json` and `backend/api/index.py` export `main:app`.
   - Check that the dependencies in `requirements.txt` install on Vercel.
 - [ ] **3.3 Set the backend env vars in Vercel**, never in files:
   - `APP_ENV=production`
@@ -131,16 +131,16 @@ Known debt: the creation logic lives in `routers/admin.py` (`create_device`), an
 ## 5. After V1 (product features; see `report_v1.md` §8)
 
 - [ ] **5.1 Fill the real catalogue** with the import tool (dry run → fix → import as drafts → review → publish).
-- [ ] **5.2 Visual check** of the Tailwind overlays (quiz, compare drawer, compare modal), which haven't been looked at in a browser yet.
-- [ ] **5.3 Storefront user accounts** (Supabase Auth; the backend `/me` routes already exist): sign-in UI, saved phones, price alerts.
-- [ ] **5.4 Reviews on the device page** (backend exists; needs migration 08 for helpful-votes).
-- [ ] **5.5 Server-side compare** (`/compare` routes exist) to replace the browser-only compare.
-- [ ] **5.6 Retail and shopkeeper cards UI** (`routers/retail.py`).
-- [ ] **5.7 Admin icon picker and colour picker** for categories (names from `frontend/src/lib/icons.js`).
-- [ ] **5.8 Admin form editors for site settings**, instead of raw JSON, for the common sections (hero, trust, footer, budget tiers).
-- [ ] **5.9 Code debt:**
-  - move device create/update from `routers/admin.py` into `services/device_service.py`
-  - remove the unused frontend sort labels or drive them from `/meta`
+- [x] **5.2 Visual check** of the Tailwind overlays (`AiMatchmakerModal`, `ComparisonDrawer`, `ComparisonModal`) — verified in headless Edge at 1280×800 and 375×812 (0 page errors, 0px horizontal overflow; fixed `AdvisorLauncher` bottom-right overlap).
+- [x] **5.3 Storefront user accounts** (Supabase Auth; `useAuth.js`, bearer token wiring in `lib/api.js`, `/account` page for profile, price alerts, phone history, saved comparisons, reviews, and cards).
+- [x] **5.4 Reviews on the device page** (`DevicePage.jsx`: sorted/paged review list, helpful votes, and review submission; helpful votes still need migration 08 on live DB).
+- [x] **5.5 Server-side compare** (`ComparisonModal.jsx` priority scoring & share link via `POST /compare`, plus `/compare/<id>` `ComparePage.jsx`).
+- [x] **5.6 Retail and shopkeeper cards UI** (`CardPage.jsx` at `/card/<code>` + card creation/management in `AccountPage.jsx`).
+- [x] **5.7 Admin icon picker and colour picker** for categories (names from `frontend/src/lib/icons.js`).
+- [x] **5.8 Admin form editors for site settings**, alongside Raw JSON, for the common sections (`hero`, `trust`, `footer`, `budget_tiers` in `SiteContent.jsx`).
+- [x] **5.9 Code debt:**
+  - moved device create/update/deactivate from `routers/admin.py` into `services/device_service.py`
+  - unused `FilterBar.jsx` sort labels removed (remaining sort lists in `SearchPage.jsx`, `DynamicPhoneSection.jsx`, and `admin/fields.js` are all active)
 - [ ] **5.10 Monitoring:** error tracking (for example Sentry) on both projects, plus uptime checks on `/health/ready`.
 - [ ] **5.11 Backups:** enable Supabase point-in-time recovery, or schedule exports, before real data goes in.
 - [ ] **5.12 SEO:** a sitemap from the live categories and devices, and Open Graph images per device.

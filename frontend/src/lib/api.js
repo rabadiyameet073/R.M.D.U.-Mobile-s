@@ -9,6 +9,8 @@
  * page can render the server's own words instead of guessing.
  */
 
+import { getAccessToken } from './supabaseClient';
+
 const DEFAULT_BASE = 'http://127.0.0.1:8000/api/v1';
 
 if (import.meta.env.PROD && !import.meta.env.VITE_API_BASE_URL) {
@@ -48,59 +50,17 @@ function buildQuery(params) {
   return query ? `?${query}` : '';
 }
 
-export async function apiGet(path, { params, signal } = {}) {
-  const url = `${API_BASE}${path}${buildQuery(params)}`;
-
-  let response;
-  try {
-    response = await fetch(url, { signal, headers: { Accept: 'application/json' } });
-  } catch (error) {
-    if (error.name === 'AbortError') throw error;
-    throw new ApiError('The catalog service is unreachable.', {
-      status: 0,
-      code: 'network_error',
-      details: { cause: String(error) },
-    });
+async function authHeaders(extra = {}) {
+  const headers = { ...extra };
+  if (!headers.Authorization) {
+    const token = await getAccessToken();
+    if (token) headers.Authorization = `Bearer ${token}`;
   }
-
-  const text = await response.text();
-  const data = text ? safeJson(text) : null;
-
-  if (!response.ok) {
-    const envelope = data?.error || {};
-    throw new ApiError(
-      envelope.message || `Request failed (HTTP ${response.status}).`,
-      { status: response.status, code: envelope.code || 'http_error', details: envelope.details ?? data },
-    );
-  }
-
-  return data;
+  return headers;
 }
 
-export async function apiPost(path, body = {}, { signal, headers = {} } = {}) {
-  const url = `${API_BASE}${path}`;
-
-  let response;
-  try {
-    response = await fetch(url, {
-      method: 'POST',
-      signal,
-      headers: {
-        'Content-Type': 'application/json',
-        Accept: 'application/json',
-        ...headers,
-      },
-      body: JSON.stringify(body),
-    });
-  } catch (error) {
-    if (error.name === 'AbortError') throw error;
-    throw new ApiError('The catalog service is unreachable.', {
-      status: 0,
-      code: 'network_error',
-      details: { cause: String(error) },
-    });
-  }
-
+async function parseResponse(response) {
+  if (response.status === 204) return null;
   const text = await response.text();
   const data = text ? safeJson(text) : null;
 
@@ -113,8 +73,51 @@ export async function apiPost(path, body = {}, { signal, headers = {} } = {}) {
       { status: response.status, code: envelope.code || 'http_error', details },
     );
   }
-
   return data;
+}
+
+async function request(method, path, { params, body, signal, headers = {} } = {}) {
+  const url = `${API_BASE}${path}${buildQuery(params)}`;
+  const reqHeaders = await authHeaders({
+    Accept: 'application/json',
+    ...(body !== undefined ? { 'Content-Type': 'application/json' } : {}),
+    ...headers,
+  });
+
+  let response;
+  try {
+    response = await fetch(url, {
+      method,
+      signal,
+      headers: reqHeaders,
+      body: body === undefined ? undefined : JSON.stringify(body),
+    });
+  } catch (error) {
+    if (error.name === 'AbortError') throw error;
+    throw new ApiError('The catalog service is unreachable.', {
+      status: 0,
+      code: 'network_error',
+      details: { cause: String(error) },
+    });
+  }
+
+  return parseResponse(response);
+}
+
+export async function apiGet(path, { params, signal, headers } = {}) {
+  return request('GET', path, { params, signal, headers });
+}
+
+export async function apiPost(path, body = {}, { signal, headers } = {}) {
+  return request('POST', path, { body, signal, headers });
+}
+
+export async function apiPatch(path, body = {}, { signal, headers } = {}) {
+  return request('PATCH', path, { body, signal, headers });
+}
+
+export async function apiDelete(path, { params, signal, headers } = {}) {
+  return request('DELETE', path, { params, signal, headers });
 }
 
 /** `/device/<slug>` when the row has a slug, otherwise the uuid. */
@@ -133,6 +136,16 @@ export function categoryHref(category) {
 export function searchHref(query) {
   const trimmed = (query || '').trim();
   return trimmed ? `/search/${encodeURIComponent(trimmed)}` : '/search';
+}
+
+export function compareHref(sessionId) {
+  if (!sessionId) return '/';
+  return `/compare/${encodeURIComponent(sessionId)}`;
+}
+
+export function cardHref(code) {
+  if (!code) return '/';
+  return `/card/${encodeURIComponent(code)}`;
 }
 
 const currencyFormatters = new Map();
