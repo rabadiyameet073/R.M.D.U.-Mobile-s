@@ -369,7 +369,7 @@ class SupabaseGateway:
 
         try:
             response = await self._request("POST", f"/rpc/{function}", json=payload or {})
-            return response.json()
+            return response.json() if response.content else None
         except DataAccessError as exc:
             if self.fallback and (exc.status_code in (502, 503) or "unreachable" in exc.message.lower()):
                 self._mark_offline()

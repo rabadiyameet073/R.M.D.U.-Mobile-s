@@ -182,3 +182,8 @@ async def test_close_releases_both_clients(gateway):
     assert gateway._client is None
     assert gateway._auth_client is None
     assert gateway._token_cache == {}
+
+
+async def test_void_rpc_204_returns_none(gateway):
+    _install(gateway, lambda request: httpx.Response(204))
+    assert await gateway.rpc("fn_rate_limit_clear", {"p_bucket": "admin_auth|127.0.0.1"}) is None
