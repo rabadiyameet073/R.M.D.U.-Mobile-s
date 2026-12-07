@@ -231,16 +231,19 @@ async def catalog_stats() -> Dict[str, int]:
 
 async def home_payload() -> dict:
     """Everything the storefront home renders, in one response."""
-    categories = await catalog_service.load_active_categories()
-    count_map = await catalog_service.category_device_counts_complete(
-        row["id"] for row in categories
-    )
-    members, featured, brands, stats, site = await asyncio.gather(
-        _ranked_members([row["id"] for row in categories], HOME_DEVICES_PER_CATEGORY),
+    # Start every independent read concurrently; counts and ranked members
+    # run together as soon as the category rows arrive.
+    categories, featured, brands, stats, site = await asyncio.gather(
+        catalog_service.load_active_categories(),
         featured_devices(),
         brand_directory(),
         catalog_stats(),
         public_settings(),
+    )
+    cat_ids = [row["id"] for row in categories]
+    count_map, members = await asyncio.gather(
+        catalog_service.category_device_counts_complete(cat_ids),
+        _ranked_members(cat_ids, HOME_DEVICES_PER_CATEGORY),
     )
 
     tiles = []

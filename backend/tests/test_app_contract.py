@@ -105,3 +105,32 @@ def test_health_and_meta_are_reachable_without_credentials():
     paths = {route.path for route in _routes()}
     assert "/health" in paths
     assert "/api/v1/meta" in paths
+
+
+def test_cache_policy_caches_public_reads_and_never_private_or_errors():
+    from core.middleware import PUBLIC_EDGE_CACHE, cache_policy
+
+    # Public storefront GET 200 responses get edge caching + SWR.
+    for path in (
+        "/api/v1/site/home",
+        "/api/v1/site/settings",
+        "/api/v1/categories",
+        "/api/v1/brands",
+        "/api/v1/devices",
+        "/api/v1/devices/pixel-8a",
+        "/api/v1/meta",
+    ):
+        assert cache_policy(path, method="GET", status_code=200) == PUBLIC_EDGE_CACHE
+        assert cache_policy(path, method="HEAD", status_code=200) == PUBLIC_EDGE_CACHE
+        # Errors, writes, and authenticated requests must never share a CDN entry.
+        assert cache_policy(path, method="GET", status_code=404) is None
+        assert cache_policy(path, method="GET", status_code=500) is None
+        assert cache_policy(path, method="POST", status_code=200) is None
+        assert cache_policy(path, method="GET", authenticated=True, status_code=200) == "private, no-store"
+
+    # Private, capability, and health paths stay uncached.
+    assert cache_policy("/api/v1/admin/devices", method="GET", status_code=200) == "private, no-store"
+    assert cache_policy("/api/v1/me/profile", method="GET", status_code=200) == "private, no-store"
+    assert cache_policy("/api/v1/ai/advisor/chat", method="POST", status_code=200) == "private, no-store"
+    assert cache_policy("/api/v1/retail/cards/abc", method="GET", status_code=200) == "no-store"
+    assert cache_policy("/health", method="GET", status_code=200) == "no-store"

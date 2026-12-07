@@ -42,15 +42,42 @@ _UUID_RE = re.compile(
 # Paths whose responses must never be cached: ownership, expiry or spend.
 _PRIVATE_PREFIXES = ("/api/v1/me", "/api/v1/admin", "/api/v1/ai")
 _CAPABILITY_PREFIXES = ("/api/v1/retail/cards",)
+# Public read-only storefront routes eligible for short edge caching + SWR.
+# Browsers always revalidate (`max-age=0`) while the CDN serves fast copies
+# (`s-maxage=60`) and refreshes in the background (`stale-while-revalidate`).
+_PUBLIC_CACHE_PREFIXES = (
+    "/api/v1/site",
+    "/api/v1/categories",
+    "/api/v1/brands",
+    "/api/v1/devices",
+    "/api/v1/meta",
+)
+PUBLIC_EDGE_CACHE = "public, max-age=0, s-maxage=60, stale-while-revalidate=86400"
+_AUTH_HEADERS = (b"authorization", b"x-admin-key", b"x-admin-token")
 
 
-def cache_policy(path: str) -> Optional[str]:
-    if path.startswith(_CAPABILITY_PREFIXES):
+def _matches_prefix(path: str, prefix: str) -> bool:
+    return path == prefix or path.startswith(prefix + "/")
+
+
+def cache_policy(
+    path: str,
+    *,
+    method: str = "GET",
+    authenticated: bool = False,
+    status_code: Optional[int] = None,
+) -> Optional[str]:
+    if any(_matches_prefix(path, prefix) for prefix in _CAPABILITY_PREFIXES):
         return "no-store"
-    if path.startswith(_PRIVATE_PREFIXES):
+    if any(_matches_prefix(path, prefix) for prefix in _PRIVATE_PREFIXES):
         return "private, no-store"
-    if path.startswith("/health"):
+    if _matches_prefix(path, "/health"):
         return "no-store"
+    if any(_matches_prefix(path, prefix) for prefix in _PUBLIC_CACHE_PREFIXES):
+        if authenticated:
+            return "private, no-store"
+        if method.upper() in ("GET", "HEAD") and (status_code is None or status_code == 200):
+            return PUBLIC_EDGE_CACHE
     return None
 
 
@@ -87,7 +114,8 @@ class RequestContextMiddleware:
         state["client_ip"] = caller_ip
 
         path = scope.get("path", "")
-        policy = cache_policy(path)
+        method = (scope.get("method") or "GET").upper()
+        authenticated = any(_header(scope, name) for name in _AUTH_HEADERS)
         outcome: Dict[str, Any] = {"status": 500, "elapsed_ms": 0.0}
 
         async def send_wrapper(message):
@@ -99,6 +127,12 @@ class RequestContextMiddleware:
                 present = {name.lower() for name, _ in headers}
                 headers.append((b"x-request-id", request_id.encode("latin-1")))
                 headers.append((b"x-response-time-ms", str(elapsed_ms).encode("latin-1")))
+                policy = cache_policy(
+                    path,
+                    method=method,
+                    authenticated=authenticated,
+                    status_code=outcome["status"],
+                )
                 if policy and b"cache-control" not in present:
                     headers.append((b"cache-control", policy.encode("latin-1")))
                 message["headers"] = headers
