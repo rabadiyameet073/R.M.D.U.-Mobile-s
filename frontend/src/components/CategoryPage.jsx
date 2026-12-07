@@ -7,15 +7,16 @@
  * DynamicPhoneSection component.
  */
 
-import React, { useMemo, useState } from 'react';
+import React, { Suspense, lazy, useMemo, useState } from 'react';
 import { Sparkles } from 'lucide-react';
 
 import LazyVideo from './LazyVideo';
 import SiteNav from './SiteNav';
 import DynamicPhoneSection from './sections/DynamicPhoneSection';
 import HomeFooter from './home/HomeFooter';
-import AiMatchmakerModal from './quiz/AiMatchmakerModal';
 import CategoryIcon from './common/CategoryIcon';
+
+const AiMatchmakerModal = lazy(() => import('./quiz/AiMatchmakerModal'));
 import { breadcrumbJsonLd, useDocumentHead } from '../lib/head';
 import { useApi } from '../lib/useApi';
 
@@ -172,7 +173,11 @@ export default function CategoryPage({ slug }) {
         </>
       )}
       <HomeFooter showFeatures={false} />
-      <AiMatchmakerModal isOpen={isQuizOpen} onClose={() => setIsQuizOpen(false)} />
+      {isQuizOpen ? (
+        <Suspense fallback={null}>
+          <AiMatchmakerModal isOpen={isQuizOpen} onClose={() => setIsQuizOpen(false)} />
+        </Suspense>
+      ) : null}
     </div>
   );
 }

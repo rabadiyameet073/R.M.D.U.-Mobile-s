@@ -23,6 +23,12 @@
     <link rel="icon" type="image/png" href="/media/logo.png" />
     <link rel="apple-touch-icon" href="/media/logo.png" />
 
+    <!-- Preconnect and preload above-the-fold assets so frame 0 renders immediately. -->
+    <link rel="preconnect" href="https://lyoupcrbcloxjpgstzqh.supabase.co" crossorigin />
+    <link rel="preload" as="image" href="/media/logo.png" fetchpriority="high" />
+    <link rel="preload" as="image" href="/media/logo_2_bg_fornav.png" />
+    <link rel="preload" as="image" href="/media/posters/bgv5.webp" fetchpriority="high" />
+
     <meta property="og:site_name" content="RMDU Mobiles" />
     <meta property="og:type" content="website" />
     <meta property="og:title" content="RMDU Mobiles — Find the right phone, not the newest one" />
@@ -56,8 +62,23 @@
       }
     </script>
   </head>
-  <body>
-    <div id="root"></div>
+  <body style="margin:0;background:#000">
+    <div id="root">
+      <div
+        class="preloader"
+        style="position:fixed;inset:0;z-index:10000;background:#000;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1.5rem"
+        aria-label="Loading RMDU Mobiles"
+      >
+        <img
+          src="/media/logo.png"
+          alt="RMDU Mobiles"
+          width="500"
+          height="500"
+          style="max-width:clamp(120px,20vw,200px);width:auto;height:auto;object-fit:contain"
+        />
+        <div style="width:120px;height:1px;background:rgba(255,255,255,0.2)"></div>
+      </div>
+    </div>
     <script type="module" src="/src/main.jsx"></script>
   </body>
 </html>

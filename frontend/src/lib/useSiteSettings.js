@@ -40,10 +40,15 @@ export function primeSiteSettings(settings) {
   }
 }
 
-export function useSiteSettings() {
-  const [state, setState] = useState(() => ({ settings: cached || {}, loading: !cached, error: null }));
+export function useSiteSettings({ skip = false } = {}) {
+  const [state, setState] = useState(() => ({
+    settings: cached || {},
+    loading: !cached && !skip,
+    error: null,
+  }));
 
   useEffect(() => {
+    if (skip) return undefined;
     if (cached) {
       setState({ settings: cached, loading: false, error: null });
       return undefined;
@@ -55,7 +60,7 @@ export function useSiteSettings() {
     return () => {
       active = false;
     };
-  }, []);
+  }, [skip]);
 
   return state;
 }

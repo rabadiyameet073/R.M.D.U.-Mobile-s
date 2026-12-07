@@ -19,6 +19,7 @@ import react from '@vitejs/plugin-react'
  * from `public/_headers`.
  */
 const PRODUCTION_CACHE = [
+  { test: /^\/sw\.js$/, header: 'public, max-age=0, must-revalidate' },
   { test: /^\/assets\//, header: 'public, max-age=31536000, immutable' },
   { test: /^\/media\//, header: 'public, max-age=2592000, stale-while-revalidate=86400' },
 ]
@@ -48,6 +49,18 @@ export default defineConfig({
       configurePreviewServer: cacheHeaders(PRODUCTION_CACHE),
     },
   ],
+  build: {
+    cssCodeSplit: true,
+    rollupOptions: {
+      output: {
+        manualChunks: {
+          'vendor-react': ['react', 'react-dom'],
+          'vendor-gsap': ['gsap'],
+          'vendor-icons': ['lucide-react'],
+        },
+      },
+    },
+  },
   server: {
     port: 5100,
     strictPort: true, // Forces Vite to always use 5100 (fails if 5100 is unavailable instead of changing port)

@@ -44,12 +44,16 @@ export default function HomeFooter({
   logoImg = defaultLogo,
   showFeatures = true,
   settings: propSettings,
+  waitForParent = false,
 }) {
-  const { data: apiCategories } = useApi(!propCategories || !propCategories.length ? '/categories' : null);
+  const hasPropSettings = Boolean(propSettings && Object.keys(propSettings).length);
+  const { data: apiCategories } = useApi(
+    waitForParent || (propCategories && propCategories.length) ? null : '/categories',
+  );
   const categories = (propCategories && propCategories.length ? propCategories : apiCategories) || [];
 
-  const fetched = useSiteSettings();
-  const settings = propSettings && Object.keys(propSettings).length ? propSettings : fetched.settings;
+  const fetched = useSiteSettings({ skip: waitForParent || hasPropSettings });
+  const settings = hasPropSettings ? propSettings : fetched.settings;
   const site = settings.site || {};
   const footer = settings.footer || {};
 
@@ -72,7 +76,15 @@ export default function HomeFooter({
 
       <div className="footer-logo-section">
         <a href="/" style={{ display: 'inline-block' }} aria-label={`${site.name || ''} Home`}>
-          <img src={logoImg || defaultLogo} alt={site.name || ''} className="footer-logo" />
+          <img
+            src={logoImg || defaultLogo}
+            alt={site.name || ''}
+            width="500"
+            height="500"
+            loading="lazy"
+            decoding="async"
+            className="footer-logo"
+          />
         </a>
         {site.footer_tagline ? <p className="footer-tagline">{site.footer_tagline}</p> : null}
       </div>

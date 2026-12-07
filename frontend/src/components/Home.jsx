@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { Suspense, lazy, useEffect, useRef, useState } from 'react';
 import gsap from 'gsap';
 import { ScrollTrigger } from 'gsap/ScrollTrigger';
 import { Sparkles } from 'lucide-react';
@@ -12,12 +12,14 @@ import DynamicPhoneSection from './sections/DynamicPhoneSection';
 import HomeFooter from './home/HomeFooter';
 import { CustomCursor, HomeNavbar, HomeSidebar, Preloader, SectionDots } from './home/HomeChrome';
 import LazyVideo from './LazyVideo';
-import AiMatchmakerModal from './quiz/AiMatchmakerModal';
 import { categoryHref, searchHref } from '../lib/api';
+
+const AiMatchmakerModal = lazy(() => import('./quiz/AiMatchmakerModal'));
 import { useDocumentHead, websiteJsonLd } from '../lib/head';
 import { navigate } from '../lib/router';
 import { useApi } from '../lib/useApi';
 import { iconFor } from '../lib/icons';
+import { warmMediaAssets } from '../lib/mediaPreloader';
 import { primeSiteSettings } from '../lib/useSiteSettings';
 
 gsap.registerPlugin(ScrollTrigger);
@@ -65,6 +67,37 @@ export default function Home() {
   const categories = home?.categories || [];
   const featured = home?.featured || [];
   const stats = home?.stats || {};
+
+  /* Progressively warm every storefront video, category clip, and WebP poster
+   * as soon as `/site/home` supplies the live URLs, so scrolling or switching
+   * to any category page plays on frame 0 with no black buffer flash. */
+  useEffect(() => {
+    if (!home) return;
+    const priorityVideos = [media.hero].filter(Boolean);
+    const backgroundVideos = [
+      media.problem,
+      media.collection,
+      media.trust,
+      media.offers,
+      media.search,
+      ...categories.map((category) => category.hero_video_url),
+    ].filter(Boolean);
+    const extraImages = categories.map((category) => category.cover_image_url).filter(Boolean);
+    warmMediaAssets(backgroundVideos, { priorityVideos, extraImages });
+  }, [home]);
+
+  /* Idle-prefetch the AI advisor overlay chunk (never AdminApp). */
+  useEffect(() => {
+    const loadAdvisor = () => {
+      import('./advisor/AdvisorLauncher').catch(() => {});
+    };
+    if (typeof window.requestIdleCallback === 'function') {
+      const id = window.requestIdleCallback(loadAdvisor, { timeout: 2500 });
+      return () => window.cancelIdleCallback(id);
+    }
+    const timer = window.setTimeout(loadAdvisor, 1200);
+    return () => window.clearTimeout(timer);
+  }, []);
 
   /* The shell is one document for every route, so the home page has to claim its
    * own title, description and structured data or a deep link inherits them. */
@@ -117,7 +150,7 @@ export default function Home() {
           { y: 0, opacity: 1, duration: 0.6, ease: 'power2.out' },
           '-=0.3'
         )
-        .to({}, { duration: 1.0 });
+        .to({}, { duration: 0.45 });
 
       introTL.add(() => {
         header.style.visibility = 'hidden';
@@ -245,11 +278,11 @@ export default function Home() {
     }
 
     /* ── Header Scroll Effect — RR shrink on scroll ── */
+    const onScroll = () => {
+      if (header) header.classList.toggle('scrolled', window.scrollY > 50);
+    };
     if (header) {
-      const onScroll = () => {
-        header.classList.toggle('scrolled', window.scrollY > 50);
-      };
-      window.addEventListener('scroll', onScroll);
+      window.addEventListener('scroll', onScroll, { passive: true });
     }
 
     /* ── Section Dots — Active state tracking ── */
@@ -388,6 +421,7 @@ export default function Home() {
       clearTimeout(forceNavbarVisibleTimer);
       document.removeEventListener('intro-start', playIntro);
       clearTimeout(fallbackTimer);
+      window.removeEventListener('scroll', onScroll);
       window.removeEventListener('resize', setActiveDotFromViewport);
       if (window.__rmduCursorCleanup) window.__rmduCursorCleanup();
       ScrollTrigger.getAll().forEach((t) => t.kill());
@@ -722,6 +756,10 @@ export default function Home() {
         <DynamicPhoneSection
           id="smartphones"
           showHeader={false}
+          initialCategories={home ? categories : null}
+          initialBrands={home ? home.brands || [] : null}
+          initialTotalDevices={typeof stats.devices === 'number' ? stats.devices : null}
+          waitForParent={homeLoading && !home}
         />
 
 
@@ -798,8 +836,17 @@ export default function Home() {
 
       </main>
 
-      <HomeFooter categories={categories} logoImg={logoImg} settings={siteSettings} />
-      <AiMatchmakerModal isOpen={isQuizOpen} onClose={() => setIsQuizOpen(false)} />
+      <HomeFooter
+        categories={categories}
+        logoImg={logoImg}
+        settings={siteSettings}
+        waitForParent={homeLoading && !home}
+      />
+      {isQuizOpen ? (
+        <Suspense fallback={null}>
+          <AiMatchmakerModal isOpen={isQuizOpen} onClose={() => setIsQuizOpen(false)} />
+        </Suspense>
+      ) : null}
     </>
   );
 }

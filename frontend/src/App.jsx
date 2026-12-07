@@ -1,28 +1,75 @@
 import React, { Suspense, useEffect, lazy } from 'react';
 
-import CategoryPage from './components/CategoryPage';
-import DevicePage from './components/DevicePage';
 import ErrorBoundary from './components/ErrorBoundary';
 import Home from './components/Home';
-import SearchPage from './components/SearchPage';
 import SiteNav from './components/SiteNav';
 import HomeFooter from './components/home/HomeFooter';
 import ComparisonDrawer from './components/compare/ComparisonDrawer';
-import ComparisonModal from './components/compare/ComparisonModal';
-import { CompareProvider } from './lib/useCompare';
+import { CompareProvider, useCompare } from './lib/useCompare';
 import { useDocumentHead } from './lib/head';
-import { useRoute, useScrollToTopOnRouteChange } from './lib/router';
+import {
+  registerRoutePrefetcher,
+  useRoute,
+  useScrollToTopOnRouteChange,
+} from './lib/router';
+import { prefetchApi } from './lib/useApi';
 
 /**
- * The console is only reachable by typing `/admin` and is never linked from the
- * storefront, so shipping it in the same chunk made every visitor download code
- * they cannot use. Loading it on demand keeps the storefront bundle small.
+ * Route-level code splitting: only the Home storefront is bundled up front.
+ * Secondary pages, overlays, and the `/admin` console download on demand (and
+ * storefront routes prefetch their chunk + API payload on link hover/focus,
+ * matching Next.js `<Link prefetch>` feel in a Vite SPA).
  */
+const loadCategoryPage = () => import('./components/CategoryPage');
+const loadDevicePage = () => import('./components/DevicePage');
+const loadSearchPage = () => import('./components/SearchPage');
+const loadAccountPage = () => import('./components/AccountPage');
+const loadComparePage = () => import('./components/ComparePage');
+const loadCardPage = () => import('./components/CardPage');
+
 const AdminApp = lazy(() => import('./admin/AdminApp'));
 const AdvisorLauncher = lazy(() => import('./components/advisor/AdvisorLauncher'));
-const AccountPage = lazy(() => import('./components/AccountPage'));
-const ComparePage = lazy(() => import('./components/ComparePage'));
-const CardPage = lazy(() => import('./components/CardPage'));
+const ComparisonModal = lazy(() => import('./components/compare/ComparisonModal'));
+const CategoryPage = lazy(loadCategoryPage);
+const DevicePage = lazy(loadDevicePage);
+const SearchPage = lazy(loadSearchPage);
+const AccountPage = lazy(loadAccountPage);
+const ComparePage = lazy(loadComparePage);
+const CardPage = lazy(loadCardPage);
+
+registerRoutePrefetcher((target) => {
+  if (!target) return;
+  if (target.kind === 'category' && target.slug) {
+    loadCategoryPage();
+    prefetchApi(`/site/categories/${encodeURIComponent(target.slug)}`);
+  } else if (target.kind === 'device' && target.identifier) {
+    loadDevicePage();
+    prefetchApi(`/devices/${encodeURIComponent(target.identifier)}`);
+  } else if (target.kind === 'search') {
+    loadSearchPage();
+  } else if (target.kind === 'account') {
+    loadAccountPage();
+  } else if (target.kind === 'compare') {
+    loadComparePage();
+  } else if (target.kind === 'card') {
+    loadCardPage();
+  }
+});
+
+/** Mount the heavy comparison modal chunk only after the user opens it. */
+function CompareOverlays() {
+  const { isCompareModalOpen } = useCompare();
+  return (
+    <>
+      <ComparisonDrawer />
+      {isCompareModalOpen ? (
+        <Suspense fallback={null}>
+          <ComparisonModal />
+        </Suspense>
+      ) : null}
+    </>
+  );
+}
 
 /**
  * Route dispatch.
@@ -76,13 +123,25 @@ function App() {
       );
     }
     if (route.kind === 'search') {
-      return <SearchPage initialQuery={route.query} />;
+      return (
+        <Suspense fallback={<PageSplash />}>
+          <SearchPage initialQuery={route.query} />
+        </Suspense>
+      );
     }
     if (route.kind === 'device') {
-      return <DevicePage identifier={route.identifier} />;
+      return (
+        <Suspense fallback={<PageSplash />}>
+          <DevicePage identifier={route.identifier} />
+        </Suspense>
+      );
     }
     if (route.kind === 'category') {
-      return <CategoryPage slug={route.slug} />;
+      return (
+        <Suspense fallback={<PageSplash />}>
+          <CategoryPage slug={route.slug} />
+        </Suspense>
+      );
     }
     if (route.kind === 'not_found') {
       return <NotFound />;
@@ -97,8 +156,7 @@ function App() {
       <ErrorBoundary resetKey={routeKey}>{renderPublicView()}</ErrorBoundary>
       {/* Overlays fail silently on their own; they must never take the page down. */}
       <ErrorBoundary silent resetKey={routeKey}>
-        <ComparisonDrawer />
-        <ComparisonModal />
+        <CompareOverlays />
       </ErrorBoundary>
       <ErrorBoundary silent>
         <Suspense fallback={null}>

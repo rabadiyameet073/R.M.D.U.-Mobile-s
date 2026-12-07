@@ -165,10 +165,17 @@ function isInternalHref(anchor) {
 }
 
 let installed = false;
+let routePrefetcher = null;
+const prefetchedPaths = new Set();
+
+/** Register a callback invoked when the user hovers/focuses an internal link. */
+export function registerRoutePrefetcher(fn) {
+  routePrefetcher = fn;
+}
 
 /**
  * Install the one-time browser wiring: legacy-hash rewrite, same-origin link
- * interception and scroll restoration. Called from `main.jsx` before render.
+ * interception, hover/focus route prefetching, and scroll restoration.
  */
 export function installRouter() {
   redirectLegacyHash();
@@ -183,6 +190,24 @@ export function installRouter() {
     event.preventDefault();
     navigate(`${url.pathname}${url.search}`);
   });
+
+  // React SPA equivalent of Next.js `<Link prefetch>`: warm the target route's
+  // lazy JS chunk and API payload on pointer hover or keyboard focus.
+  const onLinkIntent = (event) => {
+    if (!routePrefetcher) return;
+    const anchor = event.target instanceof Element ? event.target.closest('a') : null;
+    if (!anchor || !isInternalHref(anchor)) return;
+    const url = new URL(anchor.href, window.location.origin);
+    if (url.pathname === window.location.pathname || prefetchedPaths.has(url.pathname)) return;
+    prefetchedPaths.add(url.pathname);
+    try {
+      routePrefetcher(parseRoute(url.pathname));
+    } catch {
+      // Prefetching is best-effort only.
+    }
+  };
+  document.addEventListener('pointerenter', onLinkIntent, { capture: true, passive: true });
+  document.addEventListener('focusin', onLinkIntent, { capture: true, passive: true });
 }
 
 /** Current route, re-rendered on pushState, back and forward. */

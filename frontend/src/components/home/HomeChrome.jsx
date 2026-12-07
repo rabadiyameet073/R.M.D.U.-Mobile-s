@@ -16,7 +16,15 @@ import React from 'react';
 export function Preloader({ containerRef, logoRef, barRef, tagRef, logoImg, tagline }) {
   return (
     <div className="preloader" id="preloader" ref={containerRef}>
-      <img src={logoImg} alt="RMDU" className="preloader-logo-img" id="preloader-logo" ref={logoRef} />
+      <img
+        src={logoImg}
+        alt="RMDU"
+        width="500"
+        height="500"
+        className="preloader-logo-img"
+        id="preloader-logo"
+        ref={logoRef}
+      />
       <div className="preloader-bar" id="preloader-bar" ref={barRef}></div>
       <p className="preloader-tagline" id="preloader-tagline" ref={tagRef}>
         {tagline}

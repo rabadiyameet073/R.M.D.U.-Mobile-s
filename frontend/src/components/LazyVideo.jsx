@@ -20,8 +20,10 @@
 
 import React, { useEffect, useRef } from 'react';
 
-/** Start loading one screen early so a section is already running on arrival. */
-const LOAD_MARGIN = '600px 0px';
+import { posterUrlForVideo } from '../lib/mediaPreloader';
+
+/** Start decoding two screens early so sections and cards are already on frame 0 on arrival. */
+const LOAD_MARGIN = '1200px 0px';
 
 function prefersReducedMotion() {
   return (
@@ -34,6 +36,7 @@ function prefersReducedMotion() {
 export default function LazyVideo({ src, className, poster, priority = false, ...rest }) {
   const videoRef = useRef(null);
   const attachedRef = useRef(false);
+  const resolvedPoster = poster || posterUrlForVideo(src) || undefined;
 
   useEffect(() => {
     const video = videoRef.current;
@@ -43,6 +46,11 @@ export default function LazyVideo({ src, className, poster, priority = false, ..
      * the attachment flag has to forget the previous clip. */
     attachedRef.current = false;
     video.muted = true;
+    if (priority) {
+      video.setAttribute('fetchpriority', 'high');
+    } else {
+      video.removeAttribute('fetchpriority');
+    }
 
     const reduced = prefersReducedMotion();
 
@@ -100,8 +108,8 @@ export default function LazyVideo({ src, className, poster, priority = false, ..
     <video
       ref={videoRef}
       className={className}
-      poster={poster || undefined}
-      preload="none"
+      poster={resolvedPoster}
+      preload={priority ? 'auto' : 'none'}
       loop
       muted
       playsInline

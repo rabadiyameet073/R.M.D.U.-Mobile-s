@@ -76,7 +76,9 @@ async function parseResponse(response) {
   return data;
 }
 
-async function request(method, path, { params, body, signal, headers = {} } = {}) {
+const DEFAULT_TIMEOUT_MS = 12000;
+
+async function request(method, path, { params, body, signal, headers = {}, timeoutMs = DEFAULT_TIMEOUT_MS } = {}) {
   const url = `${API_BASE}${path}${buildQuery(params)}`;
   const reqHeaders = await authHeaders({
     Accept: 'application/json',
@@ -84,21 +86,40 @@ async function request(method, path, { params, body, signal, headers = {} } = {}
     ...headers,
   });
 
+  // Never let a hung upstream stall the page indefinitely (preserves caller aborts).
+  const controller = new AbortController();
+  let timedOut = false;
+  const onCallerAbort = () => controller.abort();
+  if (signal) {
+    if (signal.aborted) controller.abort();
+    else signal.addEventListener('abort', onCallerAbort, { once: true });
+  }
+  const timer = setTimeout(() => {
+    timedOut = true;
+    controller.abort();
+  }, timeoutMs);
+
   let response;
   try {
     response = await fetch(url, {
       method,
-      signal,
+      signal: controller.signal,
       headers: reqHeaders,
       body: body === undefined ? undefined : JSON.stringify(body),
     });
   } catch (error) {
-    if (error.name === 'AbortError') throw error;
-    throw new ApiError('The catalog service is unreachable.', {
-      status: 0,
-      code: 'network_error',
-      details: { cause: String(error) },
-    });
+    if (error.name === 'AbortError' && !timedOut) throw error;
+    throw new ApiError(
+      timedOut ? 'The catalog service took too long to respond.' : 'The catalog service is unreachable.',
+      {
+        status: 0,
+        code: timedOut ? 'timeout' : 'network_error',
+        details: { cause: String(error) },
+      },
+    );
+  } finally {
+    clearTimeout(timer);
+    if (signal) signal.removeEventListener('abort', onCallerAbort);
   }
 
   return parseResponse(response);

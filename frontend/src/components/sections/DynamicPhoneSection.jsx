@@ -75,6 +75,10 @@ export default function DynamicPhoneSection({
   initialCategory = 'all',
   showHeader = false,
   onOpenQuiz,
+  initialCategories = null,
+  initialBrands = null,
+  initialTotalDevices = null,
+  waitForParent = false,
 }) {
   const [activeCategory, setActiveCategory] = useState(initialCategory);
   const [activeTier, setActiveTier] = useState('all');
@@ -94,10 +98,25 @@ export default function DynamicPhoneSection({
 
   const debouncedSearch = useDebounced(searchQuery.trim(), SEARCH_DEBOUNCE_MS);
 
-  /* Tabs, counts and brands are rows in the database, not constants. */
-  const { data: categoryRows } = useApi('/categories');
-  const { data: brandRows } = useApi('/brands');
-  const { data: catalogueTotal } = useApi('/devices', { params: { page_size: 1 } });
+  /* Tabs, counts and brands are rows in the database, not constants.
+   * When the parent (`Home`) already received them via `/site/home`, reuse them
+   * instead of issuing duplicate requests on mount. */
+  const skipCategories = waitForParent || Array.isArray(initialCategories);
+  const skipBrands = waitForParent || Array.isArray(initialBrands);
+  const skipTotal = waitForParent || typeof initialTotalDevices === 'number';
+  const { data: fetchedCategories } = useApi('/categories', { skip: skipCategories });
+  const { data: fetchedBrands } = useApi('/brands', { skip: skipBrands });
+  const { data: fetchedTotal } = useApi('/devices', {
+    params: { page_size: 1 },
+    skip: skipTotal,
+  });
+
+  const categoryRows = Array.isArray(initialCategories) ? initialCategories : fetchedCategories;
+  const brandRows = Array.isArray(initialBrands) ? initialBrands : fetchedBrands;
+  const allDeviceCount =
+    typeof initialTotalDevices === 'number'
+      ? initialTotalDevices
+      : fetchedTotal?.meta?.total;
 
   const categoryTabs = useMemo(() => [ALL_TAB, ...(categoryRows || [])], [categoryRows]);
   const brandNames = useMemo(
@@ -109,7 +128,7 @@ export default function DynamicPhoneSection({
   const accentColor = currentCategoryObj.color_hex || DEFAULT_ACCENT;
   /* Price bands are the shared `budget_tiers` setting (same as quiz + advisor),
    * sent to the API as `min_price` / `max_price`. */
-  const { settings } = useSiteSettings();
+  const { settings } = useSiteSettings({ skip: waitForParent });
   const tierOptions = useMemo(() => budgetTiers(settings, { withAll: true }), [settings]);
   const tier = tierOptions.find((item) => item.id === activeTier) || tierOptions[0];
 
@@ -219,7 +238,7 @@ export default function DynamicPhoneSection({
         <div className="dynamic-category-nav" role="tablist" aria-label="Smartphone Categories">
           {categoryTabs.map((cat) => {
             const isActive = activeCategory === cat.slug;
-            const count = cat.slug === 'all' ? catalogueTotal?.meta?.total : cat.device_count;
+            const count = cat.slug === 'all' ? allDeviceCount : cat.device_count;
             return (
               <button
                 key={cat.id}

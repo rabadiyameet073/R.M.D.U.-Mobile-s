@@ -94,9 +94,30 @@ export function isSupabaseConfigured() {
   );
 }
 
+/**
+ * Fast synchronous check for an existing Supabase Auth session in localStorage.
+ * Prevents anonymous storefront visitors from downloading the ~228 KB
+ * `@supabase/supabase-js` SDK just to discover there is no active session.
+ */
+function hasStoredSupabaseSession() {
+  if (typeof window === 'undefined' || !window.localStorage) return false;
+  try {
+    for (let i = 0; i < window.localStorage.length; i += 1) {
+      const key = window.localStorage.key(i);
+      if (key && /^sb-.*-auth-token$/.test(key)) {
+        const raw = window.localStorage.getItem(key);
+        if (raw && raw !== 'null' && raw !== '{}') return true;
+      }
+    }
+  } catch {
+    return false;
+  }
+  return false;
+}
+
 /** Current Supabase access token, or null when unconfigured / signed out. */
 export async function getAccessToken() {
-  if (!isSupabaseConfigured()) return null;
+  if (!isSupabaseConfigured() || !hasStoredSupabaseSession()) return null;
   try {
     const supabase = await getSupabase();
     const {
