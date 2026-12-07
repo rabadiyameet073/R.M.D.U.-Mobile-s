@@ -16,7 +16,9 @@ import { Search, ChevronDown } from 'lucide-react';
 import { categoryHref } from '../lib/api';
 import { useApi } from '../lib/useApi';
 import { useSiteSettings } from '../lib/useSiteSettings';
+import { LogoSlicer } from './home/HomeChrome';
 import logoImg from '/media/logo.png';
+import logo2Img from '/media/logo_2_bg_fornav.png';
 
 export default function SiteNav({ action }) {
   /* Menu entries after the categories, and the drawer note, are the `nav`
@@ -27,7 +29,19 @@ export default function SiteNav({ action }) {
 
   const [isMenuOpen, setIsMenuOpen] = useState(false);
   const [isDropdownOpen, setIsDropdownOpen] = useState(false);
+  const [isScrolled, setIsScrolled] = useState(
+    () => typeof window !== 'undefined' && window.scrollY > 50,
+  );
   const dropdownRef = useRef(null);
+
+  /* Mirror the homepage sticky navbar threshold so the bar shrinks into
+   * frosted glass and triggers the 5-slice logo morph identically everywhere. */
+  useEffect(() => {
+    const onScroll = () => setIsScrolled(window.scrollY > 50);
+    onScroll();
+    window.addEventListener('scroll', onScroll, { passive: true });
+    return () => window.removeEventListener('scroll', onScroll);
+  }, []);
 
   /* Live categories only: while they load (or if the API is down) the menu
    * simply lists none, rather than links to pages that may not exist. */
@@ -68,7 +82,7 @@ export default function SiteNav({ action }) {
 
   return (
     <>
-      <header className="category-nav">
+      <header className={`category-nav${isScrolled ? ' scrolled' : ''}`}>
         {/* Left: Menu Drawer & Home */}
         <div className="site-nav-left">
           <button
@@ -91,10 +105,10 @@ export default function SiteNav({ action }) {
           </a>
         </div>
 
-        {/* Center: Clickable RMDU Logo */}
+        {/* Center: Clickable RMDU Animated Slice Logo */}
         <div className="site-nav-center">
           <a href="/" className="site-nav-logo-link" aria-label="RMDU Mobiles Home">
-            <img src={logoImg} alt="RMDU Mobiles" className="category-nav-logo" />
+            <LogoSlicer logoImg={logoImg} logo2Img={logo2Img} />
           </a>
         </div>
 

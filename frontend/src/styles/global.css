@@ -869,27 +869,54 @@ body[data-page='home'] .rrmc-carousel-nav-item button {
 }
 
 /* ── SCROLLED STATES ── */
-.rr-navbar.scrolled .logo-slicer {
+.rr-navbar.scrolled .logo-slicer,
+.category-nav.scrolled .logo-slicer {
   width: 124px;
   height: 54px;
 }
 
-.rr-navbar.scrolled .primary-slice {
+.rr-navbar.scrolled .primary-slice,
+.category-nav.scrolled .primary-slice {
   opacity: 0;
   filter: blur(4px);
   transform: translateX(calc(120px * var(--slide-dir)));
 }
 
-.rr-navbar.scrolled .secondary-slice {
+.rr-navbar.scrolled .secondary-slice,
+.category-nav.scrolled .secondary-slice {
   opacity: 1;
   transform: translateX(0);
   filter: blur(0);
 }
 
 /* Hover fx */
-.nav-center:hover .logo-slicer {
+.nav-center:hover .logo-slicer,
+.site-nav-logo-link:hover .logo-slicer {
   transform: scale(1.06);
   filter: drop-shadow(0 0 15px rgba(201, 169, 110, 0.4));
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .rr-navbar,
+  .category-nav,
+  .rr-navbar::after,
+  .category-nav::after,
+  .logo-slicer,
+  .logo-slice {
+    transition-duration: 0.01ms !important;
+    transition-delay: 0s !important;
+  }
+
+  .rr-navbar.scrolled .primary-slice,
+  .category-nav.scrolled .primary-slice {
+    transform: none;
+    filter: none;
+  }
+
+  .secondary-slice {
+    transform: none;
+    filter: none;
+  }
 }
 
 @media (max-width: 768px) {
@@ -1886,15 +1913,53 @@ body[data-page='home'] .rrmc-carousel-nav-item button {
   top: 0;
   left: 0;
   width: 100%;
+  height: 90px;
   z-index: 1100;
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 18px 24px;
-  background: var(--category-nav-bg, linear-gradient(to bottom, rgba(0, 0, 0, 0.85), rgba(0, 0, 0, 0.35)));
+  --nav-content-inset: clamp(20px, 3vw, 36px);
+  --nav-border-inset: var(--nav-content-inset);
+  padding: 0 var(--nav-content-inset);
+  background: transparent;
+  transition: background 1.2s cubic-bezier(0.8, 0, 0.2, 1), height 1.2s cubic-bezier(0.8, 0, 0.2, 1), padding 1.2s cubic-bezier(0.8, 0, 0.2, 1), border-color 1.2s cubic-bezier(0.8, 0, 0.2, 1);
+  border-bottom: none;
+}
+
+.category-nav::after {
+  content: '';
+  position: absolute;
+  left: var(--nav-border-inset);
+  right: var(--nav-border-inset);
+  bottom: 0;
+  height: 1px;
+  background: linear-gradient(90deg,
+      rgba(255, 255, 255, 0.22) 0%,
+      rgba(255, 255, 255, 0.5) 50%,
+      rgba(255, 255, 255, 0.22) 100%);
+  pointer-events: none;
+  box-shadow: 0 0 10px rgba(255, 255, 255, 0.08);
+  opacity: 0.78;
+  transition: opacity 0.35s ease, box-shadow 0.35s ease;
+}
+
+.category-nav.scrolled {
+  background: var(--category-nav-bg, linear-gradient(to bottom, rgba(0, 0, 0, 0.95) 0%, rgba(0, 0, 0, 0.6) 100%));
   backdrop-filter: blur(10px);
   -webkit-backdrop-filter: blur(10px);
-  border-bottom: 1px solid var(--category-nav-border, rgba(255, 255, 255, 0.14));
+  height: 70px;
+  --nav-content-inset: clamp(16px, 2.5vw, 30px);
+  border-bottom: 1px solid var(--category-nav-border, transparent);
+}
+
+.category-nav.scrolled::after {
+  opacity: 0;
+}
+
+.category-nav.scrolled .site-nav-btn {
+  padding: 7px 13px;
+  font-size: 0.6rem;
+  letter-spacing: 0.2em;
 }
 
 .category-nav-logo {
@@ -1940,12 +2005,8 @@ body[data-page='home'] .rrmc-carousel-nav-item button {
 .site-nav-logo-link {
   display: flex;
   align-items: center;
-  transition: transform 0.3s cubic-bezier(0.16, 1, 0.3, 1), filter 0.3s ease;
-}
-
-.site-nav-logo-link:hover {
-  transform: scale(1.04);
-  filter: drop-shadow(0 0 10px rgba(217, 119, 6, 0.4));
+  justify-content: center;
+  height: 100%;
 }
 
 .site-nav-right {
@@ -2095,7 +2156,25 @@ body[data-page='home'] .rrmc-carousel-nav-item button {
   }
 
   .category-nav {
-    padding: 12px 16px;
+    --nav-content-inset: 16px;
+    --nav-border-inset: 16px;
+    height: 65px;
+    padding: 0 var(--nav-content-inset);
+  }
+
+  .category-nav.scrolled {
+    --nav-content-inset: 14px;
+    height: 58px;
+  }
+
+  .category-nav .logo-slicer {
+    width: 108px;
+    height: 46px;
+  }
+
+  .category-nav.scrolled .logo-slicer {
+    width: 96px;
+    height: 42px;
   }
 
   .category-nav-logo {
@@ -2264,7 +2343,24 @@ body[data-page='home'] .rrmc-carousel-nav-item button {
   }
 
   .category-nav {
-    padding: 14px 12px;
+    --nav-content-inset: 12px;
+    --nav-border-inset: 12px;
+    height: 65px;
+    padding: 0 var(--nav-content-inset);
+  }
+
+  .category-nav.scrolled {
+    height: 58px;
+  }
+
+  .category-nav .logo-slicer {
+    width: 98px;
+    height: 42px;
+  }
+
+  .category-nav.scrolled .logo-slicer {
+    width: 88px;
+    height: 38px;
   }
 
   .category-nav-logo {

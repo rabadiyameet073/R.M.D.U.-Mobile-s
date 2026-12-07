@@ -70,6 +70,19 @@ function LogoSlice({ index, image, variant }) {
   );
 }
 
+export function LogoSlicer({ logoImg, logo2Img, containerRef }) {
+  return (
+    <div className="logo-slicer" ref={containerRef}>
+      {[0, 1, 2, 3, 4].map((i) => (
+        <LogoSlice key={`p-${i}`} index={i} image={logoImg} variant="primary" />
+      ))}
+      {[0, 1, 2, 3, 4].map((i) => (
+        <LogoSlice key={`s-${i}`} index={i} image={logo2Img} variant="secondary" />
+      ))}
+    </div>
+  );
+}
+
 export function HomeNavbar({
   headerRef,
   menuTextRef,
@@ -106,14 +119,7 @@ export function HomeNavbar({
 
       {/* Center: Logos */}
       <div className="nav-center" style={{ cursor: 'pointer' }} onClick={onHome}>
-        <div className="logo-slicer" ref={navLogoImgRef}>
-          {[0, 1, 2, 3, 4].map((i) => (
-            <LogoSlice key={`p-${i}`} index={i} image={logoImg} variant="primary" />
-          ))}
-          {[0, 1, 2, 3, 4].map((i) => (
-            <LogoSlice key={`s-${i}`} index={i} image={logo2Img} variant="secondary" />
-          ))}
-        </div>
+        <LogoSlicer logoImg={logoImg} logo2Img={logo2Img} containerRef={navLogoImgRef} />
       </div>
 
       {/* Right: Animated Search */}
