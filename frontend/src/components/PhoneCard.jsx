@@ -81,9 +81,11 @@ export default function PhoneCard({ device, rank = null, secondaryScore = null, 
               onError={() => setImageFailed(true)}
             />
           ) : (
-            <span className="phone-card-media-fallback" aria-hidden="true">
-              {initials(device.name)}
-            </span>
+            <div className="lux-card-plaque" aria-hidden="true">
+              <span className="lux-card-plaque-frame" />
+              <span className="phone-card-media-fallback">{initials(device.name)}</span>
+              <span className="lux-card-plaque-brand">{device.brand_name || 'RMDU'}</span>
+            </div>
           )}
 
           {rank ? <span className="phone-card-rank">#{rank}</span> : null}

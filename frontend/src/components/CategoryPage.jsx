@@ -98,6 +98,7 @@ export default function CategoryPage({ slug }) {
                   src={data.hero_video_url}
                   poster={data?.cover_image_url}
                   priority
+                  continuous
                 />
               ) : data?.cover_image_url ? (
                 <img className="section-video" src={data.cover_image_url} alt="" aria-hidden="true" />
@@ -165,9 +166,10 @@ export default function CategoryPage({ slug }) {
             </section>
           ) : null}
 
-          {/* ── Single Master Component Re-rendered for this category ── */}
+          {/* ── Single Category Collection (Price filter top-right only) ── */}
           <DynamicPhoneSection
             initialCategory={slug}
+            categoryName={data?.name}
             showHeader={false}
           />
         </>

@@ -628,7 +628,7 @@ export default function Home() {
     ...categories.slice(0, 6).map((category) => ({
       label: category.name,
       href: categoryHref(category),
-      tag: category.device_count ? `${category.device_count} devices` : 'Guide',
+      tag: category.slug?.replace(/-/g, ' ') || 'Curated Guide',
     })),
     ...(Array.isArray(navCopy.links) ? navCopy.links : []),
   ];

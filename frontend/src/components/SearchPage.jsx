@@ -83,13 +83,13 @@ export default function SearchPage({ initialQuery = '' }) {
       {/* ── Exact Cinematic Hero Section matching Home Page with Relative Search Title ── */}
       <section className="section hero-section search-hero-exact" id="hero" style={{ minHeight: '65vh' }}>
         <div className="hero-bg">
-          <LazyVideo className="section-video" src={settings.media?.search} priority />
+          <LazyVideo className="section-video" src={settings.media?.search} priority continuous />
         </div>
         <div className="section-overlay hero-gradient" />
 
         <div className="hero-content" style={{ maxWidth: '840px', width: '100%' }}>
           <p className="hero-subtitle">
-            LIVE SEARCH{typeof meta?.total === 'number' ? ` · ${meta.total} ${query ? 'MATCHES' : 'SMARTPHONES'}` : ''}
+            LIVE SEARCH{query ? ` · ${query.toUpperCase()}` : ' · INDEPENDENT INDEX'}
           </p>
           <h1 className="hero-title hero-title--live">
             {query ? `SEARCH: ${query}` : 'FIND YOUR DEVICE'}
@@ -125,9 +125,9 @@ export default function SearchPage({ initialQuery = '' }) {
 
         <div className="search-meta">
           <span>
-            {meta
-              ? `${meta.total} ${meta.total === 1 ? 'result' : 'results'}${query ? ` for "${query}"` : ' in the catalog'}`
-              : 'Searching the live catalog…'}
+            {query
+              ? `Curated matches for "${query}"`
+              : 'Independent Smartphone Catalog'}
           </span>
           <span className="category-toolbar-group">
             {SORTS.map(([value, label]) => (

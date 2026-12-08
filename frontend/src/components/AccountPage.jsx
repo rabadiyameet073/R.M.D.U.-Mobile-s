@@ -342,7 +342,7 @@ export default function AccountPage() {
                                 {(session.devices || []).map((d) => d.name).join(' vs ') || session.id}
                               </a>
                               <p className="account-row-meta">
-                                {session.devices?.length || session.device_ids?.length || 0} devices
+                                {session.priority ? `Priority: ${session.priority}` : 'Saved comparison'}
                               </p>
                             </div>
                             <a href={compareHref(session.id)} className="lux-btn-view">

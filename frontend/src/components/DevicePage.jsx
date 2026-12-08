@@ -14,9 +14,11 @@ import DataState, { EmptyState } from './DataState';
 import Pager from './Pager';
 import PhoneCard from './PhoneCard';
 import SiteNav from './SiteNav';
+import CategoryIcon from './common/CategoryIcon';
 import HomeFooter from './home/HomeFooter';
 import { apiPost, categoryHref, formatPrice } from '../lib/api';
 import { breadcrumbJsonLd, absoluteUrl, useDocumentHead } from '../lib/head';
+import { iconFor } from '../lib/icons';
 import { useApi } from '../lib/useApi';
 import { useAuth } from '../lib/useAuth';
 import { useCompare } from '../lib/useCompare';
@@ -146,6 +148,7 @@ export default function DevicePage({ identifier }) {
   const { data, error, loading, refetch } = useApi(`/devices/${encodeURIComponent(identifier)}`);
   const { user } = useAuth();
   const [activeImage, setActiveImage] = useState(null);
+  const [brokenUrls, setBrokenUrls] = useState({});
   const [alertOpen, setAlertOpen] = useState(false);
   const [targetPrice, setTargetPrice] = useState('');
   const [alertFeedback, setAlertFeedback] = useState(null);
@@ -154,6 +157,7 @@ export default function DevicePage({ identifier }) {
 
   useEffect(() => {
     setActiveImage(null);
+    setBrokenUrls({});
     setAlertOpen(false);
     setAlertFeedback(null);
   }, [identifier]);
@@ -163,9 +167,15 @@ export default function DevicePage({ identifier }) {
     skip: !data?.id,
   });
 
+  const markBrokenUrl = (url) => {
+    if (!url) return;
+    setBrokenUrls((prev) => (prev[url] ? prev : { ...prev, [url]: true }));
+  };
+
   const notFound = error?.code === 'device_not_found';
-  const gallery = [data?.image_url, ...(data?.gallery_urls || [])].filter(Boolean);
-  const image = activeImage || gallery[0];
+  const rawGallery = [data?.image_url, ...(data?.gallery_urls || [])].filter(Boolean);
+  const gallery = rawGallery.filter((url) => !brokenUrls[url]);
+  const image = activeImage && !brokenUrls[activeImage] ? activeImage : gallery[0];
   const rows = specRows(data?.specs);
 
   /* The address a device is canonicalized on is its slug, not whatever the
@@ -220,9 +230,18 @@ export default function DevicePage({ identifier }) {
                   <div>
                     <div className="device-gallery">
                       {image ? (
-                        <img src={image} alt={data.name} />
+                        <img src={image} alt={data.name} onError={() => markBrokenUrl(image)} />
                       ) : (
-                        <span className="phone-card-media-fallback">{data.name?.slice(0, 2).toUpperCase()}</span>
+                        <div className="lux-card-plaque" aria-hidden="true">
+                          <span className="lux-card-plaque-line" />
+                          <span className="lux-card-plaque-monogram">
+                            {data.name?.slice(0, 2).toUpperCase()}
+                          </span>
+                          <span className="lux-card-plaque-brand">
+                            {data.brand?.name || 'RMDU Archive'}
+                          </span>
+                          <span className="lux-card-plaque-line" />
+                        </div>
                       )}
                     </div>
                     {gallery.length > 1 ? (
@@ -235,7 +254,7 @@ export default function DevicePage({ identifier }) {
                             onClick={() => setActiveImage(url)}
                             aria-label={`View image ${index + 1}`}
                           >
-                            <img src={url} alt="" />
+                            <img src={url} alt="" onError={() => markBrokenUrl(url)} />
                           </button>
                         ))}
                       </div>
@@ -247,22 +266,11 @@ export default function DevicePage({ identifier }) {
                     <h1 className="device-head-title">{data.name}</h1>
                     <p className="device-head-price">{formatPrice(data.price, data.currency)}</p>
 
-                    <div style={{ marginTop: '12px', marginBottom: '16px', display: 'flex', gap: '10px', flexWrap: 'wrap', alignItems: 'center' }}>
+                    <div className="device-hero-actions">
                       <button
                         type="button"
                         onClick={() => togglePin(data)}
-                        className={`button ${isDevicePinned ? 'button-pinned' : ''}`}
-                        style={{
-                          background: isDevicePinned ? '#f59e0b' : 'rgba(255, 255, 255, 0.08)',
-                          color: isDevicePinned ? '#000' : '#fff',
-                          fontWeight: 600,
-                          fontSize: '0.8rem',
-                          padding: '8px 16px',
-                          borderRadius: '0',
-                          border: isDevicePinned ? '1px solid #f59e0b' : '1px solid rgba(255, 255, 255, 0.15)',
-                          cursor: 'pointer',
-                          transition: 'all 0.2s ease',
-                        }}
+                        className={`device-pin-btn ${isDevicePinned ? 'is-pinned' : ''}`}
                       >
                         {isDevicePinned ? (
                           <>
@@ -280,8 +288,7 @@ export default function DevicePage({ identifier }) {
                           href={data.extra.amazon_search_url}
                           target="_blank"
                           rel="noopener noreferrer"
-                          className="lux-btn-retail"
-                          style={{ padding: '8px 14px', fontSize: '0.75rem', textDecoration: 'none' }}
+                          className="lux-btn-retail device-action-link"
                         >
                           <ShoppingBag size={13} className="inline-block mr-1.5" /> Amazon
                         </a>
@@ -292,8 +299,7 @@ export default function DevicePage({ identifier }) {
                           href={data.extra.flipkart_search_url}
                           target="_blank"
                           rel="noopener noreferrer"
-                          className="lux-btn-retail"
-                          style={{ padding: '8px 14px', fontSize: '0.75rem', textDecoration: 'none' }}
+                          className="lux-btn-retail device-action-link"
                         >
                           <ShoppingBag size={13} className="inline-block mr-1.5" /> Flipkart
                         </a>
@@ -304,8 +310,7 @@ export default function DevicePage({ identifier }) {
                           href={data.extra.official_spec_url}
                           target="_blank"
                           rel="noopener noreferrer"
-                          className="lux-btn-retail"
-                          style={{ padding: '8px 14px', fontSize: '0.75rem', textDecoration: 'none' }}
+                          className="lux-btn-retail device-action-link"
                         >
                           <ExternalLink size={13} className="inline-block mr-1.5" /> Specs Source
                         </a>
@@ -313,8 +318,7 @@ export default function DevicePage({ identifier }) {
 
                       <button
                         type="button"
-                        className="lux-btn-retail"
-                        style={{ padding: '8px 14px', fontSize: '0.75rem', cursor: 'pointer' }}
+                        className="lux-btn-retail device-action-link"
                         onClick={() => {
                           setAlertOpen((prev) => !prev);
                           if (!targetPrice && data.price) {
@@ -373,18 +377,7 @@ export default function DevicePage({ identifier }) {
                     ) : null}
 
                     {data.extra?.validation_note ? (
-                      <div
-                        style={{
-                          margin: '10px 0 16px',
-                          padding: '8px 12px',
-                          borderRadius: '6px',
-                          background: 'rgba(245, 158, 11, 0.1)',
-                          border: '1px solid rgba(245, 158, 11, 0.3)',
-                          fontSize: '0.76rem',
-                          color: '#f59e0b',
-                          lineHeight: 1.4,
-                        }}
-                      >
+                      <div className="device-validation-note">
                         <strong>Market Note:</strong> {data.extra.validation_note}
                       </div>
                     ) : null}
@@ -401,9 +394,15 @@ export default function DevicePage({ identifier }) {
                       <div className="device-categories">
                         {data.categories.map((category) => (
                           <a key={category.id} href={categoryHref(category)}>
-                            {category.icon ? `${category.icon} ` : ''}
-                            {category.name}
-                            {category.rank ? ` · #${category.rank}` : ''}
+                            <CategoryIcon
+                              slug={category.slug}
+                              name={category.name}
+                              icon={category.icon}
+                              size={12}
+                              strokeWidth={1.5}
+                            />
+                            <span>{category.name}</span>
+                            {category.rank ? <span>· #{category.rank}</span> : null}
                           </a>
                         ))}
                       </div>
@@ -460,15 +459,18 @@ export default function DevicePage({ identifier }) {
                   <section className="device-panel">
                     <h2 className="device-panel-title">Features</h2>
                     <div className="device-feature-grid">
-                      {data.features.map((feature) => (
-                        <div key={feature.id} className="device-feature">
-                          <strong>
-                            {feature.icon ? `${feature.icon} ` : ''}
-                            {feature.feature_name}
-                          </strong>
-                          <span>{feature.feature_value}</span>
-                        </div>
-                      ))}
+                      {data.features.map((feature) => {
+                        const FeatureIcon = feature.icon ? iconFor(feature.icon, null) : null;
+                        return (
+                          <div key={feature.id} className="device-feature">
+                            <strong>
+                              {FeatureIcon ? <FeatureIcon size={12} className="inline-block mr-1.5" /> : null}
+                              {feature.feature_name}
+                            </strong>
+                            <span>{feature.feature_value}</span>
+                          </div>
+                        );
+                      })}
                     </div>
                   </section>
                 ) : null}
