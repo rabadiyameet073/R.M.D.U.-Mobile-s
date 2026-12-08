@@ -6,7 +6,6 @@ import { Sparkles } from 'lucide-react';
 import logoImg from '/media/logo.png';
 import logo2Img from '/media/logo_2_bg_fornav.png';
 
-import FeaturedPhones from './sections/FeaturedPhones';
 import LiveCategories from './sections/LiveCategories';
 import HomeFooter from './home/HomeFooter';
 import { CustomCursor, HomeNavbar, HomeSidebar, Preloader, SectionDots } from './home/HomeChrome';
@@ -64,8 +63,6 @@ export default function Home() {
   const offers = siteSettings.offers || {};
   const navCopy = siteSettings.nav || {};
   const categories = home?.categories || [];
-  const featured = home?.featured || [];
-  const stats = home?.stats || {};
 
   /* Progressively warm every storefront video's WebP poster and seed the
    * Service Worker cache in the background without racing active `<video>` tags. */
@@ -732,9 +729,9 @@ export default function Home() {
           <div className="section-bg">
             <LazyVideo src={media.problem} className="section-video" continuous />
           </div>
-          <div className="section-overlay dark-gradient"></div>
+          <div className="section-overlay problem-scrim"></div>
 
-          <div className="section-content text-left pl-lg">
+          <div className="section-content text-left pl-lg problem-manifesto">
             <p className="section-label reveal">{problem.label}</p>
             <h2 className="section-title reveal reveal-delay-1">
               {problem.title}
@@ -746,14 +743,16 @@ export default function Home() {
               ) : null}
             </h2>
             <div className="divider-line reveal reveal-delay-2"></div>
-            {(Array.isArray(problem.paragraphs) ? problem.paragraphs : []).map((text, index) => (
-              <p
-                key={index}
-                className={`section-description reveal reveal-delay-${Math.min(index + 3, 4)}${index ? ' mt-sm' : ''}`}
-              >
-                {text}
-              </p>
-            ))}
+            <div className="problem-paragraphs">
+              {(Array.isArray(problem.paragraphs) ? problem.paragraphs : []).map((text, index) => (
+                <p
+                  key={index}
+                  className={`section-description reveal reveal-delay-${Math.min(index + 3, 4)}${index ? ' mt-sm' : ''}`}
+                >
+                  {text}
+                </p>
+              ))}
+            </div>
           </div>
         </section>
 
@@ -777,21 +776,6 @@ export default function Home() {
                 onRetry={reloadHome}
               />
             </div>
-
-            <FeaturedPhones
-              devices={featured}
-              loading={homeLoading}
-              error={homeError}
-              onRetry={reloadHome}
-              eyebrow={collection.featured_eyebrow}
-              title={collection.featured_title}
-              subtitle={
-                stats.devices
-                  ? `${stats.devices} devices across ${stats.categories} categories — ranked by how they actually perform.`
-                  : undefined
-              }
-              action={collection.featured_action?.label ? collection.featured_action : undefined}
-            />
           </div>
         </section>
 
@@ -816,7 +800,7 @@ export default function Home() {
                     key={feature.title || index}
                   >
                     <span className="trust-feature-icon">
-                      <Icon size={28} strokeWidth={1.5} />
+                      <Icon size={24} strokeWidth={1.25} />
                     </span>
                     <h4>{feature.title}</h4>
                     <p>{feature.body}</p>

@@ -1,10 +1,13 @@
 /**
- * Category tiles — the home page's "Explore The Range" grid.
+ * Category gallery — the homepage's "Explore The Range" editorial showcase.
  *
- * Every tile is one `categories` row: name, icon, accent colour, subtitle,
- * hero video, and the first members of its ranking. Publishing a new category
- * therefore adds a tile, and re-ordering `display_order` re-orders the grid,
- * with no frontend change.
+ * Designed in the spirit of Rolls-Royce's "Explore Further" collection cards:
+ * unobstructed looping video above, crisp 0px architectural geometry, a 1px
+ * vertical champagne hairline framing wide-tracked light uppercase titles,
+ * concise editorial copy, and a quiet "Discover" link — zero neon glows,
+ * device pill clutter, or counts.
+ *
+ * Every tile comes live from `categories` in the database.
  */
 
 import React from 'react';
@@ -32,64 +35,54 @@ export default function LiveCategories({ categories, loading, error, onRetry, li
     >
       {tiles.length ? (
         <div className="live-category-grid">
-          {tiles.map((category) => {
-            const members = category.devices || [];
-            return (
-              <a
-                key={category.id}
-                className="live-category-card"
-                href={categoryHref(category)}
-                style={category.color_hex ? { '--card-accent': category.color_hex } : undefined}
-              >
+          {tiles.map((category) => (
+            <a
+              key={category.id}
+              className="live-category-card"
+              href={categoryHref(category)}
+            >
+              <div className="live-category-stage">
                 {category.hero_video_url ? (
                   <div className="live-category-media">
-                    {/* Continuous loop on the pre-optimized category clips (~1.8 MB total). */}
-                    <LazyVideo src={category.hero_video_url} poster={category.cover_image_url} continuous />
+                    {/* Continuous loop on pre-optimized clips (~1.8 MB total across all tiles). */}
+                    <LazyVideo
+                      src={category.hero_video_url}
+                      poster={category.cover_image_url}
+                      continuous
+                    />
                   </div>
                 ) : category.cover_image_url ? (
                   <div className="live-category-media">
                     <img src={category.cover_image_url} alt="" aria-hidden="true" />
                   </div>
                 ) : null}
-
                 <div className="live-category-overlay" />
-                <div className="live-category-glow" aria-hidden="true" />
+              </div>
 
-                <div className="live-category-body">
-                  <div className="live-category-icon-wrap">
-                    <span className="live-category-icon" aria-hidden="true">
-                      <CategoryIcon slug={category.slug} name={category.name} size={18} />
-                    </span>
-                  </div>
+              <div className="live-category-body">
+                <div className="live-category-head">
+                  <span className="live-category-icon" aria-hidden="true">
+                    <CategoryIcon
+                      slug={category.slug}
+                      name={category.name}
+                      icon={category.icon}
+                      size={15}
+                      strokeWidth={1.35}
+                    />
+                  </span>
                   <h3 className="live-category-name">{category.name}</h3>
-
-                  {category.subtitle || category.description ? (
-                    <p className="live-category-sub">{category.subtitle || category.description}</p>
-                  ) : null}
-
-                  {members.length ? (
-                    <div className="live-category-members">
-                      {members.slice(0, 3).map((entry) => (
-                        <span key={entry.device?.id || entry.device?.name} className="live-category-pill">
-                          <strong className="live-category-pill-rank">{entry.rank ? `#${entry.rank}` : '•'}</strong>
-                          <span className="live-category-pill-name">{entry.device?.name}</span>
-                        </span>
-                      ))}
-                    </div>
-                  ) : null}
-
-                  <div className="live-category-meta">
-                    <span className="live-category-count-badge">
-                      {category.device_count ?? 0} {(category.device_count ?? 0) === 1 ? 'Device' : 'Devices'}
-                    </span>
-                    <span className="live-category-cta-pill">
-                      Explore <span className="arrow">→</span>
-                    </span>
-                  </div>
                 </div>
-              </a>
-            );
-          })}
+
+                {category.subtitle || category.description ? (
+                  <p className="live-category-sub">{category.subtitle || category.description}</p>
+                ) : null}
+
+                <span className="live-category-cta">
+                  Discover <span className="arrow" aria-hidden="true">→</span>
+                </span>
+              </div>
+            </a>
+          ))}
         </div>
       ) : (
         <EmptyState />
