@@ -10,7 +10,7 @@
  * `/site/home`); otherwise the footer reads them itself.
  */
 
-import React from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 
 import { categoryHref } from '../../lib/api';
 import { useApi } from '../../lib/useApi';
@@ -45,7 +45,11 @@ export default function HomeFooter({
   showFeatures = true,
   settings: propSettings,
   waitForParent = false,
+  fixedReveal = false,
 }) {
+  const footerRef = useRef(null);
+  const [revealHeight, setRevealHeight] = useState(null);
+
   const hasPropSettings = Boolean(propSettings && Object.keys(propSettings).length);
   const { data: apiCategories } = useApi(
     waitForParent || (propCategories && propCategories.length) ? null : '/categories',
@@ -61,8 +65,39 @@ export default function HomeFooter({
     (item) => item && item.href && SOCIAL_ICONS[String(item.network || '').toLowerCase()]
   );
 
+  // Measure the real rendered height so the curtain-reveal spacer never clips
+  // or leaves a gap when admin edits footer features, links, or social icons.
+  useEffect(() => {
+    if (!fixedReveal) return undefined;
+    const node = footerRef.current;
+    if (!node) return undefined;
+    const update = () => {
+      const h = Math.ceil(node.getBoundingClientRect().height);
+      if (h > 0) setRevealHeight(h);
+    };
+    update();
+    if (typeof ResizeObserver !== 'function') {
+      window.addEventListener('resize', update);
+      return () => window.removeEventListener('resize', update);
+    }
+    const observer = new ResizeObserver(update);
+    observer.observe(node);
+    return () => observer.disconnect();
+  }, [fixedReveal, showFeatures, categories.length, social.length, asList(footer.features).length, asList(footer.links).length]);
+
+  const spacerStyle = revealHeight ? { height: `${revealHeight}px` } : undefined;
+  const footerStyle = fixedReveal && revealHeight ? { '--footer-height': `${revealHeight}px` } : undefined;
+
   return (
-    <footer className="footer" id="footer">
+    <>
+      {/* Invisible spacer allowing `.main-content` to glide up and unveil the fixed footer */}
+      {fixedReveal ? <div className="footer-spacer" style={spacerStyle} aria-hidden="true" /> : null}
+      <footer
+        ref={footerRef}
+        className={`footer${fixedReveal ? ' footer--reveal' : ''}`}
+        id="footer"
+        style={footerStyle}
+      >
       {showFeatures && asList(footer.features).length > 0 && (
         <div className="footer-features">
           {asList(footer.features).map((card) => (
@@ -126,5 +161,6 @@ export default function HomeFooter({
         ) : null}
       </div>
     </footer>
+    </>
   );
 }

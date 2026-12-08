@@ -8,7 +8,6 @@ import logo2Img from '/media/logo_2_bg_fornav.png';
 
 import FeaturedPhones from './sections/FeaturedPhones';
 import LiveCategories from './sections/LiveCategories';
-import DynamicPhoneSection from './sections/DynamicPhoneSection';
 import HomeFooter from './home/HomeFooter';
 import { CustomCursor, HomeNavbar, HomeSidebar, Preloader, SectionDots } from './home/HomeChrome';
 import LazyVideo from './LazyVideo';
@@ -285,8 +284,8 @@ export default function Home() {
       window.addEventListener('scroll', onScroll, { passive: true });
     }
 
-    /* ── Section Dots — Active state tracking ── */
-    const sectionIds = ['hero', 'problem', 'categories', 'smartphones', 'trust', 'offers'];
+    /* ── Section Dots — Active state tracking (original 5-section rhythm) ── */
+    const sectionIds = ['hero', 'problem', 'categories', 'trust', 'offers'];
     sectionIds.forEach((id, index) => {
       const section = document.getElementById(id);
       if (!section) return;
@@ -329,17 +328,20 @@ export default function Home() {
     setTimeout(setActiveDotFromViewport, 0);
     window.addEventListener('resize', setActiveDotFromViewport);
 
-    /* ── Hero Intro Animations — Premium timing ── */
+    /* ── Hero Intro Animations — play once smoothly as preloader lands ── */
+    let introPlayed = false;
     const playIntro = () => {
+      if (introPlayed) return;
+      introPlayed = true;
       const tl = gsap.timeline();
       tl.fromTo('.hero-subtitle', { y: 30, opacity: 0 }, { y: 0, opacity: 1, duration: 1.2, ease: 'power3.out' })
         .fromTo('.hero-title', { y: 60, opacity: 0 }, { y: 0, opacity: 1, duration: 1.4, ease: 'power3.out' }, '-=0.9')
         .fromTo('.hero-description', { y: 25, opacity: 0 }, { y: 0, opacity: 1, duration: 1.1, ease: 'power3.out' }, '-=0.9')
-        .fromTo('.hero-content .btn-cta', { y: 25, opacity: 0 }, { y: 0, opacity: 1, duration: 1.1, ease: 'power3.out' }, '-=0.8')
+        .fromTo('.hero-content .btn-cta, .hero-content .hero-actions', { y: 25, opacity: 0 }, { y: 0, opacity: 1, duration: 1.1, ease: 'power3.out' }, '-=0.8')
         .fromTo('.scroll-indicator', { opacity: 0, y: 10 }, { opacity: 1, y: 0, duration: 0.8, ease: 'power2.out' }, '-=0.5');
     };
     document.addEventListener('intro-start', playIntro);
-    const fallbackTimer = setTimeout(playIntro, 600);
+    const fallbackTimer = setTimeout(playIntro, 2600);
 
     /* ── Parallax Backgrounds ── */
     document.querySelectorAll('.hero-bg, .section-bg').forEach((bg) => {
@@ -355,67 +357,6 @@ export default function Home() {
       });
     });
 
-    /* ── Scroll Reveals — full-page smooth system ── */
-    document.querySelectorAll('.reveal').forEach((el) => {
-      const delayClass = Array.from(el.classList).find((cls) => cls.startsWith('reveal-delay-'));
-      const delayIndex = delayClass ? Number(delayClass.replace('reveal-delay-', '')) || 0 : 0;
-      const revealDelay = Math.min(delayIndex * 0.08, 0.5);
-
-      gsap.set(el, { autoAlpha: 0, y: 30, filter: 'blur(7px)' });
-      gsap.to(el, {
-        scrollTrigger: {
-          trigger: el,
-          start: 'top 86%',
-          end: 'bottom 18%',
-          toggleActions: 'play none none reverse',
-        },
-        y: 0,
-        autoAlpha: 1,
-        filter: 'blur(0px)',
-        delay: revealDelay,
-        duration: 1.05,
-        ease: 'power3.out',
-      });
-    });
-
-    /* ── Cards — flat style, no 3D tilt (RR aesthetic) ── */
-
-    /* ── Number Counters ── */
-    document.querySelectorAll('.trust-number').forEach((el) => {
-      const target = parseInt(el.dataset.target, 10);
-      const format = el.dataset.format || '';
-      const obj = { val: 0 };
-      gsap.to(obj, {
-        scrollTrigger: {
-          trigger: el,
-          start: 'top 90%',
-          toggleActions: 'play none none none',
-        },
-        val: target,
-        duration: 2,
-        ease: 'power2.out',
-        onUpdate: () => {
-          el.textContent = Math.floor(obj.val) + format;
-        },
-      });
-    });
-
-    /* ── Footer reveal animation ── */
-    const footerFeatures = document.querySelectorAll('.footer-feature-card');
-    if (footerFeatures.length) {
-      gsap.fromTo(footerFeatures,
-        { y: 30, opacity: 0 },
-        {
-          y: 0, opacity: 1, duration: 0.8, stagger: 0.15, ease: 'power3.out',
-          scrollTrigger: {
-            trigger: '.footer-features',
-            start: 'top 85%',
-            toggleActions: 'play none none reverse',
-          },
-        }
-      );
-    }
-
     /* ── Cleanup ── */
     return () => {
       clearTimeout(forceNavbarVisibleTimer);
@@ -427,6 +368,108 @@ export default function Home() {
       ScrollTrigger.getAll().forEach((t) => t.kill());
     };
   }, []);
+
+  /* ── Scroll Reveals & Footer Curtain Animation ──
+   * Re-runs once async `site_settings` finishes loading so dynamically mounted
+   * paragraphs (Section 2 "The Problem"), trust cards, CTAs, and footer cards
+   * never stay stuck at `.reveal { opacity: 0 }`. */
+  const hasHomeData = Boolean(home);
+  useEffect(() => {
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      document.querySelectorAll('.reveal, .footer-feature-card').forEach((el) => {
+        el.style.opacity = '1';
+        el.style.visibility = 'visible';
+        el.style.transform = 'none';
+        el.style.filter = 'none';
+      });
+      return undefined;
+    }
+
+    const ctx = gsap.context(() => {
+      document.querySelectorAll('.reveal').forEach((el) => {
+        const delayClass = Array.from(el.classList).find((cls) => cls.startsWith('reveal-delay-'));
+        const delayIndex = delayClass ? Number(delayClass.replace('reveal-delay-', '')) || 0 : 0;
+        const revealDelay = Math.min(delayIndex * 0.08, 0.5);
+
+        gsap.fromTo(
+          el,
+          { autoAlpha: 0, y: 30, filter: 'blur(7px)' },
+          {
+            scrollTrigger: {
+              trigger: el,
+              start: 'top 90%',
+              end: 'bottom 15%',
+              toggleActions: 'play none none reverse',
+            },
+            y: 0,
+            autoAlpha: 1,
+            filter: 'blur(0px)',
+            delay: revealDelay,
+            duration: 1.0,
+            ease: 'power3.out',
+          },
+        );
+      });
+
+      document.querySelectorAll('.trust-number').forEach((el) => {
+        const target = parseInt(el.dataset.target, 10);
+        const format = el.dataset.format || '';
+        const obj = { val: 0 };
+        gsap.to(obj, {
+          scrollTrigger: {
+            trigger: el,
+            start: 'top 90%',
+            toggleActions: 'play none none none',
+          },
+          val: target,
+          duration: 2,
+          ease: 'power2.out',
+          onUpdate: () => {
+            el.textContent = Math.floor(obj.val) + format;
+          },
+        });
+      });
+
+      // Trigger footer card stagger from `.footer-spacer` when present so the
+      // cards glide in precisely as the page curtain unveils the fixed footer,
+      // and tuck the left section dots away while the footer is open.
+      const footerFeatures = document.querySelectorAll('.footer-feature-card');
+      const footerTrigger =
+        document.querySelector('.footer-spacer') || document.querySelector('.footer-features');
+      if (footerTrigger) {
+        ScrollTrigger.create({
+          trigger: footerTrigger,
+          start: 'top 95%',
+          onEnter: () => sectionDotsRef.current?.classList.add('footer-active'),
+          onLeaveBack: () => sectionDotsRef.current?.classList.remove('footer-active'),
+        });
+      }
+      if (footerFeatures.length && footerTrigger) {
+        gsap.fromTo(
+          footerFeatures,
+          { y: 30, opacity: 0 },
+          {
+            y: 0,
+            opacity: 1,
+            duration: 0.85,
+            stagger: 0.14,
+            ease: 'power3.out',
+            scrollTrigger: {
+              trigger: footerTrigger,
+              start: 'top 95%',
+              toggleActions: 'play none none reverse',
+            },
+          },
+        );
+      }
+      return () => {
+        sectionDotsRef.current?.classList.remove('footer-active');
+      };
+    });
+
+    ScrollTrigger.refresh();
+    return () => ctx.revert();
+  }, [hasHomeData]);
 
   /* ── Menu Toggle Handler ── */
   const handleMenuToggle = () => {
@@ -593,8 +636,8 @@ export default function Home() {
     ...(Array.isArray(navCopy.links) ? navCopy.links : []),
   ];
 
-  /* ── Section dot click handler ── */
-  const sectionIds = ['hero', 'problem', 'categories', 'smartphones', 'trust', 'offers'];
+  /* ── Section dot click handler (5 cinematic sections) ── */
+  const sectionIds = ['hero', 'problem', 'categories', 'trust', 'offers'];
   const handleDotClick = (index) => {
     const section = document.getElementById(sectionIds[index]);
     if (section) section.scrollIntoView({ behavior: 'smooth' });
@@ -752,19 +795,7 @@ export default function Home() {
           </div>
         </section>
 
-        {/* ─── SECTION 4: SMARTPHONE CATALOGUE (105 MODELS & TIERS) ─── */}
-        <DynamicPhoneSection
-          id="smartphones"
-          showHeader={false}
-          initialCategories={home ? categories : null}
-          initialBrands={home ? home.brands || [] : null}
-          initialTotalDevices={typeof stats.devices === 'number' ? stats.devices : null}
-          waitForParent={homeLoading && !home}
-        />
-
-
-
-        {/* ─── SECTION 5: TRUST ─── */}
+        {/* ─── SECTION 4: TRUST ─── */}
         <section className="section" id="trust">
           <div className="section-bg">
             <LazyVideo src={media.trust} className="section-video" />
@@ -804,7 +835,7 @@ export default function Home() {
           </div>
         </section>
 
-        {/* ─── SECTION 6: OFFERS ─── */}
+        {/* ─── SECTION 5: OFFERS ─── */}
         <section className="section" id="offers">
           <div className="section-bg">
             <LazyVideo src={media.offers} className="section-video" />
@@ -841,6 +872,7 @@ export default function Home() {
         logoImg={logoImg}
         settings={siteSettings}
         waitForParent={homeLoading && !home}
+        fixedReveal
       />
       {isQuizOpen ? (
         <Suspense fallback={null}>

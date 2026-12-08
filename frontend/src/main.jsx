@@ -22,7 +22,6 @@ installRouter();
 // before React parses and mounts the component tree.
 if (window.location.pathname === '/') {
   prefetchApi('/site/home');
-  prefetchApi('/devices', { params: { sort: 'featured', page: 1, page_size: 12 } });
   warmMediaAssets([], {
     priorityVideos: ['/media/bgv5.mp4'],
     extraImages: ['/media/logo.png', '/media/logo_2_bg_fornav.png'],

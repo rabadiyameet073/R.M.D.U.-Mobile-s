@@ -266,6 +266,12 @@ body[data-page='home'] .rrmc-carousel-nav-item button {
   top: 50%;
   transform: translateY(-50%);
   z-index: 998;
+  transition: opacity 0.4s ease;
+}
+
+.rrmc-carousel-pagination.footer-active {
+  opacity: 0 !important;
+  pointer-events: none;
 }
 
 .rrmc-carousel-nav-item {
@@ -1271,7 +1277,12 @@ body[data-page='home'] .rrmc-carousel-nav-item button {
 }
 
 .footer-spacer {
-  display: none;
+  display: block;
+  width: 100%;
+  height: var(--footer-height, 480px);
+  scroll-snap-align: end;
+  background: transparent;
+  pointer-events: none;
 }
 
 .section {
@@ -1758,6 +1769,33 @@ body[data-page='home'] .rrmc-carousel-nav-item button {
   flex-direction: column;
 }
 
+/* Home curtain-reveal footer: sits fixed behind `.main-content` (`z-index: 10`)
+ * so scrolling past the final section lifts the page to unveil it. */
+.footer.footer--reveal {
+  position: fixed;
+  bottom: 0;
+  left: 0;
+  width: 100%;
+  height: auto;
+  z-index: 1;
+  justify-content: flex-end;
+  border-top: 1px solid rgba(255, 255, 255, 0.06);
+}
+
+@media (max-width: 900px), (max-height: 600px) {
+  .footer-spacer {
+    display: none;
+  }
+
+  .footer.footer--reveal {
+    position: relative;
+    bottom: auto;
+    left: auto;
+    min-height: auto;
+    z-index: 10;
+  }
+}
+
 /* Feature cards row like RR */
 .footer-features {
   display: grid;
@@ -1883,7 +1921,13 @@ body[data-page='home'] .rrmc-carousel-nav-item button {
 /* Copyright */
 .footer-bottom {
   text-align: center;
-  padding: 1.2rem var(--space-md);
+  padding: 1.2rem clamp(1.5rem, 14vw, 12.5rem) 1.5rem;
+}
+
+@media (max-width: 768px) {
+  .footer-bottom {
+    padding: 1.2rem var(--space-sm) 5.2rem;
+  }
 }
 
 .footer-bottom .footer-note {
