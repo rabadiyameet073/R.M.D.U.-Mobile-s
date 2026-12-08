@@ -43,9 +43,8 @@ export default function LiveCategories({ categories, loading, error, onRetry, li
               >
                 {category.hero_video_url ? (
                   <div className="live-category-media">
-                    {/* Up to six tiles a page, and a single clip here can be
-                        24 MB: none of them is fetched until it is on screen. */}
-                    <LazyVideo src={category.hero_video_url} poster={category.cover_image_url} />
+                    {/* Continuous loop on the pre-optimized category clips (~1.8 MB total). */}
+                    <LazyVideo src={category.hero_video_url} poster={category.cover_image_url} continuous />
                   </div>
                 ) : category.cover_image_url ? (
                   <div className="live-category-media">

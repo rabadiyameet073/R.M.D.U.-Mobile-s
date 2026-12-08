@@ -126,7 +126,10 @@ async function fetchQueue(urls, concurrency = 2) {
  * Warm posters immediately and sequentially prefetch site/category videos so
  * scrolling down or navigating to any category plays immediately on frame 0.
  */
-export function warmMediaAssets(videoUrls = [], { priorityVideos = [], extraImages = [] } = {}) {
+export function warmMediaAssets(
+  videoUrls = [],
+  { priorityVideos = [], extraImages = [], cacheOnlyViaSw = false } = {},
+) {
   if (typeof window === 'undefined') return;
 
   const uniquePriority = [...new Set(priorityVideos.filter(Boolean))];
@@ -152,8 +155,16 @@ export function warmMediaAssets(videoUrls = [], { priorityVideos = [], extraImag
   freshPriority.forEach((url) => warmedUrls.add(url));
   freshBackground.forEach((url) => warmedUrls.add(url));
 
-  // If the SW already controls this tab, let it cache all assets cleanly in one
-  // background loop (avoiding duplicate fetches).
+  // When `continuous` <video> tags are already downloading the live streams,
+  // only queue URLs into the Service Worker cache so we never double-fetch
+  // against active playback on the first visit.
+  if (cacheOnlyViaSw) {
+    runWhenIdle(() => {
+      sendToServiceWorker([...freshPriority, ...freshBackground, ...images]);
+    }, 2500);
+    return;
+  }
+
   if (freshPriority.length) {
     if (!sendToServiceWorker([...freshPriority, ...images])) {
       fetchQueue(freshPriority, 1);

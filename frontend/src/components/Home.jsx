@@ -67,13 +67,12 @@ export default function Home() {
   const featured = home?.featured || [];
   const stats = home?.stats || {};
 
-  /* Progressively warm every storefront video, category clip, and WebP poster
-   * as soon as `/site/home` supplies the live URLs, so scrolling or switching
-   * to any category page plays on frame 0 with no black buffer flash. */
+  /* Progressively warm every storefront video's WebP poster and seed the
+   * Service Worker cache in the background without racing active `<video>` tags. */
   useEffect(() => {
     if (!home) return;
-    const priorityVideos = [media.hero].filter(Boolean);
-    const backgroundVideos = [
+    const allVideos = [
+      media.hero,
       media.problem,
       media.collection,
       media.trust,
@@ -82,7 +81,7 @@ export default function Home() {
       ...categories.map((category) => category.hero_video_url),
     ].filter(Boolean);
     const extraImages = categories.map((category) => category.cover_image_url).filter(Boolean);
-    warmMediaAssets(backgroundVideos, { priorityVideos, extraImages });
+    warmMediaAssets(allVideos, { extraImages, cacheOnlyViaSw: true });
   }, [home]);
 
   /* Idle-prefetch the AI advisor overlay chunk (never AdminApp). */
@@ -343,11 +342,12 @@ export default function Home() {
     document.addEventListener('intro-start', playIntro);
     const fallbackTimer = setTimeout(playIntro, 2600);
 
-    /* ── Parallax Backgrounds ── */
+    /* ── Parallax Backgrounds (GPU-composited for silky video looping) ── */
     document.querySelectorAll('.hero-bg, .section-bg').forEach((bg) => {
       gsap.to(bg, {
         yPercent: 20,
         ease: 'none',
+        force3D: true,
         scrollTrigger: {
           trigger: bg.parentElement,
           start: 'top bottom',
@@ -694,7 +694,7 @@ export default function Home() {
         {/* ─── SECTION 1: HERO ─── */}
         <section className="section hero-section" id="hero">
           <div className="hero-bg">
-            <LazyVideo src={media.hero} className="section-video" priority />
+            <LazyVideo src={media.hero} className="section-video" priority continuous />
           </div>
           <div className="section-overlay hero-gradient"></div>
 
@@ -730,7 +730,7 @@ export default function Home() {
         {/* ─── SECTION 2: THE PROBLEM ─── */}
         <section className="section" id="problem">
           <div className="section-bg">
-            <LazyVideo src={media.problem} className="section-video" />
+            <LazyVideo src={media.problem} className="section-video" continuous />
           </div>
           <div className="section-overlay dark-gradient"></div>
 
@@ -760,7 +760,7 @@ export default function Home() {
         {/* ─── SECTION 3: CATEGORIES ─── */}
         <section className="section section-categories" id="categories">
           <div className="section-bg">
-            <LazyVideo src={media.collection} className="section-video" />
+            <LazyVideo src={media.collection} className="section-video" continuous />
           </div>
           <div className="section-overlay dark-gradient"></div>
 
@@ -798,7 +798,7 @@ export default function Home() {
         {/* ─── SECTION 4: TRUST ─── */}
         <section className="section" id="trust">
           <div className="section-bg">
-            <LazyVideo src={media.trust} className="section-video" />
+            <LazyVideo src={media.trust} className="section-video" continuous />
           </div>
           <div className="section-overlay dark-gradient"></div>
 
@@ -838,7 +838,7 @@ export default function Home() {
         {/* ─── SECTION 5: OFFERS ─── */}
         <section className="section" id="offers">
           <div className="section-bg">
-            <LazyVideo src={media.offers} className="section-video" />
+            <LazyVideo src={media.offers} className="section-video" continuous />
           </div>
           <div className="section-overlay radial-gradient"></div>
 
