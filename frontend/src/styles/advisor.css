@@ -15,20 +15,18 @@
   height: 48px;
   min-width: 48px;
   padding: 0 1.4rem;
-  background: rgba(14, 14, 14, 0.92);
+  background: var(--accent, #c9a96e);
   border: 1px solid var(--accent, #c9a96e);
   border-radius: 0;
-  color: var(--accent, #c9a96e);
+  color: #080808;
   font-family: var(--ff-body);
   font-size: 0.72rem;
-  font-weight: 500;
+  font-weight: 600;
   letter-spacing: 0.2em;
   text-transform: uppercase;
-  box-shadow: 0 8px 32px rgba(0, 0, 0, 0.75), 0 0 20px rgba(201, 169, 110, 0.15);
-  backdrop-filter: blur(14px);
-  -webkit-backdrop-filter: blur(14px);
+  box-shadow: 0 8px 32px rgba(0, 0, 0, 0.6), 0 0 22px rgba(201, 169, 110, 0.2);
   cursor: pointer;
-  transition: transform 0.22s var(--ease-out-expo), box-shadow 0.22s var(--ease-out-expo), border-color 0.22s ease, background 0.22s ease, bottom 0.22s ease;
+  transition: transform 0.28s var(--ease-luxury, cubic-bezier(0.22, 1, 0.36, 1)), box-shadow 0.28s var(--ease-luxury, cubic-bezier(0.22, 1, 0.36, 1)), border-color 0.28s ease, background-color 0.28s ease, bottom 0.28s var(--ease-luxury, cubic-bezier(0.22, 1, 0.36, 1));
 }
 
 /* Keep the floating launcher clear of the pinned ComparisonDrawer tray */
@@ -44,10 +42,10 @@ body.has-compare-tray .advisor-launcher-btn {
 
 .advisor-launcher-btn:hover {
   transform: translateY(-2px);
-  background: var(--accent, #c9a96e);
-  border-color: var(--accent, #c9a96e);
+  background: var(--accent-light, #d4ba85);
+  border-color: var(--accent-light, #d4ba85);
   color: #000000;
-  box-shadow: 0 12px 36px rgba(0, 0, 0, 0.85), 0 0 30px var(--accent-glow, rgba(201, 169, 110, 0.4));
+  box-shadow: 0 12px 36px rgba(0, 0, 0, 0.75), 0 0 28px rgba(201, 169, 110, 0.35);
 }
 
 .advisor-launcher-btn:active {
@@ -169,19 +167,22 @@ body.has-compare-tray .advisor-launcher-btn {
 }
 
 .advisor-header-btn {
-  font-size: 0.75rem;
-  color: var(--text-secondary);
-  padding: 0.25rem 0.6rem;
-  border: 1px solid var(--border);
-  border-radius: 6px;
-  background: rgba(255, 255, 255, 0.04);
-  transition: all 0.2s ease;
+  font-size: 0.68rem;
+  font-weight: 500;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: #080808;
+  padding: 0.3rem 0.7rem;
+  border: 1px solid var(--accent, #c9a96e);
+  border-radius: 0;
+  background: var(--accent, #c9a96e);
+  transition: background-color 0.25s var(--ease-luxury, cubic-bezier(0.22, 1, 0.36, 1)), border-color 0.25s ease, color 0.25s ease;
 }
 
 .advisor-header-btn:hover {
-  color: var(--accent);
-  border-color: var(--accent);
-  background: rgba(201, 169, 110, 0.08);
+  color: #000000;
+  border-color: var(--accent-light, #d4ba85);
+  background: var(--accent-light, #d4ba85);
 }
 
 .advisor-header-close {

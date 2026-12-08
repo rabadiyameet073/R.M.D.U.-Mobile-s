@@ -180,30 +180,30 @@ body[data-page='card'] { scroll-snap-type: none; }
   bottom: 10px;
   right: 10px;
   font-size: 0.58rem;
-  font-weight: 400;
+  font-weight: 500;
   letter-spacing: 0.16em;
   text-transform: uppercase;
-  padding: 5px 10px;
+  padding: 6px 11px;
   border-radius: 0;
-  background: rgba(6, 6, 8, 0.84);
-  border: 1px solid rgba(255, 255, 255, 0.18);
-  color: rgba(255, 255, 255, 0.86);
-  backdrop-filter: blur(8px);
+  background: var(--accent, #c9a96e);
+  border: 1px solid var(--accent, #c9a96e);
+  color: #080808;
   cursor: pointer;
-  transition: border-color 0.25s ease, background-color 0.25s ease, color 0.25s ease;
+  transition: border-color 0.28s var(--ease-luxury, cubic-bezier(0.22, 1, 0.36, 1)), background-color 0.28s var(--ease-luxury, cubic-bezier(0.22, 1, 0.36, 1)), color 0.28s ease, transform 0.28s var(--ease-luxury, cubic-bezier(0.22, 1, 0.36, 1));
   z-index: 5;
 }
 
 .phone-card-compare-btn:hover {
-  background: rgba(201, 169, 110, 0.14);
-  border-color: var(--accent, #c9a96e);
-  color: #f4f1ea;
+  background: var(--accent-light, #d4ba85);
+  border-color: var(--accent-light, #d4ba85);
+  color: #000000;
+  transform: translateY(-1px);
 }
 
 .phone-card-compare-btn.pinned {
-  background: #f4f1ea;
-  border-color: #f4f1ea;
-  color: #080808;
+  background: rgba(8, 8, 10, 0.92);
+  border-color: var(--accent, #c9a96e);
+  color: var(--accent, #c9a96e);
   font-weight: 500;
 }
 
@@ -546,22 +546,23 @@ body[data-page='card'] { scroll-snap-type: none; }
   font-size: 0.6rem;
   letter-spacing: 0.2em;
   text-transform: uppercase;
-  color: rgba(255, 255, 255, 0.66);
-  background: transparent;
-  border: 1px solid rgba(255, 255, 255, 0.14);
+  color: #f4f1ea;
+  background: rgba(201, 169, 110, 0.12);
+  border: 1px solid rgba(201, 169, 110, 0.34);
   cursor: pointer;
-  transition: color 0.25s ease, border-color 0.25s ease, background-color 0.25s ease;
+  transition: color 0.28s var(--ease-luxury, cubic-bezier(0.22, 1, 0.36, 1)), border-color 0.28s var(--ease-luxury, cubic-bezier(0.22, 1, 0.36, 1)), background-color 0.28s var(--ease-luxury, cubic-bezier(0.22, 1, 0.36, 1)), transform 0.28s var(--ease-luxury, cubic-bezier(0.22, 1, 0.36, 1));
 }
 
 .category-toggle:hover {
-  color: #f4f1ea;
-  border-color: rgba(201, 169, 110, 0.52);
+  color: #080808;
+  background: var(--accent-light, #d4ba85);
+  border-color: var(--accent-light, #d4ba85);
 }
 
 .category-toggle.is-active {
   color: #080808;
-  background: #f4f1ea;
-  border-color: #f4f1ea;
+  background: var(--accent, #c9a96e);
+  border-color: var(--accent, #c9a96e);
   font-weight: 500;
 }
 
@@ -576,21 +577,29 @@ body[data-page='card'] { scroll-snap-type: none; }
 .category-pager button {
   padding: 10px 20px;
   font-size: 0.6rem;
+  font-weight: 500;
   letter-spacing: 0.22em;
   text-transform: uppercase;
-  border: 1px solid rgba(255, 255, 255, 0.2);
-  background: transparent;
-  color: #f4f1ea;
+  border: 1px solid var(--accent, #c9a96e);
+  background: var(--accent, #c9a96e);
+  color: #080808;
   cursor: pointer;
-  transition: border-color 0.25s ease, background-color 0.25s ease;
+  transition: border-color 0.28s var(--ease-luxury, cubic-bezier(0.22, 1, 0.36, 1)), background-color 0.28s var(--ease-luxury, cubic-bezier(0.22, 1, 0.36, 1)), transform 0.28s var(--ease-luxury, cubic-bezier(0.22, 1, 0.36, 1));
 }
 
 .category-pager button:not(:disabled):hover {
-  border-color: var(--accent, #c9a96e);
-  background: rgba(201, 169, 110, 0.12);
+  border-color: var(--accent-light, #d4ba85);
+  background: var(--accent-light, #d4ba85);
+  transform: translateY(-1px);
 }
 
-.category-pager button:disabled { opacity: 0.35; cursor: not-allowed; }
+.category-pager button:disabled {
+  opacity: 0.32;
+  background: rgba(255, 255, 255, 0.06);
+  border-color: rgba(255, 255, 255, 0.16);
+  color: rgba(255, 255, 255, 0.45);
+  cursor: not-allowed;
+}
 
 .category-pager-status {
   font-size: 0.6rem;
@@ -618,21 +627,22 @@ body[data-page='card'] { scroll-snap-type: none; }
   font-weight: 500;
   letter-spacing: 0.2em;
   text-transform: uppercase;
-  background: #f4f1ea;
-  border: 1px solid #f4f1ea;
+  background: var(--accent, #c9a96e);
+  border: 1px solid var(--accent, #c9a96e);
   color: #080808;
   cursor: pointer;
-  transition: background-color 0.25s ease, border-color 0.25s ease, color 0.25s ease;
+  transition: background-color 0.28s var(--ease-luxury, cubic-bezier(0.22, 1, 0.36, 1)), border-color 0.28s var(--ease-luxury, cubic-bezier(0.22, 1, 0.36, 1)), color 0.28s ease, transform 0.28s var(--ease-luxury, cubic-bezier(0.22, 1, 0.36, 1));
 }
 
 .device-pin-btn:hover {
-  background: var(--accent, #c9a96e);
-  border-color: var(--accent, #c9a96e);
+  background: var(--accent-light, #d4ba85);
+  border-color: var(--accent-light, #d4ba85);
   color: #000000;
+  transform: translateY(-1px);
 }
 
 .device-pin-btn.is-pinned {
-  background: rgba(201, 169, 110, 0.16);
+  background: #0b0b0e;
   border-color: var(--accent, #c9a96e);
   color: var(--accent, #c9a96e);
 }
@@ -953,14 +963,21 @@ body[data-page='card'] { scroll-snap-type: none; }
 .search-submit {
   padding: 14px 24px;
   font-size: 0.62rem;
+  font-weight: 500;
   letter-spacing: 0.24em;
   text-transform: uppercase;
-  border: 1px solid var(--accent);
-  color: var(--accent);
-  transition: background var(--transition-fast), color var(--transition-fast);
+  border: 1px solid var(--accent, #c9a96e);
+  background: var(--accent, #c9a96e);
+  color: #080808;
+  transition: background-color 0.28s var(--ease-luxury, cubic-bezier(0.22, 1, 0.36, 1)), border-color 0.28s var(--ease-luxury, cubic-bezier(0.22, 1, 0.36, 1)), color 0.28s ease, transform 0.28s var(--ease-luxury, cubic-bezier(0.22, 1, 0.36, 1));
 }
 
-.search-submit:hover { background: var(--accent); color: #0b0b0b; }
+.search-submit:hover {
+  background: var(--accent-light, #d4ba85);
+  border-color: var(--accent-light, #d4ba85);
+  color: #000000;
+  transform: translateY(-1px);
+}
 
 .search-meta {
   display: flex;
@@ -999,6 +1016,7 @@ body[data-page='card'] { scroll-snap-type: none; }
 
 @media (prefers-reduced-motion: reduce) {
   .data-state-skeleton-bar { animation: none; }
+  .dynamic-phones-grid > * { animation: none; }
   .phone-card,
   .live-category-card,
   .lux-card { transition: none; }
@@ -1148,6 +1166,21 @@ body[data-page='card'] { scroll-snap-type: none; }
   gap: 24px;
 }
 
+@keyframes cardFadeUp {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 12px, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+.dynamic-phones-grid > * {
+  animation: cardFadeUp 0.45s var(--ease-luxury, cubic-bezier(0.22, 1, 0.36, 1)) both;
+}
+
 /* ── Luxury Phone Card (Rolls-Royce Architectural Gallery) ── */
 .lux-card {
   position: relative;
@@ -1264,29 +1297,30 @@ body[data-page='card'] { scroll-snap-type: none; }
   position: absolute;
   bottom: 10px;
   right: 10px;
-  padding: 5px 10px;
+  padding: 6px 11px;
   border-radius: 0;
   font-size: 0.58rem;
+  font-weight: 500;
   letter-spacing: 0.16em;
   text-transform: uppercase;
-  background: rgba(6, 6, 8, 0.84);
-  border: 1px solid rgba(255, 255, 255, 0.18);
-  color: rgba(255, 255, 255, 0.86);
+  background: var(--accent, #c9a96e);
+  border: 1px solid var(--accent, #c9a96e);
+  color: #080808;
   cursor: pointer;
-  backdrop-filter: blur(8px);
-  transition: border-color 0.25s ease, background-color 0.25s ease, color 0.25s ease;
+  transition: border-color 0.28s var(--ease-luxury, cubic-bezier(0.22, 1, 0.36, 1)), background-color 0.28s var(--ease-luxury, cubic-bezier(0.22, 1, 0.36, 1)), color 0.28s ease, transform 0.28s var(--ease-luxury, cubic-bezier(0.22, 1, 0.36, 1));
 }
 
 .lux-card-pin:hover {
-  background: rgba(201, 169, 110, 0.14);
-  border-color: var(--accent, #c9a96e);
-  color: #f4f1ea;
+  background: var(--accent-light, #d4ba85);
+  border-color: var(--accent-light, #d4ba85);
+  color: #000000;
+  transform: translateY(-1px);
 }
 
 .lux-card-pin.is-pinned {
-  background: #f4f1ea;
-  border-color: #f4f1ea;
-  color: #080808;
+  background: rgba(8, 8, 10, 0.92);
+  border-color: var(--accent, #c9a96e);
+  color: var(--accent, #c9a96e);
   font-weight: 500;
 }
 
@@ -1381,21 +1415,22 @@ body[data-page='card'] { scroll-snap-type: none; }
 .compare-tray-cta {
   padding: 10px 20px;
   border-radius: 0;
-  border: 1px solid #f4f1ea;
-  background: #f4f1ea;
+  border: 1px solid var(--accent, #c9a96e);
+  background: var(--accent, #c9a96e);
   color: #080808;
   font-size: 0.68rem;
   font-weight: 500;
   letter-spacing: 0.2em;
   text-transform: uppercase;
   cursor: pointer;
-  transition: background-color 0.2s ease, border-color 0.2s ease, color 0.2s ease;
+  transition: background-color 0.28s var(--ease-luxury, cubic-bezier(0.22, 1, 0.36, 1)), border-color 0.28s var(--ease-luxury, cubic-bezier(0.22, 1, 0.36, 1)), color 0.28s ease, transform 0.28s var(--ease-luxury, cubic-bezier(0.22, 1, 0.36, 1));
 }
 
 .compare-tray-cta:hover:not(:disabled) {
-  background: var(--accent, #c9a96e);
-  border-color: var(--accent, #c9a96e);
-  color: #080808;
+  background: var(--accent-light, #d4ba85);
+  border-color: var(--accent-light, #d4ba85);
+  color: #000000;
+  transform: translateY(-1px);
 }
 
 .compare-tray-cta:disabled {
@@ -1443,22 +1478,24 @@ body[data-page='card'] { scroll-snap-type: none; }
 }
 
 .lux-btn-retail {
-  padding: 5px 10px;
+  padding: 6px 12px;
   border-radius: 0;
   font-size: 0.58rem;
+  font-weight: 500;
   letter-spacing: 0.14em;
   text-transform: uppercase;
-  background: transparent;
-  border: 1px solid rgba(255, 255, 255, 0.16);
-  color: rgba(255, 255, 255, 0.72);
+  background: var(--accent, #c9a96e);
+  border: 1px solid var(--accent, #c9a96e);
+  color: #080808;
   text-decoration: none;
-  transition: border-color 0.25s ease, color 0.25s ease, background-color 0.25s ease;
+  transition: border-color 0.28s var(--ease-luxury, cubic-bezier(0.22, 1, 0.36, 1)), color 0.28s ease, background-color 0.28s var(--ease-luxury, cubic-bezier(0.22, 1, 0.36, 1)), transform 0.28s var(--ease-luxury, cubic-bezier(0.22, 1, 0.36, 1));
 }
 
 .lux-btn-retail:hover {
-  background: rgba(201, 169, 110, 0.1);
-  color: #f4f1ea;
-  border-color: var(--accent, #c9a96e);
+  background: var(--accent-light, #d4ba85);
+  color: #000000;
+  border-color: var(--accent-light, #d4ba85);
+  transform: translateY(-1px);
 }
 
 .lux-btn-view {

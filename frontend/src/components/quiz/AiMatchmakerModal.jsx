@@ -158,7 +158,7 @@ export default function AiMatchmakerModal({ isOpen, onClose }) {
             <div className="pt-4 flex justify-end">
               <button
                 onClick={() => setStep(2)}
-                className="bg-[#f4f1ea] hover:bg-[#c9a96e] text-[#080808] font-medium uppercase tracking-[0.18em] text-[11px] px-5 py-2.5 rounded-none transition-colors cursor-pointer"
+                className="bg-[#c9a96e] hover:bg-[#d4ba85] text-[#080808] font-medium uppercase tracking-[0.18em] text-[11px] px-5 py-2.5 rounded-none transition-colors duration-200 cursor-pointer"
               >
                 Next: Budget &rarr;
               </button>
@@ -191,7 +191,7 @@ export default function AiMatchmakerModal({ isOpen, onClose }) {
               </button>
               <button
                 onClick={() => setStep(3)}
-                className="bg-[#f4f1ea] hover:bg-[#c9a96e] text-[#080808] font-medium uppercase tracking-[0.18em] text-[11px] px-5 py-2.5 rounded-none transition-colors cursor-pointer"
+                className="bg-[#c9a96e] hover:bg-[#d4ba85] text-[#080808] font-medium uppercase tracking-[0.18em] text-[11px] px-5 py-2.5 rounded-none transition-colors duration-200 cursor-pointer"
               >
                 Next: Must-Haves &rarr;
               </button>
@@ -235,7 +235,7 @@ export default function AiMatchmakerModal({ isOpen, onClose }) {
               </button>
               <button
                 onClick={handleCalculateMatch}
-                className="bg-[#f4f1ea] hover:bg-[#c9a96e] text-[#080808] font-medium uppercase tracking-[0.18em] text-[11px] px-6 py-2.5 rounded-none transition-colors cursor-pointer flex items-center gap-1.5"
+                className="bg-[#c9a96e] hover:bg-[#d4ba85] text-[#080808] font-medium uppercase tracking-[0.18em] text-[11px] px-6 py-2.5 rounded-none transition-colors duration-200 cursor-pointer flex items-center gap-1.5"
               >
                 Show My Matches <Sparkles size={13} className="inline-block" />
               </button>
@@ -295,13 +295,13 @@ export default function AiMatchmakerModal({ isOpen, onClose }) {
                       pinDevice(top.device);
                       onClose();
                     }}
-                    className="w-full sm:w-auto text-[11px] uppercase tracking-[0.16em] px-4 py-2.5 rounded-none border border-white/20 bg-white/5 hover:border-[#c9a96e] text-[#f4f1ea] font-normal transition-colors"
+                    className="w-full sm:w-auto text-[11px] uppercase tracking-[0.16em] px-4 py-2.5 rounded-none border border-[#c9a96e] bg-[#c9a96e]/18 hover:bg-[#c9a96e] text-[#f4f1ea] hover:text-[#080808] font-medium transition-colors duration-200"
                   >
                     Add to Compare
                   </button>
                   <a
                     href={deviceHref(top.device)}
-                    className="w-full sm:w-auto text-center text-[11px] uppercase tracking-[0.16em] px-4 py-2.5 rounded-none bg-[#f4f1ea] hover:bg-[#c9a96e] text-[#080808] font-medium transition-colors"
+                    className="w-full sm:w-auto text-center text-[11px] uppercase tracking-[0.16em] px-4 py-2.5 rounded-none bg-[#c9a96e] hover:bg-[#d4ba85] text-[#080808] font-medium transition-colors duration-200"
                   >
                     View Full Specs &rarr;
                   </a>

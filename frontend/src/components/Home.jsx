@@ -8,7 +8,7 @@ import logo2Img from '/media/logo_2_bg_fornav.png';
 
 import LiveCategories from './sections/LiveCategories';
 import HomeFooter from './home/HomeFooter';
-import { CustomCursor, HomeNavbar, HomeSidebar, Preloader, SectionDots } from './home/HomeChrome';
+import { buildSidebarLinks, CustomCursor, HomeNavbar, HomeSidebar, Preloader, SectionDots } from './home/HomeChrome';
 import LazyVideo from './LazyVideo';
 import { categoryHref, searchHref } from '../lib/api';
 
@@ -622,16 +622,9 @@ export default function Home() {
     if (section) section.scrollIntoView({ behavior: 'smooth' });
   };
 
-  /* Navigation is derived from the live categories, so publishing one adds a
-   * menu entry in the same visit. */
-  const menuLinks = [
-    ...categories.slice(0, 6).map((category) => ({
-      label: category.name,
-      href: categoryHref(category),
-      tag: category.slug?.replace(/-/g, ' ') || 'Curated Guide',
-    })),
-    ...(Array.isArray(navCopy.links) ? navCopy.links : []),
-  ];
+  /* Navigation is derived from the live categories + search catalog so the
+   * drawer stays focused without storefront/redundant extra entries. */
+  const menuLinks = buildSidebarLinks(categories);
 
   /* ── Section dot click handler (5 cinematic sections) ── */
   const sectionIds = ['hero', 'problem', 'categories', 'trust', 'offers'];

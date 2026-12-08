@@ -20,9 +20,9 @@ body[data-page='home'] .rr-navbar.scrolled {
   display: inline-flex;
   align-items: center;
   gap: 8px;
-  background: rgba(0, 0, 0, 0.28);
-  border: 1px solid rgba(255, 255, 255, 0.34);
-  color: rgba(255, 255, 255, 0.92);
+  background: var(--accent, #c9a96e);
+  border: 1px solid var(--accent, #c9a96e);
+  color: #080808;
   padding: 0.9rem 2.2rem;
   border-radius: 0;
   font-family: var(--ff-body);
@@ -30,16 +30,19 @@ body[data-page='home'] .rr-navbar.scrolled {
   font-weight: 500;
   letter-spacing: 0.2em;
   text-transform: uppercase;
-  backdrop-filter: blur(8px);
-  -webkit-backdrop-filter: blur(8px);
   cursor: pointer;
-  transition: background 0.35s ease, color 0.35s ease, border-color 0.35s ease, transform 0.35s var(--ease-out-expo);
+  transition: background-color 0.3s var(--ease-luxury, cubic-bezier(0.22, 1, 0.36, 1)), color 0.3s ease, border-color 0.3s var(--ease-luxury, cubic-bezier(0.22, 1, 0.36, 1)), transform 0.32s var(--ease-luxury, cubic-bezier(0.22, 1, 0.36, 1)), box-shadow 0.32s var(--ease-luxury, cubic-bezier(0.22, 1, 0.36, 1));
   text-decoration: none;
 }
 
 .btn-quiz-hero:hover {
-  background: rgba(201, 169, 110, 0.16);
-  border-color: var(--accent, #c9a96e);
-  color: #ffffff;
+  background: var(--accent-light, #d4ba85);
+  border-color: var(--accent-light, #d4ba85);
+  color: #000000;
   transform: translateY(-2px);
+  box-shadow: 0 10px 26px rgba(201, 169, 110, 0.22);
+}
+
+.btn-quiz-hero:active {
+  transform: translateY(0) scale(0.985);
 }

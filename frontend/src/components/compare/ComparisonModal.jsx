@@ -157,17 +157,17 @@ export default function ComparisonModal() {
               type="button"
               onClick={saveAndShare}
               disabled={sharing || pinned.length < 2}
-              className="text-xs px-3 py-1.5 rounded-none border border-[#c9a96e]/50 bg-[#c9a96e]/12 text-[#c9a96e] hover:bg-[#c9a96e]/22 transition-all disabled:opacity-50 tracking-[0.12em] uppercase"
+              className="text-xs px-3 py-1.5 rounded-none border border-[#c9a96e] bg-[#c9a96e] text-[#080808] hover:bg-[#d4ba85] transition-colors duration-200 disabled:opacity-45 font-medium tracking-[0.12em] uppercase"
             >
               <Share2 size={13} className="inline-block mr-1.5" />
               {sharing ? 'Scoring…' : 'Score & Share'}
             </button>
             <button
               onClick={() => setHighlightDiffs(!highlightDiffs)}
-              className={`text-xs px-3 py-1.5 rounded-none border transition-all tracking-[0.1em] uppercase ${
+              className={`text-xs px-3 py-1.5 rounded-none border transition-colors duration-200 tracking-[0.1em] uppercase ${
                 highlightDiffs
-                  ? 'bg-[#f4f1ea] text-[#080808] border-[#f4f1ea] font-medium'
-                  : 'bg-white/5 text-white/75 border-white/15 hover:border-white/35'
+                  ? 'bg-[#c9a96e] text-[#080808] border-[#c9a96e] font-medium'
+                  : 'bg-[#c9a96e]/15 text-[#f4f1ea] border-[#c9a96e]/40 hover:bg-[#c9a96e] hover:text-[#080808]'
               }`}
             >
               {highlightDiffs ? (
@@ -200,7 +200,7 @@ export default function ComparisonModal() {
                   <a
                     href={compareHref(serverResult.session_id)}
                     onClick={closeCompareModal}
-                    className="px-3 py-1 rounded-none bg-[#f4f1ea] text-[#080808] font-medium uppercase tracking-[0.12em] hover:bg-[#c9a96e] transition-colors"
+                    className="px-3 py-1 rounded-none bg-[#c9a96e] text-[#080808] font-medium uppercase tracking-[0.12em] hover:bg-[#d4ba85] transition-colors duration-200"
                   >
                     Open shareable scoreboard →
                   </a>

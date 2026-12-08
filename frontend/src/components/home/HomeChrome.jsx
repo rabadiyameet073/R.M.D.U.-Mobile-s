@@ -12,6 +12,25 @@
  */
 
 import React from 'react';
+import { categoryHref } from '../../lib/api';
+
+/**
+ * Shared essential links for the slide-out navigation drawer.
+ * Excludes redundant landing/legal/support clutter so the drawer stays architectural.
+ */
+export function buildSidebarLinks(categories = [], { includeHome = false } = {}) {
+  const categoryLinks = (Array.isArray(categories) ? categories : [])
+    .slice(0, 6)
+    .map((category) => ({
+      label: category.name,
+      href: categoryHref(category),
+    }));
+  return [
+    ...(includeHome ? [{ label: 'Home', href: '/' }] : []),
+    ...categoryLinks,
+    { label: 'Search Catalog', href: '/search' },
+  ];
+}
 
 export function Preloader({ containerRef, logoRef, barRef, tagRef, logoImg, tagline }) {
   return (
@@ -170,28 +189,50 @@ export function HomeNavbar({
   );
 }
 
-export function HomeSidebar({ isMenuOpen, onToggle, links, note }) {
+export function HomeSidebar({ isMenuOpen, onToggle, links, note, idPrefix = '' }) {
   return (
     <>
-      <div className={`sidebar-overlay ${isMenuOpen ? 'open' : ''}`} id="overlay" onClick={onToggle}></div>
+      <div
+        className={`sidebar-overlay ${isMenuOpen ? 'open' : ''}`}
+        id={idPrefix ? `${idPrefix}-overlay` : 'overlay'}
+        onClick={onToggle}
+        aria-hidden={!isMenuOpen}
+      ></div>
 
-      <aside className={`sidebar ${isMenuOpen ? 'open' : ''}`} id="sidebar">
+      <aside
+        className={`sidebar ${isMenuOpen ? 'open' : ''}`}
+        id={idPrefix ? `${idPrefix}-sidebar` : 'sidebar'}
+        role="dialog"
+        aria-modal="true"
+        aria-label="Site Navigation"
+      >
         <div className="sidebar-header">
-          <div className="sidebar-eyebrow">RMDU Navigation</div>
-          <div className="close-btn" id="closeMenu" onClick={onToggle}>
-            <span className="close-icon">&#10005;</span>
+          <button
+            type="button"
+            className="close-btn"
+            id={idPrefix ? `${idPrefix}-close` : 'closeMenu'}
+            onClick={onToggle}
+            aria-label="Close navigation"
+          >
+            <span className="close-icon" aria-hidden="true">&#10005;</span>
             <span>Close</span>
-          </div>
+          </button>
+          <div className="sidebar-eyebrow">RMDU Index</div>
         </div>
 
         <ul className="sidebar-menu">
           {links.map((item, index) => (
-            <li key={item.label}>
+            <li key={`${item.href}-${item.label}`}>
               <a href={item.href} onClick={onToggle}>
-                <span className="sidebar-item-meta">
-                  {String(index + 1).padStart(2, '0')} • {item.tag}
+                <span className="sidebar-item-left">
+                  <span className="sidebar-item-index">
+                    {String(index + 1).padStart(2, '0')}
+                  </span>
+                  <span className="sidebar-item-label">{item.label}</span>
                 </span>
-                <span className="sidebar-item-label">{item.label}</span>
+                <span className="sidebar-item-arrow" aria-hidden="true">
+                  &rarr;
+                </span>
               </a>
             </li>
           ))}

@@ -16,16 +16,14 @@ import { Search, ChevronDown } from 'lucide-react';
 import { categoryHref } from '../lib/api';
 import { useApi } from '../lib/useApi';
 import { useSiteSettings } from '../lib/useSiteSettings';
-import { LogoSlicer } from './home/HomeChrome';
+import { buildSidebarLinks, HomeSidebar, LogoSlicer } from './home/HomeChrome';
 import logoImg from '/media/logo.png';
 import logo2Img from '/media/logo_2_bg_fornav.png';
 
 export default function SiteNav({ action }) {
-  /* Menu entries after the categories, and the drawer note, are the `nav`
-   * setting (Admin → Site content). */
+  /* Menu entries hold only core categories + Home + Search, mirroring HomeSidebar */
   const { settings } = useSiteSettings();
   const nav = settings.nav || {};
-  const extraLinks = Array.isArray(nav.links) ? nav.links : [];
 
   const [isMenuOpen, setIsMenuOpen] = useState(false);
   const [isDropdownOpen, setIsDropdownOpen] = useState(false);
@@ -69,16 +67,8 @@ export default function SiteNav({ action }) {
     };
   }, []);
 
-  /* Prepare complete links for the slide-out drawer */
-  const drawerLinks = [
-    ...categories.map((cat) => ({
-      label: cat.name,
-      tag: cat.slug?.replace(/-/g, ' ') || 'Category',
-      href: categoryHref(cat),
-    })),
-    ...extraLinks,
-    { label: 'Account', tag: 'Profile & Alerts', href: '/account' },
-  ];
+  /* Prepare minimal essential links for the slide-out drawer */
+  const drawerLinks = buildSidebarLinks(categories, { includeHome: true });
 
   return (
     <>
@@ -172,51 +162,14 @@ export default function SiteNav({ action }) {
         </div>
       </header>
 
-      {/* Slide-out Navigation Drawer for Subpages */}
-      <div
-        className={`sidebar-overlay ${isMenuOpen ? 'open' : ''}`}
-        id="subpage-overlay"
-        onClick={() => setIsMenuOpen(false)}
-        aria-hidden={!isMenuOpen}
+      {/* Shared architectural slide-out navigation drawer */}
+      <HomeSidebar
+        isMenuOpen={isMenuOpen}
+        onToggle={() => setIsMenuOpen(false)}
+        links={drawerLinks}
+        note={nav.drawer_note}
+        idPrefix="subpage"
       />
-
-      <aside
-        className={`sidebar ${isMenuOpen ? 'open' : ''}`}
-        id="subpage-sidebar"
-        role="dialog"
-        aria-modal="true"
-        aria-label="Site Navigation"
-      >
-        <div className="sidebar-header">
-          <div className="sidebar-eyebrow">RMDU Navigation</div>
-          <div
-            className="close-btn"
-            id="closeSubpageMenu"
-            onClick={() => setIsMenuOpen(false)}
-            role="button"
-            tabIndex={0}
-            aria-label="Close navigation"
-          >
-            <span className="close-icon">&#10005;</span>
-            <span>Close</span>
-          </div>
-        </div>
-
-        <ul className="sidebar-menu">
-          {drawerLinks.map((item, index) => (
-            <li key={item.label}>
-              <a href={item.href} onClick={() => setIsMenuOpen(false)}>
-                <span className="sidebar-item-meta">
-                  {String(index + 1).padStart(2, '0')} • {item.tag}
-                </span>
-                <span className="sidebar-item-label">{item.label}</span>
-              </a>
-            </li>
-          ))}
-        </ul>
-
-        {nav.drawer_note ? <div className="sidebar-footer-note">{nav.drawer_note}</div> : null}
-      </aside>
     </>
   );
 }
