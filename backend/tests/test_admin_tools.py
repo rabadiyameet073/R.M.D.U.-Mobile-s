@@ -175,7 +175,7 @@ def test_upload_url_endpoint(client, headers, monkeypatch):
     calls = {}
 
     async def fake_storage(method, path, json=None):
-        calls["method"], calls["path"] = method, path
+        calls["method"], calls["path"], calls["json"] = method, path, json
         return {"url": f"/object/upload/sign/media/{path.split('/media/', 1)[1]}?token=abc"}
 
     monkeypatch.setattr(db, "storage", fake_storage)
@@ -187,6 +187,7 @@ def test_upload_url_endpoint(client, headers, monkeypatch):
     assert res.status_code == 200, res.text
     data = res.json()
     assert calls["method"] == "POST" and calls["path"].startswith("/object/upload/sign/media/devices/")
+    assert calls["json"] == {}, "Storage rejects a signing request with an empty body"
     assert data["upload_url"].endswith("?token=abc")
     assert data["public_url"].startswith(f"{settings.storage_url}/object/public/media/devices/")
     assert data["headers"] == {"Content-Type": "image/jpeg"}

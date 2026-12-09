@@ -95,8 +95,9 @@ async def create_upload(kind_name: str, filename: str, content_type: str, size_b
     kind = validate(kind_name, content_type, size_bytes)
     path = object_path(kind, filename, content_type)
     try:
+        # Storage answers 400 to a JSON request with no body, so send an empty object.
         signed = await db.storage(
-            "POST", f"/object/upload/sign/{settings.media_bucket}/{path}"
+            "POST", f"/object/upload/sign/{settings.media_bucket}/{path}", json={}
         )
     except DataAccessError as exc:
         if "bucket" in (exc.message or "").lower() and "not found" in (exc.message or "").lower():
