@@ -324,20 +324,20 @@ export default function Home() {
     setTimeout(setActiveDotFromViewport, 0);
     window.addEventListener('resize', setActiveDotFromViewport);
 
-    /* ── Hero Intro Animations — play once smoothly as preloader lands ── */
+    /* ── Hero Intro Animations — crisp entrance without slow lag ── */
     let introPlayed = false;
     const playIntro = () => {
       if (introPlayed) return;
       introPlayed = true;
       const tl = gsap.timeline();
-      tl.fromTo('.hero-subtitle', { y: 30, opacity: 0 }, { y: 0, opacity: 1, duration: 1.2, ease: 'power3.out' })
-        .fromTo('.hero-title', { y: 60, opacity: 0 }, { y: 0, opacity: 1, duration: 1.4, ease: 'power3.out' }, '-=0.9')
-        .fromTo('.hero-description', { y: 25, opacity: 0 }, { y: 0, opacity: 1, duration: 1.1, ease: 'power3.out' }, '-=0.9')
-        .fromTo('.hero-content .btn-cta, .hero-content .hero-actions', { y: 25, opacity: 0 }, { y: 0, opacity: 1, duration: 1.1, ease: 'power3.out' }, '-=0.8')
-        .fromTo('.scroll-indicator', { opacity: 0, y: 10 }, { opacity: 1, y: 0, duration: 0.8, ease: 'power2.out' }, '-=0.5');
+      tl.fromTo('.hero-subtitle', { y: 18, opacity: 0 }, { y: 0, opacity: 1, duration: 0.72, ease: 'power3.out' })
+        .fromTo('.hero-title', { y: 26, opacity: 0 }, { y: 0, opacity: 1, duration: 0.85, ease: 'power3.out' }, '-=0.55')
+        .fromTo('.hero-description', { y: 16, opacity: 0 }, { y: 0, opacity: 1, duration: 0.72, ease: 'power3.out' }, '-=0.55')
+        .fromTo('.hero-content .btn-cta, .hero-content .hero-actions', { y: 16, opacity: 0 }, { y: 0, opacity: 1, duration: 0.72, ease: 'power3.out' }, '-=0.52')
+        .fromTo('.scroll-indicator', { opacity: 0, y: 8 }, { opacity: 1, y: 0, duration: 0.6, ease: 'power2.out' }, '-=0.4');
     };
     document.addEventListener('intro-start', playIntro);
-    const fallbackTimer = setTimeout(playIntro, 2600);
+    const fallbackTimer = setTimeout(playIntro, 2200);
 
     /* ── Parallax Backgrounds (GPU-composited for silky video looping) ── */
     document.querySelectorAll('.hero-bg, .section-bg').forEach((bg) => {
@@ -386,23 +386,21 @@ export default function Home() {
       document.querySelectorAll('.reveal').forEach((el) => {
         const delayClass = Array.from(el.classList).find((cls) => cls.startsWith('reveal-delay-'));
         const delayIndex = delayClass ? Number(delayClass.replace('reveal-delay-', '')) || 0 : 0;
-        const revealDelay = Math.min(delayIndex * 0.08, 0.5);
+        const revealDelay = Math.min(delayIndex * 0.055, 0.24);
 
         gsap.fromTo(
           el,
-          { autoAlpha: 0, y: 30, filter: 'blur(7px)' },
+          { autoAlpha: 0, y: 18 },
           {
             scrollTrigger: {
               trigger: el,
-              start: 'top 90%',
-              end: 'bottom 15%',
-              toggleActions: 'play none none reverse',
+              start: 'top 94%',
+              toggleActions: 'play none none none',
             },
             y: 0,
             autoAlpha: 1,
-            filter: 'blur(0px)',
             delay: revealDelay,
-            duration: 1.0,
+            duration: 0.62,
             ease: 'power3.out',
           },
         );

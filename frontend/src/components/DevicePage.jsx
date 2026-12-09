@@ -228,7 +228,7 @@ export default function DevicePage({ identifier }) {
               <>
                 <section className="device-hero">
                   <div>
-                    <div className="device-gallery">
+                    <div className={`device-gallery ${image ? 'is-photo' : ''}`}>
                       {image ? (
                         <img src={image} alt={data.name} onError={() => markBrokenUrl(image)} />
                       ) : (

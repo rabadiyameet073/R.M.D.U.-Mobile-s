@@ -6,25 +6,25 @@
 /* ── Launcher Button ─────────────────────────────────────── */
 .advisor-launcher-btn {
   position: fixed;
-  bottom: 2rem;
-  right: 2rem;
+  bottom: 1.65rem;
+  right: 1.65rem;
   z-index: 9990;
   display: flex;
   align-items: center;
-  gap: 0.65rem;
-  height: 48px;
-  min-width: 48px;
-  padding: 0 1.4rem;
+  gap: 0.55rem;
+  height: 40px;
+  min-width: 40px;
+  padding: 0 1.1rem;
   background: var(--accent, #c9a96e);
   border: 1px solid var(--accent, #c9a96e);
   border-radius: 0;
   color: #080808;
   font-family: var(--ff-body);
-  font-size: 0.72rem;
+  font-size: 0.64rem;
   font-weight: 600;
   letter-spacing: 0.2em;
   text-transform: uppercase;
-  box-shadow: 0 8px 32px rgba(0, 0, 0, 0.6), 0 0 22px rgba(201, 169, 110, 0.2);
+  box-shadow: 0 8px 28px rgba(0, 0, 0, 0.55);
   cursor: pointer;
   transition: transform 0.28s var(--ease-luxury, cubic-bezier(0.22, 1, 0.36, 1)), box-shadow 0.28s var(--ease-luxury, cubic-bezier(0.22, 1, 0.36, 1)), border-color 0.28s ease, background-color 0.28s ease, bottom 0.28s var(--ease-luxury, cubic-bezier(0.22, 1, 0.36, 1));
 }

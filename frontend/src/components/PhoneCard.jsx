@@ -71,7 +71,7 @@ export default function PhoneCard({ device, rank = null, secondaryScore = null, 
   return (
     <article className={`phone-card ${className}`.trim()}>
       <a className="phone-card-link" href={deviceHref(device)}>
-        <div className="phone-card-media">
+        <div className={`phone-card-media ${showImage ? 'is-photo' : ''}`}>
           {showImage ? (
             <img
               src={device.image_url}

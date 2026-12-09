@@ -15,7 +15,6 @@ import React from 'react';
 import { categoryHref } from '../../lib/api';
 import DataState, { EmptyState } from '../DataState';
 import LazyVideo from '../LazyVideo';
-import CategoryIcon from '../common/CategoryIcon';
 
 export default function LiveCategories({ categories, loading, error, onRetry, limit = 6 }) {
   const tiles = (categories || []).slice(0, limit);
@@ -34,7 +33,7 @@ export default function LiveCategories({ categories, loading, error, onRetry, li
       emptyHint="Add a category in the admin console and its tile appears here on the next visit."
     >
       {tiles.length ? (
-        <div className="live-category-grid">
+        <div className={`live-category-grid live-category-grid--count-${tiles.length}`}>
           {tiles.map((category) => (
             <a
               key={category.id}
@@ -61,15 +60,6 @@ export default function LiveCategories({ categories, loading, error, onRetry, li
 
               <div className="live-category-body">
                 <div className="live-category-head">
-                  <span className="live-category-icon" aria-hidden="true">
-                    <CategoryIcon
-                      slug={category.slug}
-                      name={category.name}
-                      icon={category.icon}
-                      size={15}
-                      strokeWidth={1.35}
-                    />
-                  </span>
                   <h3 className="live-category-name">{category.name}</h3>
                 </div>
 

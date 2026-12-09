@@ -14,7 +14,6 @@ import LazyVideo from './LazyVideo';
 import SiteNav from './SiteNav';
 import DynamicPhoneSection from './sections/DynamicPhoneSection';
 import HomeFooter from './home/HomeFooter';
-import CategoryIcon from './common/CategoryIcon';
 
 const AiMatchmakerModal = lazy(() => import('./quiz/AiMatchmakerModal'));
 import { breadcrumbJsonLd, useDocumentHead } from '../lib/head';
@@ -107,18 +106,7 @@ export default function CategoryPage({ slug }) {
             <div className="section-overlay hero-gradient" />
 
             <div className="hero-content">
-              <p className="hero-subtitle">
-                {data ? (
-                  <CategoryIcon
-                    slug={data.slug}
-                    name={data.name}
-                    icon={data.icon}
-                    size={14}
-                    className="inline-block mr-1.5 align-[-2px]"
-                  />
-                ) : null}
-                RMDU CATEGORY · VERIFIED BENCHMARKS
-              </p>
+              <p className="hero-subtitle">RMDU CATEGORY · VERIFIED BENCHMARKS</p>
               <h1 className="hero-title hero-title--live">{data?.name || slug}</h1>
               <p className="hero-description">
                 {data?.subtitle || data?.description || 'Honest guidance. Full transparency. Zero bias.'}

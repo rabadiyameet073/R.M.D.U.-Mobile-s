@@ -206,7 +206,7 @@ function LuxuryPhoneCard({ device, rank }) {
 
   return (
     <article className="lux-card">
-      <div className="lux-card-media">
+      <div className={`lux-card-media ${showImage ? 'is-photo' : ''}`}>
         <a href={deviceHref(device)} className="lux-card-media-link" aria-label={`View ${device.name}`}>
           {showImage ? (
             <img
