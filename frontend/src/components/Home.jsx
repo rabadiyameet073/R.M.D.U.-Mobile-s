@@ -1,4 +1,4 @@
-import React, { Suspense, lazy, useEffect, useRef, useState } from 'react';
+import React, { Suspense, lazy, useCallback, useEffect, useRef, useState } from 'react';
 import gsap from 'gsap';
 import { ScrollTrigger } from 'gsap/ScrollTrigger';
 import { Sparkles } from 'lucide-react';
@@ -8,7 +8,15 @@ import logo2Img from '/media/logo_2_bg_fornav.png';
 
 import LiveCategories from './sections/LiveCategories';
 import HomeFooter from './home/HomeFooter';
-import { buildSidebarLinks, CustomCursor, HomeNavbar, HomeSidebar, Preloader, SectionDots } from './home/HomeChrome';
+import {
+  AmbientWaves,
+  buildSidebarLinks,
+  CustomCursor,
+  HomeNavbar,
+  HomeSidebar,
+  Preloader,
+  SectionDots,
+} from './home/HomeChrome';
 import LazyVideo from './LazyVideo';
 import { categoryHref, searchHref } from '../lib/api';
 
@@ -22,12 +30,22 @@ import { primeSiteSettings } from '../lib/useSiteSettings';
 
 gsap.registerPlugin(ScrollTrigger);
 
+/* In-memory SPA state: plays full dual-target flight on cold entry or browser
+ * reload (`F5`), while instant Back navigation within the same session skips
+ * the curtain cleanly at 0 ms. */
+let hasCompletedHomeIntro = false;
+
 export default function Home() {
   /* ── Refs ── */
   const preloaderRef = useRef(null);
   const preloaderLogoRef = useRef(null);
   const preloaderBarRef = useRef(null);
   const preloaderTagRef = useRef(null);
+  const preloaderPillarsRef = useRef(null);
+  const preloaderSkipRef = useRef(null);
+  const heroSectionRef = useRef(null);
+  const heroTitleRef = useRef(null);
+  const heroAmbientRef = useRef(null);
   const headerRef = useRef(null);
   const navLogoImgRef = useRef(null);
   const cursorDotRef = useRef(null);
@@ -40,6 +58,10 @@ export default function Home() {
   const searchPanelRef = useRef(null);
   const searchInputRef = useRef(null);
   const searchAnimationRef = useRef(null);
+  const activeIntroTLRef = useRef(null);
+  const introFlightStartedRef = useRef(false);
+
+  const [replaySeq, setReplaySeq] = useState(0);
 
   const [isMenuOpen, setIsMenuOpen] = useState(false);
   const [isSearchActive, setIsSearchActive] = useState(false);
@@ -63,6 +85,8 @@ export default function Home() {
   const offers = siteSettings.offers || {};
   const navCopy = siteSettings.nav || {};
   const categories = home?.categories || [];
+  const hasHomeData = Boolean(home);
+  const introTagline = heroCopy.title || site.preloader_tagline;
 
   /* Progressively warm every storefront video's WebP poster and seed the
    * Service Worker cache in the background without racing active `<video>` tags. */
@@ -104,117 +128,117 @@ export default function Home() {
     jsonLd: websiteJsonLd(site),
   });
 
+  const finishIntroImmediately = useCallback(() => {
+    if (activeIntroTLRef.current) {
+      activeIntroTLRef.current.kill();
+      activeIntroTLRef.current = null;
+    }
+    hasCompletedHomeIntro = true;
+    introFlightStartedRef.current = true;
+    const preloader = preloaderRef.current;
+    const header = headerRef.current;
+    const heroSection = heroSectionRef.current;
+    if (heroSection) heroSection.classList.remove('hero-awaiting-flight');
+    if (preloader) {
+      preloader.style.display = 'none';
+      preloader.style.pointerEvents = 'none';
+    }
+    if (header) {
+      header.classList.add('visible');
+      gsap.set(header, { clearProps: 'opacity,visibility' });
+    }
+    if (sectionDotsRef.current) sectionDotsRef.current.classList.add('visible');
+    gsap.set(
+      [
+        preloaderLogoRef.current,
+        preloaderTagRef.current,
+        preloaderBarRef.current,
+        preloaderPillarsRef.current,
+        preloaderSkipRef.current,
+      ].filter(Boolean),
+      { clearProps: 'all' },
+    );
+    document.dispatchEvent(new CustomEvent('intro-start', { detail: { instant: true } }));
+  }, []);
+
   useEffect(() => {
     /* ══════════════════════════════════════════════════════════
-       PRELOADER → NAVBAR LOGO TRANSITION
+       STAGE 1 & CHROME SETUP: LOGO + SHELL REVEAL, ESC SKIP & AMBIENCE
        ══════════════════════════════════════════════════════════ */
     const preloader = preloaderRef.current;
     const preloaderLogo = preloaderLogoRef.current;
     const preloaderBar = preloaderBarRef.current;
-    const preloaderTag = preloaderTagRef.current;
     const header = headerRef.current;
-    const navLogoImg = navLogoImgRef.current;
+    const heroSection = heroSectionRef.current;
 
-    /* Motion-sensitive visitors and repeat same-tab returns to Home skip the
-     * full-screen intro curtain so Back navigation feels instantaneous (`0 ms`). */
-    let introSeen = false;
-    try {
-      introSeen = window.sessionStorage?.getItem('rmdu_intro_done') === '1';
-    } catch {
-      introSeen = false;
-    }
-    if (introSeen || window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
-      if (preloader) preloader.style.display = 'none';
-      if (header) header.classList.add('visible');
-      if (sectionDotsRef.current) sectionDotsRef.current.classList.add('visible');
-      if (introSeen) {
-        queueMicrotask(() => document.dispatchEvent(new CustomEvent('intro-start')));
+    const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    if (hasCompletedHomeIntro || reducedMotion) {
+      if (reducedMotion) {
+        finishIntroImmediately();
+      } else {
+        if (heroSection) heroSection.classList.remove('hero-awaiting-flight');
+        if (preloader) {
+          preloader.style.display = 'none';
+          preloader.style.pointerEvents = 'none';
+        }
+        if (header) header.classList.add('visible');
+        if (sectionDotsRef.current) sectionDotsRef.current.classList.add('visible');
+        queueMicrotask(() =>
+          document.dispatchEvent(new CustomEvent('intro-start', { detail: { instant: true } })),
+        );
       }
-      const onScroll = () => header?.classList.toggle('scrolled', window.scrollY > 50);
-      window.addEventListener('scroll', onScroll);
-      return () => window.removeEventListener('scroll', onScroll);
-    }
-
-    const forceNavbarVisibleTimer = setTimeout(() => {
-      if (header) header.classList.add('visible');
-    }, 1400);
-
-    if (preloader && preloaderLogo && navLogoImg && header) {
-      try {
-        window.sessionStorage?.setItem('rmdu_intro_done', '1');
-      } catch {
-        // Ignore private browsing quota errors.
+    } else {
+      introFlightStartedRef.current = false;
+      gsap.set(
+        [
+          preloaderLogo,
+          preloaderTagRef.current,
+          preloaderBar,
+          preloaderPillarsRef.current,
+          preloaderSkipRef.current,
+        ].filter(Boolean),
+        { clearProps: 'all' },
+      );
+      if (heroSection) heroSection.classList.add('hero-awaiting-flight');
+      if (header) {
+        header.classList.remove('visible');
+        gsap.set(header, { clearProps: 'opacity,visibility' });
       }
-      const introTL = gsap.timeline();
-
-      introTL
-        .fromTo(preloaderLogo,
-          { scale: 0.78, opacity: 0 },
-          { scale: 1, opacity: 1, duration: 0.45, ease: 'power3.out' }
-        )
-        .fromTo(preloaderTag,
-          { y: 10, opacity: 0 },
-          { y: 0, opacity: 1, duration: 0.35, ease: 'power2.out' },
-          '-=0.2'
-        )
-        .to({}, { duration: 0.2 });
-
-      introTL.add(() => {
-        header.style.visibility = 'hidden';
-        header.style.opacity = '1';
-        const navRect = navLogoImg.getBoundingClientRect();
-        header.style.opacity = '0';
-        header.style.visibility = '';
-
-        const preloaderRect = preloaderLogo.getBoundingClientRect();
-        const deltaX = navRect.left + navRect.width / 2 - (preloaderRect.left + preloaderRect.width / 2);
-        const deltaY = navRect.top + navRect.height / 2 - (preloaderRect.top + preloaderRect.height / 2);
-        const targetScale = navRect.height / preloaderRect.height;
-
-        const flyTL = gsap.timeline();
-
-        flyTL
-          .to([preloaderBar, preloaderTag], {
-            opacity: 0,
-            y: -10,
-            duration: 0.28,
-            ease: 'power2.in',
-            stagger: 0.04,
-          })
-          .to(preloaderLogo, {
-            x: deltaX,
-            y: deltaY,
-            scale: targetScale,
-            duration: 0.65,
-            ease: 'power3.inOut',
-          })
-          .to(preloader, {
-            backgroundColor: 'transparent',
-            duration: 0.4,
-            ease: 'power2.out',
-          }, '-=0.35')
-          .to(preloaderLogo, {
-            opacity: 0,
-            duration: 0.22,
-            ease: 'power2.out',
-          }, '-=0.22')
-          .add(() => {
-            header.classList.add('visible');
-            preloader.style.pointerEvents = 'none';
-            // Show section dots after intro
-            if (sectionDotsRef.current) {
-              sectionDotsRef.current.classList.add('visible');
-            }
-          })
-          .fromTo(header, { opacity: 0 }, { opacity: 1, duration: 0.5, ease: 'power2.out' }, '-=0.3')
-          .add(() => {
-            preloader.style.display = 'none';
-            document.dispatchEvent(new CustomEvent('intro-start'));
-          });
-      });
-    } else if (header) {
-      header.classList.add('visible');
+      if (preloader) {
+        preloader.style.display = 'flex';
+        preloader.style.pointerEvents = 'auto';
+        preloader.style.backgroundColor = 'var(--bg-primary)';
+      }
+      if (preloaderLogo && preloaderBar) {
+        const bootTL = gsap.timeline();
+        activeIntroTLRef.current = bootTL;
+        bootTL
+          .fromTo(
+            preloaderLogo,
+            { scale: 0.78, opacity: 0 },
+            { scale: 1, opacity: 1, duration: 0.5, ease: 'power3.out' },
+          )
+          .fromTo(
+            preloaderBar,
+            { scaleX: 0, opacity: 0 },
+            { scaleX: 1, opacity: 1, duration: 0.36, ease: 'power2.out' },
+            '-=0.25',
+          );
+      }
     }
+
+    const onIntroEsc = (event) => {
+      if (event.key === 'Escape' && !hasCompletedHomeIntro) {
+        finishIntroImmediately();
+      }
+    };
+    document.addEventListener('keydown', onIntroEsc);
+
+    const watchdogTimer = hasCompletedHomeIntro || reducedMotion
+      ? null
+      : setTimeout(() => {
+          if (!hasCompletedHomeIntro) finishIntroImmediately();
+        }, 5500);
 
     /* ── Custom Cursor — RR Style with ring ── */
     const cursorDot = cursorDotRef.current;
@@ -336,20 +360,69 @@ export default function Home() {
     setTimeout(setActiveDotFromViewport, 0);
     window.addEventListener('resize', setActiveDotFromViewport);
 
-    /* ── Hero Intro Animations — crisp entrance without slow lag ── */
+    /* ── Subtle Ambient Wireframe Parallax on Desktop Pointer ── */
+    let ambientCleanup;
+    if (window.matchMedia('(pointer: fine)').matches && !reducedMotion) {
+      let rafAmbient = null;
+      let ax = 0;
+      let ay = 0;
+      const onAmbientMove = (event) => {
+        ax = (event.clientX / window.innerWidth - 0.5) * 18;
+        ay = (event.clientY / window.innerHeight - 0.5) * 12;
+        if (rafAmbient !== null) return;
+        rafAmbient = requestAnimationFrame(() => {
+          rafAmbient = null;
+          if (heroAmbientRef.current) {
+            heroAmbientRef.current.style.setProperty('--drift-x', `${ax.toFixed(1)}px`);
+            heroAmbientRef.current.style.setProperty('--drift-y', `${ay.toFixed(1)}px`);
+          }
+        });
+      };
+      window.addEventListener('mousemove', onAmbientMove, { passive: true });
+      ambientCleanup = () => {
+        window.removeEventListener('mousemove', onAmbientMove);
+        if (rafAmbient !== null) cancelAnimationFrame(rafAmbient);
+      };
+    }
+
+    /* ── Hero Intro Animations — crisp reveal around landed FLIP title ── */
     let introPlayed = false;
-    const playIntro = () => {
+    const playIntro = (event) => {
       if (introPlayed) return;
       introPlayed = true;
+      const instant = Boolean(event?.detail?.instant);
+      if (instant) {
+        gsap.set(['.hero-subtitle', '.hero-title', '.hero-description', '.hero-content .hero-actions', '.scroll-indicator'], {
+          clearProps: 'opacity,visibility,transform,clipPath',
+        });
+        return;
+      }
       const tl = gsap.timeline();
-      tl.fromTo('.hero-subtitle', { y: 18, opacity: 0 }, { y: 0, opacity: 1, duration: 0.72, ease: 'power3.out' })
-        .fromTo('.hero-title', { y: 26, opacity: 0 }, { y: 0, opacity: 1, duration: 0.85, ease: 'power3.out' }, '-=0.55')
-        .fromTo('.hero-description', { y: 16, opacity: 0 }, { y: 0, opacity: 1, duration: 0.72, ease: 'power3.out' }, '-=0.55')
-        .fromTo('.hero-content .btn-cta, .hero-content .hero-actions', { y: 16, opacity: 0 }, { y: 0, opacity: 1, duration: 0.72, ease: 'power3.out' }, '-=0.52')
-        .fromTo('.scroll-indicator', { opacity: 0, y: 8 }, { opacity: 1, y: 0, duration: 0.6, ease: 'power2.out' }, '-=0.4');
+      tl.fromTo(
+        '.hero-subtitle',
+        { y: 14, opacity: 0, clipPath: 'inset(0 0 100% 0)' },
+        { y: 0, opacity: 1, clipPath: 'inset(0 0 0% 0)', duration: 0.62, ease: 'power3.out' },
+      )
+        .fromTo(
+          '.hero-description',
+          { y: 14, opacity: 0 },
+          { y: 0, opacity: 1, duration: 0.58, ease: 'power3.out' },
+          '-=0.4',
+        )
+        .fromTo(
+          '.hero-content .btn-cta, .hero-content .btn-quiz-hero',
+          { y: 14, opacity: 0 },
+          { y: 0, opacity: 1, duration: 0.55, stagger: 0.08, ease: 'power3.out' },
+          '-=0.38',
+        )
+        .fromTo(
+          '.scroll-indicator',
+          { opacity: 0, y: 8 },
+          { opacity: 1, y: 0, duration: 0.5, ease: 'power2.out' },
+          '-=0.32',
+        );
     };
     document.addEventListener('intro-start', playIntro);
-    const fallbackTimer = setTimeout(playIntro, 2200);
 
     /* ── Parallax Backgrounds (GPU-composited for silky video looping) ── */
     document.querySelectorAll('.hero-bg, .section-bg').forEach((bg) => {
@@ -368,21 +441,168 @@ export default function Home() {
 
     /* ── Cleanup ── */
     return () => {
-      clearTimeout(forceNavbarVisibleTimer);
+      if (watchdogTimer) clearTimeout(watchdogTimer);
+      document.removeEventListener('keydown', onIntroEsc);
       document.removeEventListener('intro-start', playIntro);
-      clearTimeout(fallbackTimer);
       window.removeEventListener('scroll', onScroll);
       window.removeEventListener('resize', setActiveDotFromViewport);
+      if (ambientCleanup) ambientCleanup();
       if (window.__rmduCursorCleanup) window.__rmduCursorCleanup();
       ScrollTrigger.getAll().forEach((t) => t.kill());
     };
-  }, []);
+  }, [replaySeq, finishIntroImmediately]);
+
+  /* ── Stage 2 Synchronized FLIP Flight (Logo -> Navbar & Statement -> Hero Title) ── */
+  useEffect(() => {
+    if (hasCompletedHomeIntro || introFlightStartedRef.current || !hasHomeData || !introTagline) {
+      return undefined;
+    }
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      finishIntroImmediately();
+      return undefined;
+    }
+
+    const preloader = preloaderRef.current;
+    const preloaderLogo = preloaderLogoRef.current;
+    const preloaderBar = preloaderBarRef.current;
+    const preloaderTag = preloaderTagRef.current;
+    const preloaderPillars = preloaderPillarsRef.current;
+    const preloaderSkip = preloaderSkipRef.current;
+    const heroSection = heroSectionRef.current;
+    const heroTitle = heroTitleRef.current;
+    const header = headerRef.current;
+    const navLogoImg = navLogoImgRef.current;
+
+    if (!preloader || !preloaderLogo || !preloaderTag || !header || !navLogoImg || !heroTitle) {
+      finishIntroImmediately();
+      return undefined;
+    }
+
+    introFlightStartedRef.current = true;
+    const chars = preloaderTag.querySelectorAll('.intro-char');
+    const pillars = preloaderPillars ? preloaderPillars.querySelectorAll('.preloader-pillar') : [];
+
+    const stageTL = gsap.timeline();
+    activeIntroTLRef.current = stageTL;
+
+    stageTL
+      .to(preloaderTag, { opacity: 1, y: 0, duration: 0.01 })
+      .fromTo(
+        chars,
+        { yPercent: 72, opacity: 0, clipPath: 'inset(0 0 100% 0)' },
+        {
+          yPercent: 0,
+          opacity: 1,
+          clipPath: 'inset(0 0 0% 0)',
+          duration: 0.5,
+          stagger: 0.018,
+          ease: 'power3.out',
+        },
+        0.18,
+      );
+
+    if (pillars.length) {
+      stageTL.fromTo(
+        pillars,
+        { y: 10, opacity: 0 },
+        { y: 0, opacity: 1, duration: 0.36, stagger: 0.075, ease: 'power2.out' },
+        '-=0.22',
+      );
+    }
+
+    if (preloaderSkip) {
+      stageTL.fromTo(preloaderSkip, { opacity: 0 }, { opacity: 0.86, duration: 0.25 }, '-=0.28');
+    }
+
+    stageTL.to({}, { duration: 0.38 });
+
+    stageTL.add(() => {
+      header.style.visibility = 'hidden';
+      header.style.opacity = '1';
+      const navLogoRect = navLogoImg.getBoundingClientRect();
+      header.style.opacity = '0';
+      header.style.visibility = '';
+
+      const preLogoRect = preloaderLogo.getBoundingClientRect();
+      const heroTitleRect = heroTitle.getBoundingClientRect();
+      const preTitleRect = preloaderTag.getBoundingClientRect();
+
+      const logoDX =
+        navLogoRect.left + navLogoRect.width / 2 - (preLogoRect.left + preLogoRect.width / 2);
+      const logoDY =
+        navLogoRect.top + navLogoRect.height / 2 - (preLogoRect.top + preLogoRect.height / 2);
+      const logoScale = preLogoRect.height > 0 ? navLogoRect.height / preLogoRect.height : 1;
+
+      const hasHeroRect = heroTitleRect.width > 0 && preTitleRect.width > 0;
+      const titleDX = hasHeroRect
+        ? heroTitleRect.left + heroTitleRect.width / 2 - (preTitleRect.left + preTitleRect.width / 2)
+        : 0;
+      const titleDY = hasHeroRect
+        ? heroTitleRect.top + heroTitleRect.height / 2 - (preTitleRect.top + preTitleRect.height / 2)
+        : 0;
+      const titleScale = hasHeroRect
+        ? Math.min(heroTitleRect.width / preTitleRect.width, heroTitleRect.height / preTitleRect.height)
+        : 1;
+
+      const flyTL = gsap.timeline();
+      activeIntroTLRef.current = flyTL;
+
+      flyTL
+        .to(
+          [preloaderBar, preloaderPillars, preloaderSkip].filter(Boolean),
+          { opacity: 0, y: -12, duration: 0.28, stagger: 0.03, ease: 'power2.in' },
+          0,
+        )
+        .to(
+          preloaderLogo,
+          { x: logoDX, y: logoDY, scale: logoScale, duration: 0.9, ease: 'power3.inOut' },
+          0.06,
+        )
+        .to(
+          preloaderTag,
+          { x: titleDX, y: titleDY, scale: titleScale, duration: 0.9, ease: 'power3.inOut' },
+          0.06,
+        )
+        .to(
+          preloader,
+          { backgroundColor: 'rgba(0, 0, 0, 0)', duration: 0.72, ease: 'power2.out' },
+          0.22,
+        )
+        .add(() => {
+          header.classList.add('visible');
+          if (sectionDotsRef.current) sectionDotsRef.current.classList.add('visible');
+          if (heroSection) heroSection.classList.remove('hero-awaiting-flight');
+          hasCompletedHomeIntro = true;
+          document.dispatchEvent(new CustomEvent('intro-start', { detail: { instant: false } }));
+        }, 0.84)
+        .to(header, { opacity: 1, duration: 0.32, ease: 'power2.out' }, 0.82)
+        .to([preloaderLogo, preloaderTag], { opacity: 0, duration: 0.18, ease: 'power2.out' }, 0.88)
+        .add(() => {
+          preloader.style.display = 'none';
+          preloader.style.pointerEvents = 'none';
+          gsap.set(
+            [preloaderLogo, preloaderTag, preloaderBar, preloaderPillars, preloaderSkip].filter(Boolean),
+            { clearProps: 'all' },
+          );
+          activeIntroTLRef.current = null;
+        });
+    });
+
+    return () => {
+      if (!hasCompletedHomeIntro) {
+        if (activeIntroTLRef.current) {
+          activeIntroTLRef.current.kill();
+          activeIntroTLRef.current = null;
+        }
+        introFlightStartedRef.current = false;
+      }
+    };
+  }, [hasHomeData, replaySeq, introTagline, finishIntroImmediately]);
 
   /* ── Scroll Reveals & Footer Curtain Animation ──
    * Re-runs once async `site_settings` finishes loading so dynamically mounted
    * paragraphs (Section 2 "The Problem"), trust cards, CTAs, and footer cards
    * never stay stuck at `.reveal { opacity: 0 }`. */
-  const hasHomeData = Boolean(home);
   useEffect(() => {
     if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
       document.querySelectorAll('.reveal, .footer-feature-card').forEach((el) => {
@@ -628,8 +848,14 @@ export default function Home() {
 
   /* ── Handlers ── */
   const scrollToHero = () => {
-    const section = document.getElementById('hero');
-    if (section) section.scrollIntoView({ behavior: 'smooth' });
+    if (window.scrollY > 40) {
+      const section = document.getElementById('hero');
+      if (section) section.scrollIntoView({ behavior: 'smooth' });
+      return;
+    }
+    hasCompletedHomeIntro = false;
+    introFlightStartedRef.current = false;
+    setReplaySeq((value) => value + 1);
   };
 
   /* Navigation is derived from the live categories + search catalog so the
@@ -654,8 +880,11 @@ export default function Home() {
         logoRef={preloaderLogoRef}
         barRef={preloaderBarRef}
         tagRef={preloaderTagRef}
+        pillarsRef={preloaderPillarsRef}
+        skipRef={preloaderSkipRef}
         logoImg={logoImg}
-        tagline={site.preloader_tagline}
+        tagline={introTagline}
+        onSkip={finishIntroImmediately}
       />
 
       <CustomCursor dotRef={cursorDotRef} ringRef={cursorRingRef} />
@@ -692,15 +921,16 @@ export default function Home() {
       <main id="main-content" className="main-content">
 
         {/* ─── SECTION 1: HERO ─── */}
-        <section className="section hero-section" id="hero">
+        <section className="section hero-section hero-awaiting-flight" id="hero" ref={heroSectionRef}>
           <div className="hero-bg">
             <LazyVideo src={media.hero} className="section-video" priority continuous />
           </div>
+          <AmbientWaves className="hero-ambient" svgRef={heroAmbientRef} />
           <div className="section-overlay hero-gradient"></div>
 
           <div className="hero-content">
             <p className="hero-subtitle">{heroCopy.eyebrow}</p>
-            <h1 className="hero-title hero-title--live">{heroCopy.title}</h1>
+            <h1 className="hero-title hero-title--live" ref={heroTitleRef}>{heroCopy.title}</h1>
             <p className="hero-description">{heroCopy.subtitle}</p>
             <div className="hero-actions">
               {heroCopy.primary_cta?.label ? (
