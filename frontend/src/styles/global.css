@@ -1252,14 +1252,15 @@ body[data-page='home'] .rrmc-carousel-nav-item button {
   position: relative;
   z-index: 10;
   background-color: var(--bg-primary);
-  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.8);
+  box-shadow: 0 28px 90px rgba(0, 0, 0, 0.96);
 }
 
 .footer-spacer {
   display: block;
   width: 100%;
-  height: var(--footer-height, 480px);
+  height: var(--footer-height, 460px);
   scroll-snap-align: end;
+  scroll-snap-stop: always;
   background: transparent;
   pointer-events: none;
 }
@@ -1799,22 +1800,22 @@ body[data-page='home'] .rrmc-carousel-nav-item button {
   font-weight: 300;
 }
 
-/* ── Footer — Rolls-Royce Style ───────────────────────── */
+/* ── Footer — Rolls-Royce Architectural Obsidian Curtain ────── */
 .footer {
   position: relative;
   width: 100%;
   min-height: auto;
   height: auto;
-  background: var(--bg-primary);
+  background: #101013;
   padding: 0;
   z-index: 10;
-  border-top: 1px solid rgba(255, 255, 255, 0.08);
+  border-top: 1px solid rgba(255, 255, 255, 0.09);
   display: flex;
   flex-direction: column;
 }
 
-/* Home curtain-reveal footer: sits fixed behind `.main-content` (`z-index: 10`)
- * so scrolling past the final section lifts the page to unveil it. */
+/* Home curtain-reveal footer: fixed beneath `.main-content` (`z-index: 10`)
+ * so scrolling past Section 5 glides the viewport up to unveil it smoothly. */
 .footer.footer--reveal {
   position: fixed;
   bottom: 0;
@@ -1823,10 +1824,10 @@ body[data-page='home'] .rrmc-carousel-nav-item button {
   height: auto;
   z-index: 1;
   justify-content: flex-end;
-  border-top: 1px solid rgba(255, 255, 255, 0.06);
+  border-top: 1px solid rgba(255, 255, 255, 0.08);
 }
 
-@media (max-width: 900px), (max-height: 600px) {
+@media (max-width: 900px), (max-height: 580px) {
   .footer-spacer {
     display: none;
   }
@@ -1840,156 +1841,208 @@ body[data-page='home'] .rrmc-carousel-nav-item button {
   }
 }
 
-/* Feature cards row like RR */
+/* Upper 3-column editorial pillars with vertical left hairline accents */
+.footer-showcase-band {
+  width: 100%;
+  background: #141418;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+}
+
 .footer-features {
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: 0;
-  border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 2.25rem;
+  width: 100%;
+  max-width: 1240px;
+  margin: 0 auto;
+  padding: 2.2rem clamp(1.5rem, 4vw, 3.5rem) 2rem;
 }
 
 .footer-feature-card {
-  padding: 2.5rem 2rem;
-  border-right: 1px solid rgba(255, 255, 255, 0.06);
-  transition: background 0.4s;
-}
-
-.footer-feature-card:last-child {
-  border-right: none;
+  padding: 0.15rem 0 0.35rem 1.25rem;
+  border-left: 1px solid rgba(255, 255, 255, 0.16);
+  transition: border-color 0.35s var(--ease-luxury);
 }
 
 .footer-feature-card:hover {
-  background: rgba(255, 255, 255, 0.02);
+  border-left-color: var(--accent);
 }
 
 .footer-feature-card h3 {
   font-family: var(--ff-heading);
-  font-size: 0.88rem;
+  font-size: 0.86rem;
   font-weight: 300;
-  letter-spacing: 0.15em;
+  letter-spacing: 0.18em;
   text-transform: uppercase;
-  margin-bottom: 0.8rem;
+  color: #f4f1ea;
+  margin-bottom: 0.65rem;
 }
 
 .footer-feature-card p {
   font-size: 0.78rem;
-  color: var(--text-secondary);
-  line-height: 1.7;
+  color: rgba(255, 255, 255, 0.64);
+  line-height: 1.65;
   font-weight: 300;
   letter-spacing: 0.02em;
 }
 
-/* Centered logo section */
+/* Centered compact crest divider */
 .footer-logo-section {
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  padding: var(--space-lg) var(--space-md);
-  border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+  padding: 1.7rem var(--space-md) 1.45rem;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.07);
+}
+
+.footer-logo-link {
+  display: inline-block;
 }
 
 .footer-logo-section .footer-logo {
   width: auto;
-  height: 60px;
+  height: 44px;
   object-fit: contain;
-  filter: brightness(0.9);
-  margin-bottom: 0.6rem;
+  filter: brightness(0.95);
+  margin-bottom: 0.5rem;
 }
 
 .footer-logo-section .footer-tagline {
-  font-size: 0.55rem;
-  letter-spacing: 0.4em;
+  font-size: 0.52rem;
+  letter-spacing: 0.38em;
   text-transform: uppercase;
-  color: var(--text-muted);
-  font-weight: 300;
+  color: rgba(201, 169, 110, 0.72);
+  font-weight: 400;
+  text-align: center;
+  padding: 0 1rem;
 }
 
-/* Footer link rows — Rolls-Royce symmetric architectural index */
+/* Main Footer Navigation Band — Left 5-Column Grid + Right Social Bar */
+.footer-main-band {
+  width: 100%;
+  max-width: 1240px;
+  margin: 0 auto;
+  padding: 2rem clamp(1.5rem, 4vw, 3.5rem) 1.9rem;
+}
+
+.footer-main-row {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 2.5rem 3rem;
+}
+
 .footer-link-rows {
+  flex: 1;
   display: grid;
   grid-template-columns: repeat(5, minmax(0, 1fr));
-  justify-items: center;
-  align-items: center;
+  justify-items: start;
+  align-items: start;
   gap: 1.1rem 1.8rem;
-  padding: 1.8rem var(--space-md);
-  border-top: 1px solid rgba(255, 255, 255, 0.08);
-  border-bottom: 1px solid rgba(255, 255, 255, 0.06);
-  width: 100%;
-  max-width: 1040px;
-  margin: 0 auto;
+  text-align: left;
 }
 
 .footer-link-rows a {
-  font-size: 0.68rem;
+  font-size: 0.65rem;
   letter-spacing: 0.2em;
   text-transform: uppercase;
-  color: rgba(255, 255, 255, 0.50);
+  color: rgba(244, 241, 234, 0.72);
   font-weight: 300;
-  transition: color 0.3s;
+  transition: color 0.28s var(--ease-luxury), transform 0.28s var(--ease-luxury);
 }
 
 .footer-link-rows a:hover {
   color: var(--accent);
+  transform: translate3d(3px, 0, 0);
 }
 
-/* Social icons row */
+/* Social icons aligned cleanly on the right of the link columns */
 .footer-social {
   display: flex;
-  justify-content: center;
+  justify-content: flex-end;
   align-items: center;
-  gap: 1.8rem;
-  padding: 1.5rem var(--space-md);
-  border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+  gap: 1.3rem;
+  flex-shrink: 0;
+  padding-top: 1px;
 }
 
 .footer-social a {
   display: flex;
   align-items: center;
   justify-content: center;
-  width: 32px;
-  height: 32px;
-  color: rgba(255, 255, 255, 0.45);
-  font-size: 0.85rem;
-  transition: color 0.3s, transform 0.3s var(--ease-out-expo);
+  width: 28px;
+  height: 28px;
+  color: rgba(255, 255, 255, 0.52);
+  transition: color 0.28s var(--ease-luxury), transform 0.28s var(--ease-luxury);
 }
 
 .footer-social a:hover {
   color: var(--accent);
-  transform: translateY(-2px);
+  transform: translate3d(0, -2px, 0);
 }
 
 .footer-social svg {
-  width: 18px;
-  height: 18px;
+  width: 17px;
+  height: 17px;
   fill: currentColor;
 }
 
-/* Copyright */
+/* Quiet bottom legal strip aligned cleanly away from floating launcher */
 .footer-bottom {
-  text-align: center;
-  padding: 1.4rem clamp(1.5rem, 16vw, 14rem) 2.4rem;
+  width: 100%;
+  border-top: 1px solid rgba(255, 255, 255, 0.08);
 }
 
-@media (max-width: 768px) {
-  .footer-bottom {
-    padding: 1.2rem var(--space-sm) 5.2rem;
+.footer-bottom-inner {
+  width: 100%;
+  max-width: 1240px;
+  margin: 0 auto;
+  padding: 1.1rem clamp(1.5rem, 4vw, 3.5rem) 1.35rem;
+  padding-right: clamp(11rem, 16vw, 13rem);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 0.45rem 2rem;
+  text-align: left;
+}
+
+@media (max-width: 960px) {
+  .footer-main-row {
+    flex-direction: column;
+    gap: 1.8rem;
+  }
+
+  .footer-link-rows {
+    width: 100%;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  .footer-social {
+    justify-content: flex-start;
+  }
+
+  .footer-bottom-inner {
+    padding-right: clamp(1.5rem, 4vw, 3.5rem);
+    padding-bottom: 5.2rem;
   }
 }
 
 .footer-bottom .footer-note {
-  font-size: 0.65rem;
+  font-size: 0.62rem;
   letter-spacing: 0.08em;
   text-transform: none;
-  color: rgba(255, 255, 255, 0.45);
-  margin-bottom: 0.5rem;
+  color: rgba(255, 255, 255, 0.48);
+  margin: 0;
 }
 
-.footer-bottom p {
-  font-size: 0.58rem;
-  letter-spacing: 0.22em;
+.footer-bottom .footer-copy {
+  font-size: 0.56rem;
+  letter-spacing: 0.2em;
   text-transform: uppercase;
   color: rgba(255, 255, 255, 0.36);
+  margin: 0;
 }
 
 /* ── Category Pages ───────────────────────────────────── */
@@ -2671,18 +2724,18 @@ body[data-page='home'] .rrmc-carousel-nav-item button {
 
   .footer-features {
     grid-template-columns: 1fr;
+    gap: 1.6rem;
+    padding: 1.8rem var(--space-sm);
   }
 
   .footer-feature-card {
-    border-right: none;
-    border-bottom: 1px solid rgba(255, 255, 255, 0.06);
-    padding: 1.5rem;
+    padding: 0.1rem 0 0.2rem 1rem;
   }
 
   .footer-link-rows {
     grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 0.9rem 1.2rem;
-    padding: 1.2rem var(--space-sm);
+    gap: 0.95rem 1.2rem;
+    padding: 0;
   }
 
   .footer-link-rows a {
@@ -2792,7 +2845,7 @@ body[data-page='home'] .rrmc-carousel-nav-item button {
   }
 
   .footer-feature-card {
-    padding: 1.2rem 1rem;
+    padding: 0.1rem 0 0.2rem 0.9rem;
   }
 
   .footer-feature-card h3 {

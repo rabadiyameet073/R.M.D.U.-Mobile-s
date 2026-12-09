@@ -98,69 +98,83 @@ export default function HomeFooter({
         id="footer"
         style={footerStyle}
       >
-      {showFeatures && asList(footer.features).length > 0 && (
-        <div className="footer-features">
-          {asList(footer.features).map((card) => (
-            <div className="footer-feature-card" key={card.title}>
-              <h3>{card.title}</h3>
-              <p>{card.body}</p>
+        {showFeatures && asList(footer.features).length > 0 && (
+          <div className="footer-showcase-band">
+            <div className="footer-features">
+              {asList(footer.features).map((card) => (
+                <div className="footer-feature-card" key={card.title}>
+                  <h3>{card.title}</h3>
+                  <p>{card.body}</p>
+                </div>
+              ))}
             </div>
-          ))}
-        </div>
-      )}
+          </div>
+        )}
 
-      <div className="footer-logo-section">
-        <a href="/" style={{ display: 'inline-block' }} aria-label={`${site.name || ''} Home`}>
-          <img
-            src={logoImg || defaultLogo}
-            alt={site.name || ''}
-            width="500"
-            height="500"
-            loading="lazy"
-            decoding="async"
-            className="footer-logo"
-          />
-        </a>
-        {site.footer_tagline ? <p className="footer-tagline">{site.footer_tagline}</p> : null}
-      </div>
-
-      <div className="footer-link-rows">
-        {categories.slice(0, 8).map((category) => (
-          <a key={category.id || category.slug} href={categoryHref(category)}>
-            {category.name}
+        <div className="footer-logo-section">
+          <a href="/" className="footer-logo-link" aria-label={`${site.name || ''} Home`}>
+            <img
+              src={logoImg || defaultLogo}
+              alt={site.name || ''}
+              width="500"
+              height="500"
+              loading="lazy"
+              decoding="async"
+              className="footer-logo"
+            />
           </a>
-        ))}
-        {asList(footer.links).map((link) => (
-          <a key={`${link.label}-${link.href}`} href={link.href}>
-            {link.label}
-          </a>
-        ))}
-      </div>
-
-      {social.length > 0 && (
-        <div className="footer-social">
-          {social.map((item) => {
-            const icon = SOCIAL_ICONS[String(item.network).toLowerCase()];
-            return (
-              <a key={item.href} href={item.href} aria-label={icon.label} target="_blank" rel="noopener noreferrer">
-                <svg viewBox="0 0 24 24">
-                  <path d={icon.path} />
-                </svg>
-              </a>
-            );
-          })}
+          {site.footer_tagline ? <p className="footer-tagline">{site.footer_tagline}</p> : null}
         </div>
-      )}
 
-      <div className="footer-bottom">
-        {footer.note && <p className="footer-note">{footer.note}</p>}
-        {site.copyright ? (
-          <p>
-            &copy; {new Date().getFullYear()} {site.copyright}
-          </p>
-        ) : null}
-      </div>
-    </footer>
+        <div className="footer-main-band">
+          <div className="footer-main-row">
+            <div className="footer-link-rows">
+              {categories.slice(0, 8).map((category) => (
+                <a key={category.id || category.slug} href={categoryHref(category)}>
+                  {category.name}
+                </a>
+              ))}
+              {asList(footer.links).map((link) => (
+                <a key={`${link.label}-${link.href}`} href={link.href}>
+                  {link.label}
+                </a>
+              ))}
+            </div>
+
+            {social.length > 0 && (
+              <div className="footer-social" aria-label="Social Channels">
+                {social.map((item) => {
+                  const icon = SOCIAL_ICONS[String(item.network).toLowerCase()];
+                  return (
+                    <a
+                      key={item.href}
+                      href={item.href}
+                      aria-label={icon.label}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                    >
+                      <svg viewBox="0 0 24 24">
+                        <path d={icon.path} />
+                      </svg>
+                    </a>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+        </div>
+
+        <div className="footer-bottom">
+          <div className="footer-bottom-inner">
+            {footer.note && <p className="footer-note">{footer.note}</p>}
+            {site.copyright ? (
+              <p className="footer-copy">
+                &copy; {new Date().getFullYear()} {site.copyright}
+              </p>
+            ) : null}
+          </div>
+        </div>
+      </footer>
     </>
   );
 }

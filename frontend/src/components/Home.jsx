@@ -444,16 +444,16 @@ export default function Home() {
       if (footerFeatures.length && footerTrigger) {
         gsap.fromTo(
           footerFeatures,
-          { y: 30, opacity: 0 },
+          { y: 20, opacity: 0 },
           {
             y: 0,
             opacity: 1,
-            duration: 0.85,
-            stagger: 0.14,
+            duration: 0.72,
+            stagger: 0.1,
             ease: 'power3.out',
             scrollTrigger: {
               trigger: footerTrigger,
-              start: 'top 95%',
+              start: 'top 97%',
               toggleActions: 'play none none reverse',
             },
           },
