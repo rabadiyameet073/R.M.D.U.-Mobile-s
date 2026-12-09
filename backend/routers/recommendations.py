@@ -6,6 +6,8 @@ from typing import List, Literal, Optional
 
 from fastapi import APIRouter, Depends, Query
 
+from core.cache import cache
+from core.config import settings
 from core.deps import CurrentUser, get_current_user, get_optional_user
 from core.errors import APIError
 from core.ratelimit import RECOMMEND_QUERY
@@ -59,13 +61,26 @@ async def quick_recommendations(
     budget_max: float = Query(default=200000, gt=0),
     limit: int = Query(default=5, ge=1, le=20),
 ) -> dict:
-    request = RecommendationRequest(
-        budget_min=0,
-        budget_max=budget_max,
-        primary_priority=priority,
-        limit=limit,
+    key = cache.build_key(
+        "rec:quick",
+        {"priority": priority, "budget_max": round(float(budget_max), 2), "limit": limit},
     )
-    return await recommend(request)
+
+    async def _load() -> dict:
+        request = RecommendationRequest(
+            budget_min=0,
+            budget_max=budget_max,
+            primary_priority=priority,
+            limit=limit,
+        )
+        return await recommend(request)
+
+    return await cache.get_or_set(
+        key,
+        _load,
+        ttl=settings.cache_ttl_catalog_seconds,
+        tags=("rules", "devices"),
+    )
 
 
 @router.post(

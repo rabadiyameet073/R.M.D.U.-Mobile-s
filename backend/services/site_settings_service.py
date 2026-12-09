@@ -21,6 +21,7 @@ from __future__ import annotations
 import logging
 from typing import Any, Dict, List, Optional
 
+from core.cache import invalidate_tags
 from core.db import DataAccessError, db
 from core.errors import APIError
 from services.audit import log_action
@@ -113,6 +114,7 @@ async def upsert_setting(
             new_value=values,
             ip_address=ip_address,
         )
+        await invalidate_tags("site", "home", "settings")
         return rows[0]
 
     current_version = int(existing.get("version") or 1)
@@ -157,6 +159,7 @@ async def upsert_setting(
         new_value=updates,
         ip_address=ip_address,
     )
+    await invalidate_tags("site", "home", "settings")
     return rows[0]
 
 
@@ -169,6 +172,7 @@ async def delete_setting(key: str, *, ip_address: Optional[str] = None) -> dict:
         await db.delete("site_settings", {"key": f"eq.{key}"})
     except DataAccessError as exc:
         raise _translate(exc) from exc
+    await invalidate_tags("site", "home", "settings")
     await log_action(
         "site_setting.delete",
         target_type="site_setting",

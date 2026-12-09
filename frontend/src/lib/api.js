@@ -77,6 +77,21 @@ async function parseResponse(response) {
 }
 
 const DEFAULT_TIMEOUT_MS = 12000;
+let mutationInvalidator = null;
+
+/** Let `useApi.js` clear cached GET entries when a catalog/review write succeeds. */
+export function registerMutationInvalidator(fn) {
+  mutationInvalidator = fn;
+}
+
+function shouldInvalidateOnMutation(method, path) {
+  if (method === 'GET' || method === 'HEAD') return false;
+  if (!path) return false;
+  if (path.startsWith('/ai/') || path.startsWith('/recommendations') || path.startsWith('/compare')) {
+    return false;
+  }
+  return true;
+}
 
 async function request(method, path, { params, body, signal, headers = {}, timeoutMs = DEFAULT_TIMEOUT_MS } = {}) {
   const url = `${API_BASE}${path}${buildQuery(params)}`;
@@ -122,7 +137,11 @@ async function request(method, path, { params, body, signal, headers = {}, timeo
     if (signal) signal.removeEventListener('abort', onCallerAbort);
   }
 
-  return parseResponse(response);
+  const parsed = await parseResponse(response);
+  if (shouldInvalidateOnMutation(method, path) && typeof mutationInvalidator === 'function') {
+    mutationInvalidator(path);
+  }
+  return parsed;
 }
 
 export async function apiGet(path, { params, signal, headers } = {}) {

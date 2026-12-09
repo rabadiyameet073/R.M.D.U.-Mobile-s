@@ -7,7 +7,7 @@
  * DynamicPhoneSection component.
  */
 
-import React, { Suspense, lazy, useMemo, useState } from 'react';
+import React, { Suspense, lazy, useEffect, useMemo, useState } from 'react';
 import { Sparkles } from 'lucide-react';
 
 import LazyVideo from './LazyVideo';
@@ -17,6 +17,7 @@ import HomeFooter from './home/HomeFooter';
 
 const AiMatchmakerModal = lazy(() => import('./quiz/AiMatchmakerModal'));
 import { breadcrumbJsonLd, useDocumentHead } from '../lib/head';
+import { warmMediaAssets } from '../lib/mediaPreloader';
 import { useApi } from '../lib/useApi';
 
 /** `#rrggbb` → `rgba(...)`, so the accent can also be used at partial opacity. */
@@ -49,6 +50,14 @@ export default function CategoryPage({ slug }) {
   const notFound = error?.code === 'category_not_found';
   const highlights = data?.highlights || [];
   const path = `/${encodeURIComponent(slug)}`;
+
+  useEffect(() => {
+    if (!data?.hero_video_url && !data?.cover_image_url) return;
+    warmMediaAssets(data?.hero_video_url ? [data.hero_video_url] : [], {
+      extraImages: data?.cover_image_url ? [data.cover_image_url] : [],
+      cacheOnlyViaSw: true,
+    });
+  }, [data?.hero_video_url, data?.cover_image_url]);
 
   useDocumentHead({
     title: notFound ? 'Nothing found' : data?.name ? `${data.name} — ranked phones` : `${slug} — category`,

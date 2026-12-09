@@ -12,6 +12,8 @@ import logging
 from datetime import datetime, timezone
 from typing import Dict, List, Optional, Tuple
 
+from core.cache import cache
+from core.config import settings
 from core.db import DataAccessError, db
 from core.errors import APIError
 from core.utils import as_float, in_filter
@@ -60,16 +62,24 @@ CANDIDATE_POOL = 500
 
 
 async def load_rules() -> Dict[str, dict]:
-    result = await db.select(
-        "recommendation_rules",
-        columns=(
-            "id,priority,weight_perf,weight_camera,weight_battery,weight_display,"
-            "weight_value,weight_build,weight_software,updated_at"
-        ),
-        order="priority.asc",
-        limit=20,
+    async def _load() -> Dict[str, dict]:
+        result = await db.select(
+            "recommendation_rules",
+            columns=(
+                "id,priority,weight_perf,weight_camera,weight_battery,weight_display,"
+                "weight_value,weight_build,weight_software,updated_at"
+            ),
+            order="priority.asc",
+            limit=20,
+        )
+        return {row["priority"]: row for row in result.rows}
+
+    return await cache.get_or_set(
+        "rec:rules",
+        _load,
+        ttl=settings.cache_ttl_site_seconds,
+        tags=("rules",),
     )
-    return {row["priority"]: row for row in result.rows}
 
 
 def weights_from_rule(rule: dict) -> Dict[str, float]:

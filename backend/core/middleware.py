@@ -25,6 +25,11 @@ import time
 import uuid
 from typing import Any, Dict, Optional, Tuple
 
+from core.cache import (
+    begin_request_cache_trace,
+    end_request_cache_trace,
+    summarize_request_cache_trace,
+)
 from core.config import settings
 from core.db import DataAccessError, db
 from core.errors import error_payload
@@ -33,7 +38,7 @@ from core.security import SAFE_REQUEST_ID, client_ip
 logger = logging.getLogger("rmdu.http")
 
 UNSAFE_METHODS = frozenset({"POST", "PUT", "PATCH", "DELETE"})
-MAX_RECORDED_RESPONSE = 2 * 1024 * 1024  # idempotent replay only stores JSON
+MAX_RECORDED_RESPONSE = 2 * 1024 * 1024  # idempotent/etag buffering cap
 IDEMPOTENCY_HEADER = b"idempotency-key"
 _UUID_RE = re.compile(
     r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}", re.IGNORECASE
@@ -42,17 +47,20 @@ _UUID_RE = re.compile(
 # Paths whose responses must never be cached: ownership, expiry or spend.
 _PRIVATE_PREFIXES = ("/api/v1/me", "/api/v1/admin", "/api/v1/ai")
 _CAPABILITY_PREFIXES = ("/api/v1/retail/cards",)
-# Public read-only storefront routes eligible for short edge caching + SWR.
-# Browsers always revalidate (`max-age=0`) while the CDN serves fast copies
-# (`s-maxage=60`) and refreshes in the background (`stale-while-revalidate`).
+# Public read-only storefront routes eligible for short browser/edge caching + SWR.
+# Browsers cache cleanly for 30s (`max-age=30`) for 0ms back/forward navigation
+# and validate via weak ETag (`304 Not Modified`), while Vercel CDN serves
+# shared copies (`s-maxage=120`) and refreshes asynchronously (`stale-while-revalidate`).
 _PUBLIC_CACHE_PREFIXES = (
     "/api/v1/site",
     "/api/v1/categories",
     "/api/v1/brands",
     "/api/v1/devices",
+    "/api/v1/recommendations/rules",
+    "/api/v1/recommendations/quick",
     "/api/v1/meta",
 )
-PUBLIC_EDGE_CACHE = "public, max-age=0, s-maxage=60, stale-while-revalidate=86400"
+PUBLIC_EDGE_CACHE = "public, max-age=30, s-maxage=120, stale-while-revalidate=86400"
 _AUTH_HEADERS = (b"authorization", b"x-admin-key", b"x-admin-token")
 
 
@@ -88,11 +96,69 @@ def _header(scope: dict, name: bytes) -> Optional[str]:
     return None
 
 
+def _etag_matches(if_none_match: Optional[str], etag: str) -> bool:
+    if not if_none_match:
+        return False
+    target = etag.strip().removeprefix("W/").strip()
+    for candidate in if_none_match.split(","):
+        cleaned = candidate.strip()
+        if cleaned == "*":
+            return True
+        if cleaned.removeprefix("W/").strip() == target:
+            return True
+    return False
+
+
+def _merge_vary(headers: list[tuple[bytes, bytes]], value: bytes = b"Accept-Encoding") -> None:
+    target_lower = value.decode("latin-1").lower()
+    for index, (name, existing) in enumerate(headers):
+        if name.lower() == b"vary":
+            tokens = [item.strip() for item in existing.decode("latin-1").split(",") if item.strip()]
+            if any(item.lower() == target_lower for item in tokens):
+                return
+            merged = ", ".join([*tokens, value.decode("latin-1")]).encode("latin-1")
+            headers[index] = (name, merged)
+            return
+    headers.append((b"vary", value))
+
+
 class RequestContextMiddleware:
-    """Request id, latency header, access log and cache policy."""
+    """Request id, latency header, access log, ETag 304 and cache policy."""
 
     def __init__(self, app) -> None:
         self.app = app
+
+    def _stamp_headers(
+        self,
+        headers: list[tuple[bytes, bytes]],
+        *,
+        request_id: str,
+        elapsed_ms: float,
+        path: str,
+        method: str,
+        authenticated: bool,
+        status_code: int,
+        cache_status: Optional[str],
+        etag: Optional[str] = None,
+    ) -> list[tuple[bytes, bytes]]:
+        present = {name.lower() for name, _ in headers}
+        headers.append((b"x-request-id", request_id.encode("latin-1")))
+        headers.append((b"x-response-time-ms", str(elapsed_ms).encode("latin-1")))
+        if cache_status and b"x-cache" not in present:
+            headers.append((b"x-cache", cache_status.encode("latin-1")))
+        if etag and b"etag" not in present:
+            headers.append((b"etag", etag.encode("latin-1")))
+        policy = cache_policy(
+            path,
+            method=method,
+            authenticated=authenticated,
+            status_code=status_code,
+        )
+        if policy and b"cache-control" not in present:
+            headers.append((b"cache-control", policy.encode("latin-1")))
+            if policy == PUBLIC_EDGE_CACHE:
+                _merge_vary(headers, b"Accept-Encoding")
+        return headers
 
     async def __call__(self, scope, receive, send):
         if scope["type"] != "http":
@@ -116,7 +182,20 @@ class RequestContextMiddleware:
         path = scope.get("path", "")
         method = (scope.get("method") or "GET").upper()
         authenticated = any(_header(scope, name) for name in _AUTH_HEADERS)
+        if_none_match = _header(scope, b"if-none-match")
+        etag_eligible = (
+            method == "GET"
+            and not authenticated
+            and any(_matches_prefix(path, prefix) for prefix in _PUBLIC_CACHE_PREFIXES)
+        )
         outcome: Dict[str, Any] = {"status": 500, "elapsed_ms": 0.0}
+        trace_token = begin_request_cache_trace()
+        buffer_state: Dict[str, Any] = {
+            "active": False,
+            "start": None,
+            "chunks": [],
+            "size": 0,
+        }
 
         async def send_wrapper(message):
             if message["type"] == "http.response.start":
@@ -124,23 +203,105 @@ class RequestContextMiddleware:
                 outcome["status"] = message["status"]
                 outcome["elapsed_ms"] = elapsed_ms
                 headers = list(message.get("headers") or [])
-                present = {name.lower() for name, _ in headers}
-                headers.append((b"x-request-id", request_id.encode("latin-1")))
-                headers.append((b"x-response-time-ms", str(elapsed_ms).encode("latin-1")))
-                policy = cache_policy(
-                    path,
+                content_type = ""
+                for name, value in headers:
+                    if name.lower() == b"content-type":
+                        content_type = value.decode("latin-1").lower()
+                        break
+                if (
+                    etag_eligible
+                    and int(message["status"]) == 200
+                    and content_type.startswith("application/json")
+                ):
+                    buffer_state["active"] = True
+                    buffer_state["start"] = message
+                    return
+                cache_status = summarize_request_cache_trace()
+                self._stamp_headers(
+                    headers,
+                    request_id=request_id,
+                    elapsed_ms=elapsed_ms,
+                    path=path,
                     method=method,
                     authenticated=authenticated,
                     status_code=outcome["status"],
+                    cache_status=cache_status,
                 )
-                if policy and b"cache-control" not in present:
-                    headers.append((b"cache-control", policy.encode("latin-1")))
                 message["headers"] = headers
+                await send(message)
+                return
+
+            if message["type"] == "http.response.body" and buffer_state["active"]:
+                chunk = message.get("body", b"")
+                more = bool(message.get("more_body", False))
+                if buffer_state["size"] + len(chunk) > MAX_RECORDED_RESPONSE:
+                    # Exceeds ETag buffer cap -> spill buffered chunks immediately.
+                    start_msg = buffer_state["start"]
+                    headers = list(start_msg.get("headers") or [])
+                    self._stamp_headers(
+                        headers,
+                        request_id=request_id,
+                        elapsed_ms=outcome["elapsed_ms"],
+                        path=path,
+                        method=method,
+                        authenticated=authenticated,
+                        status_code=outcome["status"],
+                        cache_status=summarize_request_cache_trace(),
+                    )
+                    start_msg["headers"] = headers
+                    buffer_state["active"] = False
+                    await send(start_msg)
+                    for prev in buffer_state["chunks"]:
+                        await send({"type": "http.response.body", "body": prev, "more_body": True})
+                    buffer_state["chunks"].clear()
+                    await send(message)
+                    return
+
+                buffer_state["chunks"].append(chunk)
+                buffer_state["size"] += len(chunk)
+                if more:
+                    return
+
+                body = b"".join(buffer_state["chunks"])
+                buffer_state["chunks"].clear()
+                buffer_state["active"] = False
+                etag = f'W/"{hashlib.sha256(body).hexdigest()[:20]}"'
+                start_msg = buffer_state["start"]
+                headers = list(start_msg.get("headers") or [])
+                cache_status = summarize_request_cache_trace()
+                self._stamp_headers(
+                    headers,
+                    request_id=request_id,
+                    elapsed_ms=outcome["elapsed_ms"],
+                    path=path,
+                    method=method,
+                    authenticated=authenticated,
+                    status_code=200,
+                    cache_status=cache_status,
+                    etag=etag,
+                )
+                if _etag_matches(if_none_match, etag):
+                    outcome["status"] = 304
+                    stripped = [
+                        (name, value)
+                        for name, value in headers
+                        if name.lower() not in (b"content-length", b"content-type", b"content-encoding")
+                    ]
+                    await send({"type": "http.response.start", "status": 304, "headers": stripped})
+                    await send({"type": "http.response.body", "body": b""})
+                    return
+
+                start_msg["headers"] = headers
+                await send(start_msg)
+                await send({"type": "http.response.body", "body": body})
+                return
+
             await send(message)
 
         try:
             await self.app(scope, receive, send_wrapper)
         finally:
+            end_request_cache_trace(trace_token)
             logger.info(
                 "%s %s -> %s %.1fms ip=%s rid=%s",
                 scope.get("method"),

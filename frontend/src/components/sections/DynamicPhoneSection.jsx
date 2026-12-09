@@ -148,11 +148,12 @@ export default function DynamicPhoneSection({
         >
           {devices.length > 0 ? (
             <div className="dynamic-phones-grid">
-              {devices.map((device) => (
+              {devices.map((device, idx) => (
                 <LuxuryPhoneCard
                   key={device.id || device.slug}
                   device={device}
                   rank={rankedMode ? device.rank : null}
+                  eager={idx < 6}
                 />
               ))}
             </div>
@@ -179,7 +180,7 @@ export default function DynamicPhoneSection({
  * vertical 1px champagne left hairline, quiet monochrome specifications, and
  * architectural price/action footer.
  */
-function LuxuryPhoneCard({ device, rank }) {
+function LuxuryPhoneCard({ device, rank, eager = false }) {
   const [imageFailed, setImageFailed] = useState(false);
   const { isPinned, togglePin } = useCompare();
 
@@ -213,7 +214,8 @@ function LuxuryPhoneCard({ device, rank }) {
               src={device.image_url}
               alt={device.name}
               className="lux-card-img"
-              loading="lazy"
+              loading={eager ? 'eager' : 'lazy'}
+              fetchPriority={eager ? 'high' : 'auto'}
               decoding="async"
               onError={() => setImageFailed(true)}
             />
@@ -254,7 +256,7 @@ function LuxuryPhoneCard({ device, rank }) {
           {device.overall_score ? (
             <span className="lux-card-score" title="RMDU Benchmark Score">
               {Number(device.overall_score).toFixed(1)}
-              <small>/10</small>
+              <small>/100</small>
             </span>
           ) : null}
         </div>

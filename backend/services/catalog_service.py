@@ -10,6 +10,8 @@ from __future__ import annotations
 import asyncio
 from typing import Any, Dict, Iterable, List, Optional, Tuple
 
+from core.cache import cache
+from core.config import settings
 from core.db import DataAccessError, db
 from core.errors import APIError
 from core.probes import probe
@@ -86,15 +88,23 @@ CATEGORY_JOIN_COLUMNS = (
 
 async def load_active_categories() -> List[dict]:
     """Active categories in display order, including the admin-authored copy."""
-    columns = await category_projection()
-    result = await db.select(
-        "categories",
-        columns=columns,
-        filters={"is_active": "is.true"},
-        order="display_order.asc",
-        limit=50,
+    async def _load() -> List[dict]:
+        columns = await category_projection()
+        result = await db.select(
+            "categories",
+            columns=columns,
+            filters={"is_active": "is.true"},
+            order="display_order.asc",
+            limit=50,
+        )
+        return result.rows
+
+    return await cache.get_or_set(
+        "cat:active",
+        _load,
+        ttl=settings.cache_ttl_catalog_seconds,
+        tags=("categories",),
     )
-    return result.rows
 
 
 def category_columns() -> str:
@@ -329,23 +339,43 @@ async def get_device_row(
 async def get_device(
     identifier: str, *, detail: bool = True, active_only: bool = False
 ) -> dict:
-    row = await get_device_row(identifier, detail=detail, active_only=active_only)
-    payload = shape_device(row, detail=detail)
-    if detail:
-        payload["reviews_summary"] = (await reviews_summary(payload["id"])).model_dump()
-        payload["ussd_codes"] = payload["ussd_codes"] + await universal_ussd_codes()
-    return payload
+    async def _load() -> dict:
+        row = await get_device_row(identifier, detail=detail, active_only=active_only)
+        payload = shape_device(row, detail=detail)
+        if detail:
+            payload["reviews_summary"] = (await reviews_summary(payload["id"])).model_dump()
+            payload["ussd_codes"] = payload["ussd_codes"] + await universal_ussd_codes()
+        return payload
+
+    if not active_only:
+        return await _load()
+
+    key = f"device:{identifier.strip().lower()}:d{int(bool(detail))}"
+    return await cache.get_or_set(
+        key,
+        _load,
+        ttl=settings.cache_ttl_device_seconds,
+        tags=("devices", "categories", "brands", "reviews", "ussd"),
+    )
 
 
 async def universal_ussd_codes() -> List[dict]:
-    result = await db.select(
-        "device_ussd_codes",
-        columns="id,code,description,category,is_universal",
-        filters={"is_universal": "is.true", "device_id": "is.null"},
-        order="category.asc,code.asc",
-        limit=50,
+    async def _load() -> List[dict]:
+        result = await db.select(
+            "device_ussd_codes",
+            columns="id,code,description,category,is_universal",
+            filters={"is_universal": "is.true", "device_id": "is.null"},
+            order="category.asc,code.asc",
+            limit=50,
+        )
+        return result.rows
+
+    return await cache.get_or_set(
+        "ussd:universal",
+        _load,
+        ttl=settings.cache_ttl_site_seconds,
+        tags=("ussd", "devices"),
     )
-    return result.rows
 
 
 async def cards_by_ids(device_ids: Iterable[str]) -> Dict[str, dict]:
@@ -517,14 +547,22 @@ async def categories_with_counts() -> List[dict]:
     One grouped read replaces the previous one-count-query-per-category fan-out
     (a home page used to issue 8–12 round trips before it could render).
     """
-    rows = await load_active_categories()
-    counts = await category_device_counts_complete(row["id"] for row in rows)
-    payload = []
-    for row in rows:
-        row = dict(row)
-        row["device_count"] = counts.get(row["id"], 0)
-        payload.append(row)
-    return payload
+    async def _load() -> List[dict]:
+        rows = await load_active_categories()
+        counts = await category_device_counts_complete(row["id"] for row in rows)
+        payload = []
+        for row in rows:
+            row = dict(row)
+            row["device_count"] = counts.get(row["id"], 0)
+            payload.append(row)
+        return payload
+
+    return await cache.get_or_set(
+        "cat:counts",
+        _load,
+        ttl=settings.cache_ttl_catalog_seconds,
+        tags=("categories", "devices"),
+    )
 
 
 async def ranked_category_devices(

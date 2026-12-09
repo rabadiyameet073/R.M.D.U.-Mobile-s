@@ -10,6 +10,7 @@ from __future__ import annotations
 from datetime import date, datetime
 from typing import Any, Dict, Optional
 
+from core.cache import invalidate_tags
 from core.db import DataAccessError, db
 from core.errors import APIError
 from core.utils import SlugError, clean_search_term, slugify
@@ -99,6 +100,7 @@ async def upsert_category_rank(
         },
         feature="Category ranking",
     )
+    await invalidate_tags("categories", "devices", "home", "site")
     return interpret_rank(result)
 
 
@@ -259,6 +261,7 @@ async def create_device(payload: DeviceCreate, *, ip_address: Optional[str] = No
         new_value={"name": payload.name, "price": payload.price, "brand": brand["name"]},
         ip_address=ip_address,
     )
+    await invalidate_tags("devices", "categories", "brands", "home", "site")
     return await get_device(device_id, detail=True)
 
 
@@ -304,6 +307,7 @@ async def update_device(
         new_value=updates,
         ip_address=ip_address,
     )
+    await invalidate_tags("devices", "categories", "brands", "home", "site")
     return await get_device(existing["id"], detail=True)
 
 
@@ -313,6 +317,7 @@ async def deactivate_device(
     existing = await get_device_row(device_id, detail=True)
     if permanent:
         await db.delete("devices", {"id": f"eq.{device_id}"})
+        await invalidate_tags("devices", "categories", "brands", "home", "site")
         await log_action(
             "device.delete",
             target_type="device",
@@ -324,6 +329,7 @@ async def deactivate_device(
         return shape_device(existing, detail=True)
 
     await db.update("devices", {"id": f"eq.{device_id}"}, {"is_active": False}, columns="id")
+    await invalidate_tags("devices", "categories", "brands", "home", "site")
     await log_action(
         "device.deactivate",
         target_type="device",

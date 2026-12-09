@@ -127,6 +127,26 @@ class Settings(BaseSettings):
     # budget. The API probes for the table and falls back to memory when the
     # migration has not been applied, so `postgres` is safe to set in advance.
     rate_limit_store: str = Field("memory", validation_alias="RATE_LIMIT_STORE")
+    # ── Distributed Cache & Redis (Upstash REST / TCP Redis) ────
+    cache_enabled: bool = Field(True, validation_alias="CACHE_ENABLED")
+    redis_url: str = Field("", validation_alias="REDIS_URL")
+    upstash_redis_rest_url: str = Field(
+        "",
+        validation_alias=AliasChoices("UPSTASH_REDIS_REST_URL", "KV_REST_API_URL"),
+    )
+    upstash_redis_rest_token: str = Field(
+        "",
+        validation_alias=AliasChoices("UPSTASH_REDIS_REST_TOKEN", "KV_REST_API_TOKEN"),
+    )
+    cache_namespace: str = Field("rmdu:v1", validation_alias="CACHE_NAMESPACE")
+    cache_l1_max_entries: int = Field(512, validation_alias="CACHE_L1_MAX_ENTRIES")
+    cache_l1_ttl_seconds: int = Field(8, validation_alias="CACHE_L1_TTL_SECONDS")
+    cache_memory_fallback_ttl_seconds: int = Field(
+        60, validation_alias="CACHE_MEMORY_FALLBACK_TTL_SECONDS"
+    )
+    cache_ttl_site_seconds: int = Field(300, validation_alias="CACHE_TTL_SITE_SECONDS")
+    cache_ttl_catalog_seconds: int = Field(180, validation_alias="CACHE_TTL_CATALOG_SECONDS")
+    cache_ttl_device_seconds: int = Field(300, validation_alias="CACHE_TTL_DEVICE_SECONDS")
     # How many API workers this deployment runs. Nothing in the process can
     # discover it, and it is the one number that decides whether per-process
     # budgets are acceptable, so it has to be declared. uvicorn reads the same
@@ -183,8 +203,18 @@ class Settings(BaseSettings):
         return self
 
     @property
+    def redis_configured(self) -> bool:
+        return bool(
+            (self.upstash_redis_rest_url.strip() and self.upstash_redis_rest_token.strip())
+            or self.redis_url.strip()
+        )
+
+    @property
     def rate_limit_shared(self) -> bool:
-        return self.rate_limit_store.strip().lower() in ("postgres", "shared", "db")
+        mode = self.rate_limit_store.strip().lower()
+        if mode == "auto":
+            return self.redis_configured
+        return mode in ("postgres", "shared", "db", "redis")
 
     def check_rate_limit_topology(self) -> Optional[str]:
         """Refuse a multi-worker deployment on per-process budgets.

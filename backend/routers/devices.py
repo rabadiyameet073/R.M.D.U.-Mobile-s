@@ -7,6 +7,7 @@ from typing import List, Literal, Optional
 
 from fastapi import APIRouter, Depends, Query, Request, Response, status
 
+from core.cache import cache, invalidate_tags
 from core.config import settings
 from core.db import DataAccessError, db
 from core.deps import CurrentUser, get_current_user, require_feature
@@ -97,91 +98,127 @@ async def list_devices(
     page_size: int = Query(default=12, ge=1, le=100),
 ) -> dict:
     page_size = min(page_size, settings.max_page_size)
-    filters: dict = {"is_active": "is.true"}
-    inner_specs = False
-    inner_brand = False
-    inner_scores = False
-
     term = clean_search_term(q)
-    if term:
-        filters["or"] = f"(name.ilike.*{term}*,slug.ilike.*{term}*)"
-    if brand:
-        # `brands` has no slug column, so a name has to be resolved to its id
-        # first; filtering on a column that does not exist fails the query.
-        resolved = await resolve_brand(brand)
-        if not resolved:
-            return {"items": [], "meta": pagination_meta(page, page_size, 0)}
-        filters["brands.id"] = f"eq.{resolved['id']}"
-        inner_brand = True
-    if category:
-        device_ids = await _device_ids_in_category(category)
-        if not device_ids:
-            return {"items": [], "meta": pagination_meta(page, page_size, 0)}
-        filters["id"] = in_filter(device_ids)
-    if min_price is not None or max_price is not None:
-        price_filters = []
-        if min_price is not None:
-            price_filters.append(f"gte.{min_price:.2f}")
-        if max_price is not None:
-            price_filters.append(f"lte.{max_price:.2f}")
-        filters["price"] = price_filters
-    if five_g is not None:
-        filters["device_specs.five_g"] = f"is.{str(five_g).lower()}"
-        inner_specs = True
-    if nfc is not None:
-        filters["device_specs.nfc"] = f"is.{str(nfc).lower()}"
-        inner_specs = True
-    if min_ram_gb is not None:
-        filters["device_specs.ram_gb"] = f"gte.{min_ram_gb}"
-        inner_specs = True
-    if min_battery_mah is not None:
-        filters["device_specs.battery_mah"] = f"gte.{min_battery_mah}"
-        inner_specs = True
-    if min_refresh_rate is not None:
-        filters["device_specs.refresh_rate_hz"] = f"gte.{min_refresh_rate}"
-        inner_specs = True
-    if featured is not None:
-        filters["is_featured"] = f"is.{str(featured).lower()}"
-    if sort in ("score_desc", "featured"):
-        inner_scores = True
-
-    result = await db.select(
-        "devices",
-        columns=device_select(
-            inner_specs=inner_specs, inner_brand=inner_brand, inner_scores=inner_scores
-        ),
-        filters=filters,
-        order=SORT_MAP[sort],
-        limit=page_size,
-        offset=offset_for(page, page_size),
-        count=True,
+    cache_key = cache.build_key(
+        "devices:list",
+        {
+            "q": term.lower() if term else None,
+            "brand": brand.strip().lower() if brand else None,
+            "category": category.strip().lower() if category else None,
+            "min_price": f"{min_price:.2f}" if min_price is not None else None,
+            "max_price": f"{max_price:.2f}" if max_price is not None else None,
+            "five_g": five_g,
+            "nfc": nfc,
+            "min_ram_gb": min_ram_gb,
+            "min_battery_mah": min_battery_mah,
+            "min_refresh_rate": min_refresh_rate,
+            "featured": featured,
+            "sort": sort,
+            "page": page,
+            "page_size": page_size,
+        },
     )
-    return {
-        "items": [shape_device(row) for row in result.rows],
-        "meta": pagination_meta(page, page_size, result.total or 0),
-    }
+
+    async def _load() -> dict:
+        filters: dict = {"is_active": "is.true"}
+        inner_specs = False
+        inner_brand = False
+        inner_scores = False
+
+        if term:
+            filters["or"] = f"(name.ilike.*{term}*,slug.ilike.*{term}*)"
+        if brand:
+            # `brands` has no slug column, so a name has to be resolved to its id
+            # first; filtering on a column that does not exist fails the query.
+            resolved = await resolve_brand(brand)
+            if not resolved:
+                return {"items": [], "meta": pagination_meta(page, page_size, 0)}
+            filters["brands.id"] = f"eq.{resolved['id']}"
+            inner_brand = True
+        if category:
+            device_ids = await _device_ids_in_category(category)
+            if not device_ids:
+                return {"items": [], "meta": pagination_meta(page, page_size, 0)}
+            filters["id"] = in_filter(device_ids)
+        if min_price is not None or max_price is not None:
+            price_filters = []
+            if min_price is not None:
+                price_filters.append(f"gte.{min_price:.2f}")
+            if max_price is not None:
+                price_filters.append(f"lte.{max_price:.2f}")
+            filters["price"] = price_filters
+        if five_g is not None:
+            filters["device_specs.five_g"] = f"is.{str(five_g).lower()}"
+            inner_specs = True
+        if nfc is not None:
+            filters["device_specs.nfc"] = f"is.{str(nfc).lower()}"
+            inner_specs = True
+        if min_ram_gb is not None:
+            filters["device_specs.ram_gb"] = f"gte.{min_ram_gb}"
+            inner_specs = True
+        if min_battery_mah is not None:
+            filters["device_specs.battery_mah"] = f"gte.{min_battery_mah}"
+            inner_specs = True
+        if min_refresh_rate is not None:
+            filters["device_specs.refresh_rate_hz"] = f"gte.{min_refresh_rate}"
+            inner_specs = True
+        if featured is not None:
+            filters["is_featured"] = f"is.{str(featured).lower()}"
+        if sort in ("score_desc", "featured"):
+            inner_scores = True
+
+        result = await db.select(
+            "devices",
+            columns=device_select(
+                inner_specs=inner_specs, inner_brand=inner_brand, inner_scores=inner_scores
+            ),
+            filters=filters,
+            order=SORT_MAP[sort],
+            limit=page_size,
+            offset=offset_for(page, page_size),
+            count=True,
+        )
+        return {
+            "items": [shape_device(row) for row in result.rows],
+            "meta": pagination_meta(page, page_size, result.total or 0),
+        }
+
+    return await cache.get_or_set(
+        cache_key,
+        _load,
+        ttl=settings.cache_ttl_catalog_seconds,
+        tags=("devices", "brands", "categories"),
+    )
 
 
 @router.get("/featured", response_model=List[DeviceCard], summary="Featured devices")
 async def featured_devices(
     limit: int = Query(default=6, ge=1, le=24)
 ) -> List[dict]:
-    result = await db.select(
-        "devices",
-        columns=device_select(),
-        filters={"is_active": "is.true", "is_featured": "is.true"},
-        order="device_scores(overall_score).desc.nullslast",
-        limit=limit,
-    )
-    if not result.rows:
+    async def _load() -> List[dict]:
         result = await db.select(
             "devices",
             columns=device_select(),
-            filters={"is_active": "is.true"},
+            filters={"is_active": "is.true", "is_featured": "is.true"},
             order="device_scores(overall_score).desc.nullslast",
             limit=limit,
         )
-    return [shape_device(row) for row in result.rows]
+        if not result.rows:
+            result = await db.select(
+                "devices",
+                columns=device_select(),
+                filters={"is_active": "is.true"},
+                order="device_scores(overall_score).desc.nullslast",
+                limit=limit,
+            )
+        return [shape_device(row) for row in result.rows]
+
+    return await cache.get_or_set(
+        f"devices:featured:{limit}",
+        _load,
+        ttl=settings.cache_ttl_catalog_seconds,
+        tags=("devices", "brands"),
+    )
 
 
 @router.get(
@@ -202,30 +239,40 @@ async def suggest_devices(
     term = clean_search_term(q)
     if not term:
         return []
-    result = await db.select(
-        "devices",
-        columns="id,name,slug,price,currency,image_url,brand:brands(name)",
-        filters={"is_active": "is.true", "or": f"(name.ilike.*{term}*,slug.ilike.*{term}*)"},
-        order="name.asc",
-        limit=limit,
-    )
-    suggestions: List[dict] = []
-    for row in result.rows:
-        brand = row.get("brand")
-        if isinstance(brand, list):
-            brand = brand[0] if brand else {}
-        suggestions.append(
-            {
-                "id": row.get("id"),
-                "name": row.get("name"),
-                "slug": row.get("slug"),
-                "price": as_float(row.get("price")) or 0.0,
-                "currency": row.get("currency") or "INR",
-                "image_url": row.get("image_url"),
-                "brand_name": (brand or {}).get("name"),
-            }
+    key = cache.build_key("devices:suggest", {"q": term.lower(), "limit": limit})
+
+    async def _load() -> List[dict]:
+        result = await db.select(
+            "devices",
+            columns="id,name,slug,price,currency,image_url,brand:brands(name)",
+            filters={"is_active": "is.true", "or": f"(name.ilike.*{term}*,slug.ilike.*{term}*)"},
+            order="name.asc",
+            limit=limit,
         )
-    return suggestions
+        suggestions: List[dict] = []
+        for row in result.rows:
+            brand = row.get("brand")
+            if isinstance(brand, list):
+                brand = brand[0] if brand else {}
+            suggestions.append(
+                {
+                    "id": row.get("id"),
+                    "name": row.get("name"),
+                    "slug": row.get("slug"),
+                    "price": as_float(row.get("price")) or 0.0,
+                    "currency": row.get("currency") or "INR",
+                    "image_url": row.get("image_url"),
+                    "brand_name": (brand or {}).get("name"),
+                }
+            )
+        return suggestions
+
+    return await cache.get_or_set(
+        key,
+        _load,
+        ttl=settings.cache_ttl_catalog_seconds,
+        tags=("devices", "brands"),
+    )
 
 
 @router.get("/{identifier}", response_model=DeviceDetail, summary="Get full device detail")
@@ -238,48 +285,68 @@ async def similar_devices(
     identifier: str,
     limit: int = Query(default=4, ge=1, le=12),
 ) -> List[dict]:
-    device = shape_device(await get_device_row(identifier, detail=False, active_only=True))
-    price = device["price"] or 0
-    filters = {
-        "is_active": "is.true",
-        "brand_id": f"eq.{device['brand_id']}",
-        "id": f"neq.{device['id']}",
-    }
-    if price:
-        filters["price"] = [f"gte.{price * 0.6:.2f}", f"lte.{price * 1.4:.2f}"]
-    result = await db.select(
-        "devices",
-        columns=device_select(),
-        filters=filters,
-        order="device_scores(overall_score).desc.nullslast",
-        limit=limit,
-    )
-    if len(result.rows) < limit:
-        fallback_filters: dict = {
+    key = cache.build_key("devices:similar", {"id": identifier.strip().lower(), "limit": limit})
+
+    async def _load() -> List[dict]:
+        device = shape_device(await get_device_row(identifier, detail=False, active_only=True))
+        price = device["price"] or 0
+        filters = {
             "is_active": "is.true",
+            "brand_id": f"eq.{device['brand_id']}",
             "id": f"neq.{device['id']}",
         }
         if price:
-            fallback_filters["price"] = [
-                f"gte.{price * 0.7:.2f}",
-                f"lte.{price * 1.3:.2f}",
-            ]
-        fallback = await db.select(
+            filters["price"] = [f"gte.{price * 0.6:.2f}", f"lte.{price * 1.4:.2f}"]
+        result = await db.select(
             "devices",
             columns=device_select(),
-            filters=fallback_filters,
+            filters=filters,
             order="device_scores(overall_score).desc.nullslast",
             limit=limit,
         )
-        existing = {row["id"] for row in result.rows}
-        result.rows.extend(row for row in fallback.rows if row["id"] not in existing)
-    return [shape_device(row) for row in result.rows[:limit]]
+        if len(result.rows) < limit:
+            fallback_filters: dict = {
+                "is_active": "is.true",
+                "id": f"neq.{device['id']}",
+            }
+            if price:
+                fallback_filters["price"] = [
+                    f"gte.{price * 0.7:.2f}",
+                    f"lte.{price * 1.3:.2f}",
+                ]
+            fallback = await db.select(
+                "devices",
+                columns=device_select(),
+                filters=fallback_filters,
+                order="device_scores(overall_score).desc.nullslast",
+                limit=limit,
+            )
+            existing = {row["id"] for row in result.rows}
+            result.rows.extend(row for row in fallback.rows if row["id"] not in existing)
+        return [shape_device(row) for row in result.rows[:limit]]
+
+    return await cache.get_or_set(
+        key,
+        _load,
+        ttl=settings.cache_ttl_device_seconds,
+        tags=("devices", "brands"),
+    )
 
 
 @router.get("/{identifier}/ussd-codes", response_model=List[UssdOut])
 async def device_ussd_codes(identifier: str) -> List[dict]:
-    device = await get_device_row(identifier, detail=True, active_only=True)
-    return (device.get("device_ussd_codes") or []) + await universal_ussd_codes()
+    key = f"devices:ussd:{identifier.strip().lower()}"
+
+    async def _load() -> List[dict]:
+        device = await get_device_row(identifier, detail=True, active_only=True)
+        return (device.get("device_ussd_codes") or []) + await universal_ussd_codes()
+
+    return await cache.get_or_set(
+        key,
+        _load,
+        ttl=settings.cache_ttl_device_seconds,
+        tags=("devices", "ussd"),
+    )
 
 
 @router.get("/{identifier}/reviews", response_model=Page[ReviewOut])
@@ -289,36 +356,49 @@ async def list_reviews(
     page: int = Query(default=1, ge=1),
     page_size: int = Query(default=10, ge=1, le=50),
 ) -> dict:
-    # A deactivated device is not part of the storefront: its reviews stop being
-    # readable and stop accepting new ones, exactly like its detail page.
-    device = await db.select_one(
-        "devices",
-        columns="id",
-        filters={**identifier_filters(identifier), "is_active": "is.true"},
+    key = cache.build_key(
+        "devices:reviews",
+        {"id": identifier.strip().lower(), "sort": sort, "page": page, "page_size": page_size},
     )
-    if not device:
-        raise APIError(404, "device_not_found", f"No device matches '{identifier}'.")
-    order = {
-        "newest": "created_at.desc",
-        "rating": "rating.desc,created_at.desc",
-        "helpful": "helpful_votes.desc,created_at.desc",
-    }[sort]
-    result = await db.select(
-        "reviews",
-        columns=(
-            "id,user_id,device_id,rating,title,review_text,verified_owner,"
-            "helpful_votes,is_approved,created_at,author:users(id,name,avatar_url)"
-        ),
-        filters={"device_id": f"eq.{device['id']}", "is_approved": "is.true"},
-        order=order,
-        limit=page_size,
-        offset=offset_for(page, page_size),
-        count=True,
+
+    async def _load() -> dict:
+        # A deactivated device is not part of the storefront: its reviews stop being
+        # readable and stop accepting new ones, exactly like its detail page.
+        device = await db.select_one(
+            "devices",
+            columns="id",
+            filters={**identifier_filters(identifier), "is_active": "is.true"},
+        )
+        if not device:
+            raise APIError(404, "device_not_found", f"No device matches '{identifier}'.")
+        order = {
+            "newest": "created_at.desc",
+            "rating": "rating.desc,created_at.desc",
+            "helpful": "helpful_votes.desc,created_at.desc",
+        }[sort]
+        result = await db.select(
+            "reviews",
+            columns=(
+                "id,user_id,device_id,rating,title,review_text,verified_owner,"
+                "helpful_votes,is_approved,created_at,author:users(id,name,avatar_url)"
+            ),
+            filters={"device_id": f"eq.{device['id']}", "is_approved": "is.true"},
+            order=order,
+            limit=page_size,
+            offset=offset_for(page, page_size),
+            count=True,
+        )
+        return {
+            "items": result.rows,
+            "meta": pagination_meta(page, page_size, result.total or 0),
+        }
+
+    return await cache.get_or_set(
+        key,
+        _load,
+        ttl=settings.cache_ttl_catalog_seconds,
+        tags=("reviews", "devices"),
     )
-    return {
-        "items": result.rows,
-        "meta": pagination_meta(page, page_size, result.total or 0),
-    }
 
 
 @router.post(
@@ -394,6 +474,7 @@ async def create_review(
         ip_address=client_ip_from_request(request),
         actor_id=user.id,
     )
+    await invalidate_tags("reviews", "devices")
     return created
 
 
@@ -474,6 +555,7 @@ async def update_review(
         ip_address=client_ip_from_request(request),
         actor_id=user.id,
     )
+    await invalidate_tags("reviews", "devices")
     return updated
 
 
@@ -520,6 +602,7 @@ async def delete_review(
     if review["user_id"] != user.id:
         raise APIError(403, "review_forbidden", "You can only delete your own review.")
     await db.delete("reviews", {"id": f"eq.{review_id}", "user_id": f"eq.{user.id}"})
+    await invalidate_tags("reviews", "devices")
     await log_action(
         "review.delete",
         target_type="review",
@@ -582,4 +665,5 @@ async def vote_review_helpful(
         raise APIError(404, "review_not_found", "No matching review for this device.")
     if status == "self_vote":
         raise APIError(409, "self_vote", "You cannot mark your own review as helpful.")
+    await invalidate_tags("reviews", "devices")
     return {"id": result.get("id") or review["id"], "helpful_votes": result.get("helpful_votes") or 0}

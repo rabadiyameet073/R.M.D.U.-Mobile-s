@@ -15,12 +15,14 @@ from pathlib import Path
 
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.openapi.docs import get_swagger_ui_html, get_swagger_ui_oauth2_redirect_html
 from fastapi.openapi.utils import get_openapi
 from fastapi.responses import JSONResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
+from core.cache import cache
 from core.config import settings
 from core.db import db
 from core.errors import register_error_handlers
@@ -139,6 +141,7 @@ async def lifespan(_: FastAPI):
         len(settings.admin_operator_secrets),
     )
     yield
+    await cache.close()
     await db.close()
     logger.info("RMDU API shut down cleanly.")
 
@@ -194,6 +197,7 @@ if settings.docs_enabled:
 # policy — exactly the responses a support ticket needs to trace.
 app.add_middleware(IdempotencyMiddleware)
 app.add_middleware(RequestContextMiddleware)
+app.add_middleware(GZipMiddleware, minimum_size=500)
 app.add_middleware(BodySizeLimitMiddleware)
 app.add_middleware(OriginGuardMiddleware)
 if settings.security_headers:
@@ -223,7 +227,14 @@ app.add_middleware(
         "X-Admin-Token",
         "X-Request-ID",
     ],
-    expose_headers=["X-Request-ID", "X-Response-Time-Ms", "Retry-After", "Idempotent-Replayed"],
+    expose_headers=[
+        "ETag",
+        "X-Cache",
+        "X-Request-ID",
+        "X-Response-Time-Ms",
+        "Retry-After",
+        "Idempotent-Replayed",
+    ],
 )
 register_error_handlers(app)
 
@@ -245,6 +256,7 @@ async def health_check() -> dict:
         "version": APP_VERSION,
         "environment": settings.app_env,
         "database": database,
+        "cache": cache.mode,
         "latency_ms": latency_ms,
         "detail": detail,
     }
@@ -266,7 +278,7 @@ def feature_flags() -> dict:
     }
 
 
-async def meta() -> dict:
+async def _meta_catalog() -> dict:
     rules = await load_rules()
     categories = await categories_with_counts()
     brands = await db.select(
@@ -277,9 +289,6 @@ async def meta() -> dict:
         limit=200,
     )
     return {
-        "version": APP_VERSION,
-        "environment": settings.app_env,
-        "api_prefix": settings.api_prefix,
         "categories": categories,
         "brands": brands.rows,
         "priorities": [
@@ -297,6 +306,23 @@ async def meta() -> dict:
             }
             for row in rules.values()
         ],
+    }
+
+
+async def meta() -> dict:
+    catalog = await cache.get_or_set(
+        "site:meta:catalog",
+        _meta_catalog,
+        ttl=settings.cache_ttl_site_seconds,
+        tags=("site", "categories", "brands", "devices", "rules"),
+    )
+    return {
+        "version": APP_VERSION,
+        "environment": settings.app_env,
+        "api_prefix": settings.api_prefix,
+        "categories": catalog["categories"],
+        "brands": catalog["brands"],
+        "priorities": catalog["priorities"],
         "sort_options": [
             "relevance",
             "newest",

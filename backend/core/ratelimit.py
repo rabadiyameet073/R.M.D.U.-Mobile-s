@@ -22,15 +22,22 @@ import hashlib
 import logging
 import math
 import time
-from typing import Dict, Optional, Tuple
+from typing import Dict, Optional, Protocol, Tuple
 
+import httpx
 from fastapi import Request
 
+from core.cache import cache
 from core.config import settings
 from core.db import DataAccessError, db
 from core.errors import APIError
 from core.probes import probe
 from core.security import client_ip_from_request
+
+try:
+    from redis.exceptions import RedisError
+except ImportError:  # pragma: no cover - optional when only using Upstash REST
+    RedisError = Exception  # type: ignore[misc,assignment]
 
 logger = logging.getLogger("rmdu.ratelimit")
 
@@ -156,6 +163,51 @@ class PostgresLimiter:
         await db.rpc("fn_rate_limit_clear", {"p_bucket": key})
 
 
+class SharedStore(Protocol):
+    async def available(self) -> bool: ...
+    async def hit(self, key: str, limit: int, window_seconds: float) -> Tuple[bool, int]: ...
+    async def blocked_for(self, key: str, limit: int) -> int: ...
+    async def clear(self, key: str) -> None: ...
+
+
+class RedisLimiter:
+    """Shared fixed-window limiter backed by Upstash REST or Redis TCP."""
+
+    @staticmethod
+    def _bucket_key(key: str) -> str:
+        ns = settings.cache_namespace.strip() or "rmdu:v1"
+        digest = hashlib.sha256(key.encode("utf-8")).hexdigest()[:32]
+        return f"{ns}:rl:{digest}"
+
+    async def available(self) -> bool:
+        return cache.backend() is not None and not cache.degraded
+
+    async def hit(self, key: str, limit: int, window_seconds: float) -> Tuple[bool, int]:
+        backend = cache.backend()
+        if backend is None:
+            raise RuntimeError("Redis rate-limit store is not configured")
+        window = max(1, int(round(window_seconds)))
+        count, ttl = await backend.incr_window(self._bucket_key(key), window)
+        if count > limit:
+            return False, max(1, ttl)
+        return True, 0
+
+    async def blocked_for(self, key: str, limit: int) -> int:
+        backend = cache.backend()
+        if backend is None:
+            raise RuntimeError("Redis rate-limit store is not configured")
+        count, ttl = await backend.peek_window(self._bucket_key(key))
+        if count >= limit and ttl > 0:
+            return ttl
+        return 0
+
+    async def clear(self, key: str) -> None:
+        backend = cache.backend()
+        if backend is None:
+            return
+        await backend.delete(self._bucket_key(key))
+
+
 class SharedLimiter:
     """Shared counters first, this process's counters when the store is absent.
 
@@ -166,9 +218,9 @@ class SharedLimiter:
     """
 
     def __init__(
-        self, shared: Optional[PostgresLimiter] = None, fallback: Optional[WindowLimiter] = None
+        self, shared: Optional[SharedStore] = None, fallback: Optional[WindowLimiter] = None
     ) -> None:
-        self._shared = shared or PostgresLimiter()
+        self._shared: SharedStore = shared or PostgresLimiter()
         self._fallback = fallback or WindowLimiter()
         self._warned = False
         self._used_shared = False
@@ -192,7 +244,7 @@ class SharedLimiter:
         if await self._shared.available():
             try:
                 allowed, retry_after = await self._shared.hit(key, limit, window_seconds)
-            except DataAccessError as exc:
+            except (DataAccessError, httpx.HTTPError, RedisError, OSError, TimeoutError, RuntimeError) as exc:
                 self._degrade("hit", exc)
             else:
                 self._used_shared = True
@@ -203,7 +255,7 @@ class SharedLimiter:
         if await self._shared.available():
             try:
                 return await self._shared.blocked_for(key, limit)
-            except DataAccessError as exc:
+            except (DataAccessError, httpx.HTTPError, RedisError, OSError, TimeoutError, RuntimeError) as exc:
                 self._degrade("blocked_for", exc)
         return await self._fallback.blocked_for(key, limit)
 
@@ -211,15 +263,20 @@ class SharedLimiter:
         if await self._shared.available():
             try:
                 await self._shared.clear(key)
-            except DataAccessError as exc:
+            except (DataAccessError, httpx.HTTPError, RedisError, OSError, TimeoutError, RuntimeError) as exc:
                 self._degrade("clear", exc)
         await self._fallback.clear(key)
 
 
 def build_limiter() -> "WindowLimiter | SharedLimiter":
     """The limiter this deployment asked for, built once per process."""
+    mode = settings.rate_limit_store.strip().lower()
+    if mode == "redis":
+        return SharedLimiter(shared=RedisLimiter())
+    if mode == "auto":
+        return SharedLimiter(shared=RedisLimiter() if settings.redis_configured else PostgresLimiter())
     if settings.rate_limit_shared:
-        return SharedLimiter()
+        return SharedLimiter(shared=PostgresLimiter())
     return WindowLimiter()
 
 

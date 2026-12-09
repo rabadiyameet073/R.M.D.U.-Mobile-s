@@ -933,8 +933,13 @@ body[data-page='home'] .rrmc-carousel-nav-item button {
     height: 58px;
   }
 
-  .menu-text-wrapper {
+  .menu-text-wrapper,
+  .search-label-switch {
     display: none;
+  }
+
+  .nav-center {
+    width: 88px;
   }
 
   .nav-right {

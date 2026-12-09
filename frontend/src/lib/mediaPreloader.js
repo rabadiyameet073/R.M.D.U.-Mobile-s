@@ -205,8 +205,8 @@ export function registerMediaServiceWorker() {
       .catch(() => {});
   };
   if (document.readyState === 'complete') {
-    runWhenIdle(register, 2000);
+    runWhenIdle(register, 300);
   } else {
-    window.addEventListener('load', () => runWhenIdle(register, 2000), { once: true });
+    window.addEventListener('load', () => runWhenIdle(register, 300), { once: true });
   }
 }

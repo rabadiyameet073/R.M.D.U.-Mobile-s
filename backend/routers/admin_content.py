@@ -27,6 +27,7 @@ from typing import Any, Dict, List, Literal, Optional
 
 from fastapi import APIRouter, Depends, Query, Request, Response, status
 
+from core.cache import invalidate_tags
 from core.db import DataAccessError, db
 from core.deps import require_admin, require_admin_write
 from core.errors import APIError
@@ -211,6 +212,7 @@ async def create_category(payload: CategoryCreate, request: Request) -> dict:
         new_value=values,
         ip_address=_ip(request),
     )
+    await invalidate_tags("categories", "devices", "home", "site")
     return rows[0]
 
 
@@ -264,6 +266,7 @@ async def update_category(
         new_value=updates,
         ip_address=_ip(request),
     )
+    await invalidate_tags("categories", "devices", "home", "site")
     return rows[0]
 
 
@@ -298,6 +301,7 @@ async def deactivate_category(category_id: str, request: Request) -> dict:
         new_value={"is_active": False},
         ip_address=_ip(request),
     )
+    await invalidate_tags("categories", "devices", "home", "site")
     return rows[0]
 
 
@@ -329,6 +333,7 @@ async def reorder_category(
         feature="Category reordering",
     )
     applied = interpret_rank(result)
+    await invalidate_tags("categories", "devices", "home", "site")
     return {
         "category_id": category_id,
         "applied": applied.get("applied", 0),
@@ -385,6 +390,7 @@ async def remove_category_member(
         feature="Category member removal",
     )
     removed = interpret_rank(result)
+    await invalidate_tags("categories", "devices", "home", "site")
     return {
         "category_id": category_id,
         "device_id": device_id,
@@ -424,6 +430,7 @@ async def replace_specs(
         new_value=values,
         ip_address=_ip(request),
     )
+    await invalidate_tags("devices", "categories", "home", "site")
     return rows[0]
 
 
@@ -474,6 +481,7 @@ async def replace_pros_cons(
         new_value={"count": len(payload.items)},
         ip_address=_ip(request),
     )
+    await invalidate_tags("devices")
     return await list_pros_cons(device["id"])
 
 
@@ -489,6 +497,7 @@ async def delete_pros_cons(item_id: str, request: Request) -> None:
     rows = await db.delete("device_pros_cons", {"id": f"eq.{item_id}"})
     if not rows:
         raise APIError(404, "pros_cons_not_found", "No pro or con with that id.")
+    await invalidate_tags("devices")
     await log_action(
         "device.pros_cons.delete",
         target_type="device_pros_cons",
@@ -544,6 +553,7 @@ async def replace_features(
         new_value={"count": len(payload.items)},
         ip_address=_ip(request),
     )
+    await invalidate_tags("devices")
     return await list_features(device["id"])
 
 
@@ -559,6 +569,7 @@ async def delete_feature(item_id: str, request: Request) -> None:
     rows = await db.delete("device_features", {"id": f"eq.{item_id}"})
     if not rows:
         raise APIError(404, "feature_not_found", "No feature with that id.")
+    await invalidate_tags("devices")
     await log_action(
         "device.features.delete",
         target_type="device_features",
@@ -659,6 +670,7 @@ async def create_ussd_code(payload: UssdCreate, request: Request) -> dict:
         new_value=values,
         ip_address=_ip(request),
     )
+    await invalidate_tags("ussd", "devices")
     return rows[0]
 
 
@@ -695,6 +707,7 @@ async def update_ussd_code(item_id: str, payload: UssdUpdate, request: Request) 
         new_value=updates,
         ip_address=_ip(request),
     )
+    await invalidate_tags("ussd", "devices")
     return rows[0]
 
 
@@ -710,6 +723,7 @@ async def delete_ussd_code(item_id: str, request: Request) -> None:
     rows = await db.delete("device_ussd_codes", {"id": f"eq.{item_id}"})
     if not rows:
         raise APIError(404, "ussd_not_found", "No USSD code with that id.")
+    await invalidate_tags("ussd", "devices")
     await log_action(
         "ussd.delete",
         target_type="device_ussd_code",

@@ -22,11 +22,14 @@ installRouter();
 // before React parses and mounts the component tree.
 if (window.location.pathname === '/') {
   prefetchApi('/site/home');
+  prefetchApi('/categories');
   // Warm posters and logo upfront; `LazyVideo continuous` attaches and streams
   // the MP4s immediately without racing a duplicate JS fetch.
   warmMediaAssets([], {
     extraImages: ['/media/logo.png', '/media/logo_2_bg_fornav.png', '/media/posters/bgv5.webp'],
   });
+} else if (!window.location.pathname.startsWith('/admin')) {
+  prefetchApi('/categories');
 }
 
 registerMediaServiceWorker();

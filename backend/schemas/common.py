@@ -46,6 +46,7 @@ class HealthOut(APIModel):
     version: str
     environment: str
     database: str
+    cache: Optional[str] = None
     latency_ms: Optional[float] = None
     detail: Optional[str] = None
 

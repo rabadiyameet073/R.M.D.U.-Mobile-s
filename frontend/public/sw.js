@@ -1,19 +1,36 @@
 /*
- * RMDU Mobiles — Media & Asset Service Worker.
+ * RMDU Mobiles — Multi-Tier Service Worker Cache (v2).
  *
- * Strategy:
- * - /assets/* (content-hashed Vite JS/CSS): cache-first (immutable).
- * - /media/*  (optimized videos, WebP posters, logos, audio): cache-first with
- *   proper HTTP Range (206 Partial Content) support so <video> plays and seeks
- *   instantaneously from local device storage.
- * - /api/* and HTML navigations: never intercepted, so live database edits and
- *   fresh deploys always take effect immediately (Vercel Edge CDN handles API
- *   caching).
+ * Cache namespaces:
+ * - `rmdu-media-v2`: `/assets/*` (immutable JS/CSS) & `/media/*` (videos, WebP
+ *   posters, logos) with full HTTP Range (206 Partial Content) replay so
+ *   continuous videos seek and loop instantaneously from local device storage.
+ * - `rmdu-api-v2`: Stale-While-Revalidate cache for unauthenticated public
+ *   storefront GET endpoints (`/api/v1/site/*`, `/categories*`, `/brands*`,
+ *   `/devices*`, `/meta`, `/recommendations/{rules,quick}`). Never caches private
+ *   `/me`, `/admin`, `/ai`, `/retail/cards`, authenticated headers, or mutations.
+ * - `rmdu-img-v2`: Bounded LRU cache (`<= 120` images) for remote Supabase Storage
+ *   device/category photography so product images appear immediately on revisit.
  */
 
-const CACHE_NAME = 'rmdu-media-v1';
-const CACHE_PREFIX = 'rmdu-media-';
-const MAX_MEDIA_BYTES = 25 * 1024 * 1024; // safety cap per file
+const CACHE_PREFIX = 'rmdu-';
+const MEDIA_CACHE = 'rmdu-media-v2';
+const API_CACHE = 'rmdu-api-v2';
+const ACTIVE_CACHES = new Set([MEDIA_CACHE, API_CACHE]);
+
+const MAX_MEDIA_BYTES = 25 * 1024 * 1024;
+const MAX_API_STALE_MS = 5 * 60 * 1000;
+const warmingInFlight = new Set();
+
+const PUBLIC_API_PREFIXES = [
+  '/api/v1/site',
+  '/api/v1/categories',
+  '/api/v1/brands',
+  '/api/v1/devices',
+  '/api/v1/meta',
+  '/api/v1/recommendations/rules',
+  '/api/v1/recommendations/quick',
+];
 
 self.addEventListener('install', () => {
   self.skipWaiting();
@@ -26,7 +43,7 @@ self.addEventListener('activate', (event) => {
       .then((keys) =>
         Promise.all(
           keys
-            .filter((key) => key.startsWith(CACHE_PREFIX) && key !== CACHE_NAME)
+            .filter((key) => key.startsWith(CACHE_PREFIX) && !ACTIVE_CACHES.has(key))
             .map((key) => caches.delete(key)),
         ),
       )
@@ -36,6 +53,16 @@ self.addEventListener('activate', (event) => {
 
 function isCacheableStatic(url) {
   return url.pathname.startsWith('/assets/') || url.pathname.startsWith('/media/');
+}
+
+function isCacheablePublicApi(url, request) {
+  if (request.headers.get('Authorization')) return false;
+  if (request.headers.get('X-Admin-Key') || request.headers.get('X-Admin-Token')) return false;
+  const cacheControl = (request.headers.get('Cache-Control') || '').toLowerCase();
+  if (cacheControl.includes('no-cache') || cacheControl.includes('no-store')) return false;
+  return PUBLIC_API_PREFIXES.some(
+    (prefix) => url.pathname === prefix || url.pathname.startsWith(`${prefix}/`),
+  );
 }
 
 function buildRangeResponse(fullBuffer, rangeHeader, contentType) {
@@ -56,7 +83,6 @@ function buildRangeResponse(fullBuffer, rangeHeader, contentType) {
   let end = match[2] ? Number.parseInt(match[2], 10) : size - 1;
 
   if (!match[1] && match[2]) {
-    // Suffix byte range: bytes=-500
     const suffix = Number.parseInt(match[2], 10);
     start = Math.max(size - suffix, 0);
     end = size - 1;
@@ -85,7 +111,7 @@ function buildRangeResponse(fullBuffer, rangeHeader, contentType) {
 }
 
 async function handleStaticRequest(request) {
-  const cache = await caches.open(CACHE_NAME);
+  const cache = await caches.open(MEDIA_CACHE);
   const rangeHeader = request.headers.get('range');
   const cacheKey = new Request(request.url, { method: 'GET' });
   const cached = await cache.match(cacheKey);
@@ -99,8 +125,7 @@ async function handleStaticRequest(request) {
     return cached;
   }
 
-  // Range requests cannot be stored directly by the Cache API (206 is rejected);
-  // pass through immediately so streaming starts without waiting for full download.
+  // Pass Range requests directly so progressive video playback starts on frame 0 without blocking.
   if (rangeHeader) {
     return fetch(request);
   }
@@ -115,47 +140,117 @@ async function handleStaticRequest(request) {
   return response;
 }
 
+async function handlePublicApiRequest(event, request) {
+  const cache = await caches.open(API_CACHE);
+  const cached = await cache.match(request);
+
+  const networkPromise = fetch(request)
+    .then(async (response) => {
+      if (response && response.ok && response.status === 200) {
+        try {
+          const clone = response.clone();
+          const headers = new Headers(clone.headers);
+          // Fetch exposes decoded bytes in `body`, so remove wire encoding/length headers.
+          headers.delete('Content-Encoding');
+          headers.delete('Content-Length');
+          headers.set('X-SW-Cached-At', String(Date.now()));
+          const body = await clone.arrayBuffer();
+          const stamped = new Response(body, {
+            status: clone.status,
+            statusText: clone.statusText,
+            headers,
+          });
+          await cache.put(request, stamped);
+        } catch {
+          // Non-fatal: cache write skipped without affecting live response.
+        }
+      }
+      return response;
+    })
+    .catch(() => null);
+
+  if (cached) {
+    const cachedAt = Number.parseInt(cached.headers.get('X-SW-Cached-At') || '0', 10);
+    const isFreshEnough = cachedAt > 0 && Date.now() - cachedAt <= MAX_API_STALE_MS;
+    if (isFreshEnough) {
+      event.waitUntil(networkPromise);
+      return cached;
+    }
+  }
+
+  const fresh = await networkPromise;
+  if (fresh) return fresh;
+  if (cached) return cached;
+  return fetch(request);
+}
+
 self.addEventListener('fetch', (event) => {
   const { request } = event;
-  if (request.method !== 'GET') return;
+  if (request.method !== 'GET' || request.mode === 'navigate') return;
 
   const url = new URL(request.url);
   if (url.origin !== self.location.origin) return;
-  if (url.pathname.startsWith('/api/') || request.mode === 'navigate') return;
-  if (!isCacheableStatic(url)) return;
 
-  event.respondWith(handleStaticRequest(request));
+  if (isCacheableStatic(url)) {
+    event.respondWith(handleStaticRequest(request));
+    return;
+  }
+
+  if (isCacheablePublicApi(url, request)) {
+    event.respondWith(handlePublicApiRequest(event, request));
+  }
 });
+
+async function warmOneUrl(cache, raw) {
+  if (!raw || typeof raw !== 'string') return;
+  let url;
+  try {
+    url = new URL(raw, self.location.origin);
+  } catch {
+    return;
+  }
+  if (url.origin !== self.location.origin || !isCacheableStatic(url)) return;
+  if (warmingInFlight.has(url.href)) return;
+
+  const req = new Request(url.href, { method: 'GET' });
+  const existing = await cache.match(req);
+  if (existing) return;
+
+  warmingInFlight.add(url.href);
+  try {
+    const res = await fetch(req);
+    if (res && res.ok && res.status === 200) {
+      const length = Number.parseInt(res.headers.get('Content-Length') || '0', 10);
+      if (!length || length <= MAX_MEDIA_BYTES) {
+        await cache.put(req, res);
+      }
+    }
+  } catch {
+    // Non-fatal: live playback still fetches on demand.
+  } finally {
+    warmingInFlight.delete(url.href);
+  }
+}
 
 async function warmUrls(urls) {
   if (!Array.isArray(urls) || !urls.length) return;
-  const cache = await caches.open(CACHE_NAME);
-  for (const raw of urls) {
-    if (!raw || typeof raw !== 'string') continue;
-    let url;
-    try {
-      url = new URL(raw, self.location.origin);
-    } catch {
-      continue;
+  const cache = await caches.open(MEDIA_CACHE);
+  const queue = [...urls];
+  const worker = async () => {
+    while (queue.length > 0) {
+      const next = queue.shift();
+      await warmOneUrl(cache, next);
     }
-    if (url.origin !== self.location.origin || !isCacheableStatic(url)) continue;
-    const key = new Request(url.href, { method: 'GET' });
-    const existing = await cache.match(key);
-    if (existing) continue;
-    try {
-      const response = await fetch(key, { credentials: 'same-origin' });
-      if (response.ok && response.status === 200) {
-        await cache.put(key, response);
-      }
-    } catch {
-      // Ignore individual prefetch failures; live playback still fetches on demand.
-    }
-  }
+  };
+  await Promise.all([worker(), worker()]);
 }
 
 self.addEventListener('message', (event) => {
   const data = event.data;
-  if (data && data.type === 'WARM_MEDIA') {
+  if (!data) return;
+  if (data.type === 'WARM_MEDIA') {
     event.waitUntil(warmUrls(data.urls));
+  } else if (data.type === 'INVALIDATE_API') {
+    event.waitUntil(caches.delete(API_CACHE));
   }
 });

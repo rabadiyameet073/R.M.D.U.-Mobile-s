@@ -115,14 +115,21 @@ export default function Home() {
     const header = headerRef.current;
     const navLogoImg = navLogoImgRef.current;
 
-    /* Motion-sensitive visitors get the finished page, not the choreography: no
-     * preloader flight, no cursor chase, no scroll reveals. Doing this in JS is
-     * the only way it works — a CSS media query cannot stop a GSAP timeline that
-     * sets `opacity: 0` inline and waits for a scroll trigger. */
-    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    /* Motion-sensitive visitors and repeat same-tab returns to Home skip the
+     * full-screen intro curtain so Back navigation feels instantaneous (`0 ms`). */
+    let introSeen = false;
+    try {
+      introSeen = window.sessionStorage?.getItem('rmdu_intro_done') === '1';
+    } catch {
+      introSeen = false;
+    }
+    if (introSeen || window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
       if (preloader) preloader.style.display = 'none';
       if (header) header.classList.add('visible');
       if (sectionDotsRef.current) sectionDotsRef.current.classList.add('visible');
+      if (introSeen) {
+        queueMicrotask(() => document.dispatchEvent(new CustomEvent('intro-start')));
+      }
       const onScroll = () => header?.classList.toggle('scrolled', window.scrollY > 50);
       window.addEventListener('scroll', onScroll);
       return () => window.removeEventListener('scroll', onScroll);
@@ -130,22 +137,27 @@ export default function Home() {
 
     const forceNavbarVisibleTimer = setTimeout(() => {
       if (header) header.classList.add('visible');
-    }, 1800);
+    }, 1400);
 
     if (preloader && preloaderLogo && navLogoImg && header) {
+      try {
+        window.sessionStorage?.setItem('rmdu_intro_done', '1');
+      } catch {
+        // Ignore private browsing quota errors.
+      }
       const introTL = gsap.timeline();
 
       introTL
         .fromTo(preloaderLogo,
-          { scale: 0.7, opacity: 0 },
-          { scale: 1, opacity: 1, duration: 0.8, ease: 'power3.out' }
+          { scale: 0.78, opacity: 0 },
+          { scale: 1, opacity: 1, duration: 0.45, ease: 'power3.out' }
         )
         .fromTo(preloaderTag,
           { y: 10, opacity: 0 },
-          { y: 0, opacity: 1, duration: 0.6, ease: 'power2.out' },
-          '-=0.3'
+          { y: 0, opacity: 1, duration: 0.35, ease: 'power2.out' },
+          '-=0.2'
         )
-        .to({}, { duration: 0.45 });
+        .to({}, { duration: 0.2 });
 
       introTL.add(() => {
         header.style.visibility = 'hidden';
@@ -165,27 +177,27 @@ export default function Home() {
           .to([preloaderBar, preloaderTag], {
             opacity: 0,
             y: -10,
-            duration: 0.4,
+            duration: 0.28,
             ease: 'power2.in',
-            stagger: 0.05,
+            stagger: 0.04,
           })
           .to(preloaderLogo, {
             x: deltaX,
             y: deltaY,
             scale: targetScale,
-            duration: 1.0,
+            duration: 0.65,
             ease: 'power3.inOut',
           })
           .to(preloader, {
             backgroundColor: 'transparent',
-            duration: 0.6,
+            duration: 0.4,
             ease: 'power2.out',
-          }, '-=0.5')
+          }, '-=0.35')
           .to(preloaderLogo, {
             opacity: 0,
-            duration: 0.3,
+            duration: 0.22,
             ease: 'power2.out',
-          }, '-=0.3')
+          }, '-=0.22')
           .add(() => {
             header.classList.add('visible');
             preloader.style.pointerEvents = 'none';

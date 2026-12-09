@@ -29,3 +29,17 @@ os.environ.setdefault("RATE_LIMIT_ENABLED", "false")
 os.environ.setdefault("ADMIN_API_KEY", "")
 os.environ.setdefault("ADMIN_OPERATORS", "")
 os.environ.setdefault("ADMIN_SIGNING_KEY", "")
+
+import pytest  # noqa: E402
+
+from core.cache import cache  # noqa: E402
+
+
+@pytest.fixture(autouse=True)
+def _isolate_cache_state():
+    """Keep L1 cache entries from leaking between tests."""
+    cache.set_backend_for_tests(None)
+    cache.reset_for_tests()
+    yield
+    cache.set_backend_for_tests(None)
+    cache.reset_for_tests()

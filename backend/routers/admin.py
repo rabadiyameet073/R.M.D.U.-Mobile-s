@@ -15,6 +15,7 @@ from typing import Dict, List, Literal, Optional
 from fastapi import APIRouter, Depends, Query, Request, Response, status
 
 from core.ai_client import embed_text
+from core.cache import invalidate_tags
 from core.config import settings
 from core.db import DataAccessError, db
 from core.deps import require_admin, require_admin_write
@@ -291,6 +292,7 @@ async def create_brand(payload: BrandCreate, request: Request) -> dict:
         new_value=payload.model_dump(),
         ip_address=_ip(request),
     )
+    await invalidate_tags("brands", "devices", "home", "site")
     return rows[0]
 
 
@@ -325,6 +327,7 @@ async def update_brand(brand_id: str, payload: BrandUpdate, request: Request) ->
         new_value=updates,
         ip_address=_ip(request),
     )
+    await invalidate_tags("brands", "devices", "home", "site")
     return rows[0]
 
 
@@ -365,6 +368,7 @@ async def deactivate_brand(brand_id: str, request: Request) -> dict:
         new_value={"is_active": False},
         ip_address=_ip(request),
     )
+    await invalidate_tags("brands", "devices", "home", "site")
     return rows[0]
 
 
@@ -550,6 +554,7 @@ async def upsert_scores(device_id: str, payload: ScoresIn, request: Request) -> 
         new_value=values,
         ip_address=_ip(request),
     )
+    await invalidate_tags("devices", "categories", "home", "site")
     return {"device_id": device_id, "scores": rows[0]}
 
 
@@ -629,6 +634,7 @@ async def moderate_review(
         new_value={"is_approved": payload.is_approved},
         ip_address=_ip(request),
     )
+    await invalidate_tags("reviews", "devices")
     return rows[0]
 
 
@@ -662,6 +668,7 @@ async def delete_review(review_id: str, request: Request) -> None:
         ip_address=_ip(request),
     )
     await db.delete("reviews", {"id": f"eq.{review_id}"})
+    await invalidate_tags("reviews", "devices")
 
 
 # ── recommendation rules ───────────────────────────────────────
@@ -701,6 +708,7 @@ async def upsert_rule(payload: RuleUpsertRequest, request: Request) -> dict:
         new_value=values,
         ip_address=_ip(request),
     )
+    await invalidate_tags("rules", "site")
     return rows[0]
 
 

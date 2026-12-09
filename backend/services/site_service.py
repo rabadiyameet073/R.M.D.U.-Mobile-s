@@ -19,6 +19,8 @@ import asyncio
 from copy import deepcopy
 from typing import Any, Dict, List, Optional
 
+from core.cache import cache
+from core.config import settings
 from core.db import DataAccessError, db
 from core.errors import APIError
 from core.probes import probe
@@ -68,30 +70,38 @@ def _as_text_list(value: Any) -> List[str]:
 
 async def public_settings() -> Dict[str, Any]:
     """Site copy: defaults overlaid with the public rows of `site_settings`."""
-    merged = deepcopy(DEFAULT_SETTINGS)
-    # A missing migration is remembered for one probe TTL only: applying
-    # migration 09 to a running deployment must take effect without a restart.
-    if _settings_state.peek() is False:
-        return merged
-    try:
-        result = await db.select(
-            "site_settings",
-            columns="key,value,is_public",
-            filters={"is_public": "is.true"},
-            order="key.asc",
-            limit=200,
-        )
-    except DataAccessError:
-        # Table absent (migration 09 not applied) or unreadable: ship defaults.
-        _settings_state.mark(False)
-        return merged
-    _settings_state.mark(True)
+    async def _load() -> Dict[str, Any]:
+        merged = deepcopy(DEFAULT_SETTINGS)
+        # A missing migration is remembered for one probe TTL only: applying
+        # migration 09 to a running deployment must take effect without a restart.
+        if _settings_state.peek() is False:
+            return merged
+        try:
+            result = await db.select(
+                "site_settings",
+                columns="key,value,is_public",
+                filters={"is_public": "is.true"},
+                order="key.asc",
+                limit=200,
+            )
+        except DataAccessError:
+            # Table absent (migration 09 not applied) or unreadable: ship defaults.
+            _settings_state.mark(False)
+            return merged
+        _settings_state.mark(True)
 
-    for row in result.rows:
-        key = row.get("key")
-        if key:
-            merged[key] = merge_setting(DEFAULT_SETTINGS.get(key), row.get("value"))
-    return merged
+        for row in result.rows:
+            key = row.get("key")
+            if key:
+                merged[key] = merge_setting(DEFAULT_SETTINGS.get(key), row.get("value"))
+        return merged
+
+    return await cache.get_or_set(
+        "site:settings",
+        _load,
+        ttl=settings.cache_ttl_site_seconds,
+        tags=("site", "home", "settings"),
+    )
 
 
 def _compact(shaped: dict) -> dict:
@@ -183,36 +193,52 @@ async def _ranked_members(category_ids: List[str], per_category: int) -> Dict[st
 
 async def featured_devices(limit: int = FEATURED_LIMIT) -> List[dict]:
     """Admin-flagged devices, falling back to the newest arrivals."""
-    select = catalog_service.device_select()
-    result = await db.select(
-        "devices",
-        columns=select,
-        filters={"is_active": "is.true", "is_featured": "is.true"},
-        order="created_at.desc",
-        limit=limit,
-    )
-    rows = result.rows
-    if not rows:
-        fallback = await db.select(
+    async def _load() -> List[dict]:
+        select = catalog_service.device_select()
+        result = await db.select(
             "devices",
             columns=select,
-            filters={"is_active": "is.true"},
+            filters={"is_active": "is.true", "is_featured": "is.true"},
             order="created_at.desc",
             limit=limit,
         )
-        rows = fallback.rows
-    return [_compact(catalog_service.shape_device(row)) for row in rows]
+        rows = result.rows
+        if not rows:
+            fallback = await db.select(
+                "devices",
+                columns=select,
+                filters={"is_active": "is.true"},
+                order="created_at.desc",
+                limit=limit,
+            )
+            rows = fallback.rows
+        return [_compact(catalog_service.shape_device(row)) for row in rows]
+
+    return await cache.get_or_set(
+        f"site:featured:{limit}",
+        _load,
+        ttl=settings.cache_ttl_catalog_seconds,
+        tags=("site", "home", "devices", "brands"),
+    )
 
 
 async def brand_directory(limit: int = BRAND_LIMIT) -> List[dict]:
-    result = await db.select(
-        "brands",
-        columns="id,name,logo_url,country",
-        filters={"is_active": "is.true"},
-        order="name.asc",
-        limit=limit,
+    async def _load() -> List[dict]:
+        result = await db.select(
+            "brands",
+            columns="id,name,logo_url,country",
+            filters={"is_active": "is.true"},
+            order="name.asc",
+            limit=limit,
+        )
+        return result.rows
+
+    return await cache.get_or_set(
+        f"site:brands:{limit}",
+        _load,
+        ttl=settings.cache_ttl_catalog_seconds,
+        tags=("site", "home", "brands"),
     )
-    return result.rows
 
 
 async def _count(table: str, filters: Optional[Dict[str, str]] = None) -> int:
@@ -221,45 +247,61 @@ async def _count(table: str, filters: Optional[Dict[str, str]] = None) -> int:
 
 
 async def catalog_stats() -> Dict[str, int]:
-    devices, brands, categories = await asyncio.gather(
-        _count("devices", {"is_active": "is.true"}),
-        _count("brands", {"is_active": "is.true"}),
-        _count("categories", {"is_active": "is.true"}),
+    async def _load() -> Dict[str, int]:
+        devices, brands, categories = await asyncio.gather(
+            _count("devices", {"is_active": "is.true"}),
+            _count("brands", {"is_active": "is.true"}),
+            _count("categories", {"is_active": "is.true"}),
+        )
+        return {"devices": devices, "brands": brands, "categories": categories}
+
+    return await cache.get_or_set(
+        "site:stats",
+        _load,
+        ttl=settings.cache_ttl_catalog_seconds,
+        tags=("site", "home", "devices", "brands", "categories"),
     )
-    return {"devices": devices, "brands": brands, "categories": categories}
 
 
 async def home_payload() -> dict:
     """Everything the storefront home renders, in one response."""
-    # Start every independent read concurrently; counts and ranked members
-    # run together as soon as the category rows arrive.
-    categories, featured, brands, stats, site = await asyncio.gather(
-        catalog_service.load_active_categories(),
-        featured_devices(),
-        brand_directory(),
-        catalog_stats(),
-        public_settings(),
-    )
-    cat_ids = [row["id"] for row in categories]
-    count_map, members = await asyncio.gather(
-        catalog_service.category_device_counts_complete(cat_ids),
-        _ranked_members(cat_ids, HOME_DEVICES_PER_CATEGORY),
-    )
+    async def _load() -> dict:
+        # Start every independent read concurrently; counts and ranked members
+        # run together as soon as the category rows arrive.
+        categories, featured, brands, stats, site = await asyncio.gather(
+            catalog_service.load_active_categories(),
+            featured_devices(),
+            brand_directory(),
+            catalog_stats(),
+            public_settings(),
+        )
+        cat_ids = [row["id"] for row in categories]
+        count_map, members = await asyncio.gather(
+            catalog_service.category_device_counts_complete(cat_ids),
+            _ranked_members(cat_ids, HOME_DEVICES_PER_CATEGORY),
+        )
 
-    tiles = []
-    for row in categories:
-        tile = category_card(row)
-        tile["device_count"] = count_map.get(row["id"], 0)
-        tile["devices"] = members.get(row["id"], [])
-        tiles.append(tile)
+        tiles = []
+        for row in categories:
+            tile = category_card(row)
+            tile["device_count"] = count_map.get(row["id"], 0)
+            tile["devices"] = members.get(row["id"], [])
+            tiles.append(tile)
 
-    return {
-        "settings": site,
-        "categories": tiles,
-        "featured": featured,
-        "brands": brands,
-        "stats": stats,
-    }
+        return {
+            "settings": site,
+            "categories": tiles,
+            "featured": featured,
+            "brands": brands,
+            "stats": stats,
+        }
+
+    return await cache.get_or_set(
+        "site:home",
+        _load,
+        ttl=settings.cache_ttl_site_seconds,
+        tags=("site", "home", "settings", "categories", "devices", "brands"),
+    )
 
 
 async def resolve_category(identifier: str) -> dict:
@@ -287,17 +329,30 @@ async def category_page(
     ranking: str = "manual",
 ) -> dict:
     """A category header plus one page of its ranked members."""
-    row = await resolve_category(identifier)
-    items, meta = await catalog_service.ranked_category_devices(
-        row, page=page, page_size=page_size, ranking=ranking
+    key = cache.build_key(
+        "site:category",
+        {"id": identifier.strip().lower(), "p": page, "s": page_size, "r": ranking},
     )
-    payload = category_card(row)
-    payload.update(
-        {
-            "device_count": meta["total"],
-            "devices": items,
-            "meta": meta,
-            "ranking_mode": ranking,
-        }
+
+    async def _load() -> dict:
+        row = await resolve_category(identifier)
+        items, meta = await catalog_service.ranked_category_devices(
+            row, page=page, page_size=page_size, ranking=ranking
+        )
+        payload = category_card(row)
+        payload.update(
+            {
+                "device_count": meta["total"],
+                "devices": items,
+                "meta": meta,
+                "ranking_mode": ranking,
+            }
+        )
+        return payload
+
+    return await cache.get_or_set(
+        key,
+        _load,
+        ttl=settings.cache_ttl_catalog_seconds,
+        tags=("site", "categories", "devices", "brands"),
     )
-    return payload
