@@ -21,9 +21,9 @@ export default function AdvisorPanel({
   const charCount = inputText.length;
   const isNearLimit = charCount >= 400;
 
-  // Auto-scroll to bottom when messages update or status changes
+  // Follow the conversation, but leave the welcome message where it can be read.
   useEffect(() => {
-    if (isOpen) {
+    if (isOpen && messages.length > 1) {
       messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
     }
   }, [messages, status, isOpen]);
@@ -110,7 +110,6 @@ export default function AdvisorPanel({
         {/* Header */}
         <header className="advisor-header">
           <div className="advisor-header-info">
-            <span className="advisor-status-dot" aria-hidden="true" />
             <div>
               <h2 id="advisor-panel-title" className="advisor-title">
                 RMDU Assistant
@@ -144,7 +143,6 @@ export default function AdvisorPanel({
         {/* Message Feed */}
         <div
           className="advisor-feed"
-          data-lenis-prevent
           role="region"
           aria-live="polite"
           aria-label="Conversation history"

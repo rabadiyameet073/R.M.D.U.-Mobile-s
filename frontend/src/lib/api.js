@@ -50,6 +50,18 @@ function buildQuery(params) {
   return query ? `?${query}` : '';
 }
 
+const PUBLIC_READ_RE =
+  /^\/(site(\/|$)|categories(\/|$)|brands(\/|$)|devices(\/|$)|meta$|recommendations\/(rules|quick)$)/;
+
+/**
+ * Catalog reads that are the same for every visitor. They may be stored in the
+ * browser, and they are sent without the visitor's login: a request that carries
+ * one is never answered from the CDN, and the answer would be identical.
+ */
+export function isPublicRead(path) {
+  return typeof path === 'string' && PUBLIC_READ_RE.test(path);
+}
+
 async function authHeaders(extra = {}) {
   const headers = { ...extra };
   if (!headers.Authorization) {
@@ -93,13 +105,19 @@ function shouldInvalidateOnMutation(method, path) {
   return true;
 }
 
-async function request(method, path, { params, body, signal, headers = {}, timeoutMs = DEFAULT_TIMEOUT_MS } = {}) {
+async function request(
+  method,
+  path,
+  { params, body, signal, headers = {}, timeoutMs = DEFAULT_TIMEOUT_MS, cache, onResponse } = {},
+) {
   const url = `${API_BASE}${path}${buildQuery(params)}`;
-  const reqHeaders = await authHeaders({
+  const baseHeaders = {
     Accept: 'application/json',
     ...(body !== undefined ? { 'Content-Type': 'application/json' } : {}),
     ...headers,
-  });
+  };
+  const reqHeaders =
+    method === 'GET' && isPublicRead(path) ? baseHeaders : await authHeaders(baseHeaders);
 
   // Never let a hung upstream stall the page indefinitely (preserves caller aborts).
   const controller = new AbortController();
@@ -120,6 +138,7 @@ async function request(method, path, { params, body, signal, headers = {}, timeo
       method,
       signal: controller.signal,
       headers: reqHeaders,
+      cache,
       body: body === undefined ? undefined : JSON.stringify(body),
     });
   } catch (error) {
@@ -138,14 +157,15 @@ async function request(method, path, { params, body, signal, headers = {}, timeo
   }
 
   const parsed = await parseResponse(response);
+  onResponse?.(response);
   if (shouldInvalidateOnMutation(method, path) && typeof mutationInvalidator === 'function') {
     mutationInvalidator(path);
   }
   return parsed;
 }
 
-export async function apiGet(path, { params, signal, headers } = {}) {
-  return request('GET', path, { params, signal, headers });
+export async function apiGet(path, { params, signal, headers, cache, onResponse } = {}) {
+  return request('GET', path, { params, signal, headers, cache, onResponse });
 }
 
 export async function apiPost(path, body = {}, { signal, headers } = {}) {

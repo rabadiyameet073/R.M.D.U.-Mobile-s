@@ -7,62 +7,27 @@
  * and never carry their own copy, so there is no fallback text in the bundle:
  * while the settings load, a section renders without its text.
  *
- * One request per page load, shared by every component that calls the hook.
+ * The read goes through `useApi`, so every component shares one request and an
+ * edit made in the admin panel reaches a page that is already open.
  */
 
-import { useEffect, useState } from 'react';
+import { primeApi, useApi } from './useApi';
 
-import { apiGet } from './api';
+const PATH = '/site/settings';
+const NOTHING_YET = {}; // one identity, so effects do not re-run while loading
 
-let cached = null; // the settings object, once loaded
-let inflight = null; // the shared request while it is running
-
-function load() {
-  if (!inflight) {
-    inflight = apiGet('/site/settings')
-      .then((body) => {
-        cached = body?.settings || {};
-        return cached;
-      })
-      .catch((error) => {
-        inflight = null; // let the next mount retry
-        throw error;
-      });
-  }
-  return inflight;
-}
+let primedWith = null;
 
 /** Seed the cache from a payload that already carries settings (`/site/home`). */
 export function primeSiteSettings(settings) {
-  if (settings && !cached) {
-    cached = settings;
-    inflight = Promise.resolve(settings);
-  }
+  if (!settings || settings === primedWith) return;
+  primedWith = settings;
+  primeApi(PATH, { settings });
 }
 
 export function useSiteSettings({ skip = false } = {}) {
-  const [state, setState] = useState(() => ({
-    settings: cached || {},
-    loading: !cached && !skip,
-    error: null,
-  }));
-
-  useEffect(() => {
-    if (skip) return undefined;
-    if (cached) {
-      setState({ settings: cached, loading: false, error: null });
-      return undefined;
-    }
-    let active = true;
-    load()
-      .then((settings) => active && setState({ settings, loading: false, error: null }))
-      .catch((error) => active && setState({ settings: {}, loading: false, error }));
-    return () => {
-      active = false;
-    };
-  }, [skip]);
-
-  return state;
+  const { data, loading, error } = useApi(PATH, { skip });
+  return { settings: data?.settings || NOTHING_YET, loading, error };
 }
 
 /** The shared budget bands, with an "All" entry first when `withAll` is set. */

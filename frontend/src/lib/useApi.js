@@ -1,39 +1,34 @@
 /**
  * Stale-While-Revalidate (SWR) fetch hook for the public catalog API.
  *
- * Keeps storefront navigation instantaneous (0 ms on back/forward and repeat
- * route visits) while keeping live database data fresh:
- * - Strict allowlist: ONLY public, unauthenticated read endpoints are stored
- *   (`/site/*`, `/categories*`, `/brands*`, `/devices*`, `/meta`,
- *   `/recommendations/rules`, `/recommendations/quick`). Private, admin, AI, and
- *   retail card routes never touch client storage.
- * - Memory LRU (`<= 120` keys) + compact `sessionStorage` hydration (`<= 32` keys)
- *   with automatic invalidation when mutations succeed via `api.js` and sync
- *   notifications to the Service Worker (`INVALIDATE_API`).
- * - Concurrent request deduplication so sibling mounts share one HTTP call.
+ * Shows a page from the last known copy at once, then brings it up to date:
+ * - Only public, unauthenticated reads are stored (`isPublicRead` in `api.js`).
+ *   Private, admin, AI and retail card routes never touch browser storage.
+ * - Copies live in memory (`<= 120` keys) and in `localStorage` (`<= 40` keys),
+ *   so a new tab or a reload paints immediately. Nothing older than five minutes
+ *   is shown, and anything older than 25 s is refreshed in the background.
+ * - Vercel's CDN answers instantly even when its own copy has aged, and marks
+ *   that answer `x-vercel-cache: STALE` while it refreshes. `followUp` asks again
+ *   two seconds later and updates the open page only if something changed, which
+ *   is what makes an admin edit appear without waiting on a cold server.
+ * - Identical requests made at the same time share one HTTP call.
  */
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 
-import { apiGet, registerMutationInvalidator } from './api';
+import { apiGet, isPublicRead, registerMutationInvalidator } from './api';
 
-const FRESH_TTL_MS = 25 * 1000; // aligned with backend `max-age=30`
-const MAX_STALE_MS = 5 * 60 * 1000; // serve cached immediately & revalidate silently up to 5m
+const FRESH_TTL_MS = 25 * 1000; // aligned with the API's `max-age=30`
+const MAX_STALE_MS = 5 * 60 * 1000;
 const MAX_MEMORY_ENTRIES = 120;
-const SESSION_PREFIX = 'rmdu_swr_v1:';
-const SESSION_MAX_BYTES = 180 * 1024;
-const PREFETCH_TTL_MS = 15000;
+const MAX_STORED_ENTRIES = 40;
+const MAX_STORED_CHARS = 180 * 1024;
+const STORE_PREFIX = 'rmdu_swr_v2:';
+const FOLLOW_UP_DELAYS_MS = [2000, 5000];
 
-const PUBLIC_CACHE_RE =
-  /^\/(site(\/|$)|categories(\/|$)|brands(\/|$)|devices(\/|$)|meta$|recommendations\/(rules|quick)$)/;
-
-const swrCache = new Map(); // key -> { data, cachedAt }
-const inflightRequests = new Map(); // key -> { promise }
-const bootPrefetches = new Map(); // legacy short-lived prefetch queue fallback
-
-function isCacheablePublicPath(path) {
-  return typeof path === 'string' && PUBLIC_CACHE_RE.test(path);
-}
+const memory = new Map(); // key -> { data, cachedAt }
+const inflight = new Map(); // key -> promise
+const listeners = new Map(); // key -> Set<(data) => void>
 
 function stableKey(params) {
   if (!params) return '';
@@ -48,157 +43,141 @@ function requestKey(path, params) {
   return `${path}::${stableKey(params)}`;
 }
 
-function readSessionEntry(key) {
-  if (typeof window === 'undefined' || !window.sessionStorage) return null;
+/* ── Browser storage: "<time saved>|<json>" per key ─────────────────────── */
+
+function storedKeys() {
+  return Object.keys(window.localStorage).filter((name) => name.startsWith(STORE_PREFIX));
+}
+
+function savedAt(name) {
+  return Number.parseInt(window.localStorage.getItem(name) || '0', 10) || 0;
+}
+
+function readStored(key) {
   try {
-    const raw = window.sessionStorage.getItem(`${SESSION_PREFIX}${key}`);
+    const name = `${STORE_PREFIX}${key}`;
+    const raw = window.localStorage.getItem(name);
     if (!raw) return null;
-    const parsed = JSON.parse(raw);
-    if (!parsed || typeof parsed.cachedAt !== 'number' || !('data' in parsed)) return null;
-    if (Date.now() - parsed.cachedAt > MAX_STALE_MS) {
-      window.sessionStorage.removeItem(`${SESSION_PREFIX}${key}`);
+    const split = raw.indexOf('|');
+    const cachedAt = Number(raw.slice(0, split));
+    if (!(Date.now() - cachedAt <= MAX_STALE_MS)) {
+      window.localStorage.removeItem(name);
       return null;
     }
-    return parsed;
+    return { data: JSON.parse(raw.slice(split + 1)), cachedAt };
   } catch {
-    return null;
+    return null; // Storage blocked or unreadable: the network answers instead.
   }
 }
 
-function writeSessionEntry(key, entry) {
-  if (typeof window === 'undefined' || !window.sessionStorage) return;
+function writeStored(key, entry) {
   try {
-    const serialized = JSON.stringify(entry);
-    if (serialized.length > SESSION_MAX_BYTES) return;
-    window.sessionStorage.setItem(`${SESSION_PREFIX}${key}`, serialized);
+    const json = JSON.stringify(entry.data);
+    if (json.length > MAX_STORED_CHARS) return;
+    const name = `${STORE_PREFIX}${key}`;
+    const others = storedKeys().filter((item) => item !== name);
+    if (others.length >= MAX_STORED_ENTRIES) {
+      others
+        .sort((a, b) => savedAt(a) - savedAt(b))
+        .slice(0, others.length - MAX_STORED_ENTRIES + 1)
+        .forEach((item) => window.localStorage.removeItem(item));
+    }
+    window.localStorage.setItem(name, `${entry.cachedAt}|${json}`);
   } catch {
-    // Ignore storage quota / private browsing errors cleanly.
+    // Quota or private browsing: the in-memory copy still works.
   }
 }
 
-function getCachedEntry(key, path) {
-  if (!isCacheablePublicPath(path)) return null;
-  const mem = swrCache.get(key);
-  const now = Date.now();
-  if (mem) {
-    if (now - mem.cachedAt <= MAX_STALE_MS) {
-      // Refresh LRU order
-      swrCache.delete(key);
-      swrCache.set(key, mem);
-      return { ...mem, fresh: now - mem.cachedAt <= FRESH_TTL_MS };
-    }
-    swrCache.delete(key);
-  }
-  const persisted = readSessionEntry(key);
-  if (persisted) {
-    setMemoryEntry(key, persisted);
-    return { ...persisted, fresh: now - persisted.cachedAt <= FRESH_TTL_MS };
-  }
-  return null;
+/* ── Cache ──────────────────────────────────────────────────────────────── */
+
+function remember(key, entry) {
+  memory.delete(key); // re-insert as the most recently used
+  while (memory.size >= MAX_MEMORY_ENTRIES) memory.delete(memory.keys().next().value);
+  memory.set(key, entry);
 }
 
-function setMemoryEntry(key, entry) {
-  if (swrCache.has(key)) swrCache.delete(key);
-  while (swrCache.size >= MAX_MEMORY_ENTRIES) {
-    const oldest = swrCache.keys().next().value;
-    if (oldest === undefined) break;
-    swrCache.delete(oldest);
+function getCached(key, path) {
+  if (!isPublicRead(path)) return null;
+  let entry = memory.get(key);
+  if (entry && Date.now() - entry.cachedAt > MAX_STALE_MS) {
+    memory.delete(key);
+    entry = null;
   }
-  swrCache.set(key, entry);
+  entry = entry || readStored(key);
+  if (!entry) return null;
+  remember(key, entry);
+  return { ...entry, fresh: Date.now() - entry.cachedAt <= FRESH_TTL_MS };
 }
 
-function setCachedEntry(key, path, data) {
-  if (!isCacheablePublicPath(path) || data === undefined) return;
-  const entry = { data, cachedAt: Date.now() };
-  setMemoryEntry(key, entry);
-  writeSessionEntry(key, entry);
+/** Store an answer; an unchanged one keeps its identity so nothing re-renders. */
+function store(key, data) {
+  const previous = memory.get(key)?.data;
+  const same = previous !== undefined && JSON.stringify(previous) === JSON.stringify(data);
+  const entry = { data: same ? previous : data, cachedAt: Date.now() };
+  remember(key, entry);
+  writeStored(key, entry);
+  return { data: entry.data, changed: !same };
 }
 
-export function invalidateApiCache(prefix = '') {
-  const norm = typeof prefix === 'string' ? prefix : '';
-  for (const key of Array.from(swrCache.keys())) {
-    if (!norm || key.startsWith(norm)) swrCache.delete(key);
-  }
-  for (const key of Array.from(bootPrefetches.keys())) {
-    if (!norm || key.startsWith(norm)) bootPrefetches.delete(key);
-  }
-  if (typeof window !== 'undefined' && window.sessionStorage) {
-    try {
-      for (const storageKey of Object.keys(window.sessionStorage)) {
-        if (!storageKey.startsWith(SESSION_PREFIX)) continue;
-        const innerKey = storageKey.slice(SESSION_PREFIX.length);
-        if (!norm || innerKey.startsWith(norm)) {
-          window.sessionStorage.removeItem(storageKey);
-        }
-      }
-    } catch {
-      // Ignore storage access errors cleanly.
-    }
-  }
-  if (typeof navigator !== 'undefined' && navigator.serviceWorker?.controller) {
-    navigator.serviceWorker.controller.postMessage({ type: 'INVALIDATE_API', prefix: norm });
+/** Forget every stored read (called after any successful catalog write). */
+function invalidateApiCache() {
+  memory.clear();
+  try {
+    storedKeys().forEach((name) => window.localStorage.removeItem(name));
+  } catch {
+    // Storage blocked: there was nothing to forget.
   }
 }
 
-registerMutationInvalidator(() => invalidateApiCache(''));
+registerMutationInvalidator(invalidateApiCache);
 
-function fetchShared(key, path, params, { bypassCache = false } = {}) {
-  if (!bypassCache) {
-    const existing = inflightRequests.get(key);
-    if (existing) return existing;
-  }
+function followUp(key, path, params, round) {
+  if (round >= FOLLOW_UP_DELAYS_MS.length) return;
+  window.setTimeout(() => {
+    fetchShared(key, path, params, { revalidate: true, round: round + 1 }).catch(() => {});
+  }, FOLLOW_UP_DELAYS_MS[round]);
+}
 
-  const headers = bypassCache ? { 'Cache-Control': 'no-cache' } : undefined;
-  const promise = apiGet(path, { params, headers })
-    .then((data) => {
-      setCachedEntry(key, path, data);
+function fetchShared(key, path, params, { revalidate = false, round = 0 } = {}) {
+  if (!revalidate && inflight.has(key)) return inflight.get(key);
+
+  let agedCopy = false;
+  const promise = apiGet(path, {
+    params,
+    // Skip the browser's own 30 s copy when the point is to get a newer one.
+    cache: revalidate ? 'no-cache' : undefined,
+    onResponse: (response) => {
+      agedCopy = response.headers.get('x-vercel-cache') === 'STALE';
+    },
+  })
+    .then((answer) => {
+      const { data, changed } = store(key, answer);
+      if (changed) listeners.get(key)?.forEach((notify) => notify(data));
+      if (agedCopy) followUp(key, path, params, round);
       return data;
     })
     .finally(() => {
-      if (inflightRequests.get(key) === promise) {
-        inflightRequests.delete(key);
-      }
+      if (inflight.get(key) === promise) inflight.delete(key);
     });
 
-  if (!bypassCache) {
-    inflightRequests.set(key, promise);
-  }
+  if (!revalidate) inflight.set(key, promise);
   return promise;
 }
 
+/** Store an answer that arrived inside another one, so it is not asked for again. */
+export function primeApi(path, data) {
+  remember(requestKey(path), { data, cachedAt: Date.now() });
+}
+
+/** Start a public read early (boot, link hover) so the page finds it ready. */
 export function prefetchApi(path, { params } = {}) {
-  if (!path) return;
+  if (!isPublicRead(path)) return;
   const key = requestKey(path, params);
-  const cached = getCachedEntry(key, path);
-  if (cached && cached.fresh) return;
-
-  if (!isCacheablePublicPath(path)) {
-    if (bootPrefetches.has(key)) return;
-    const promise = apiGet(path, { params });
-    promise.catch(() => {});
-    const entry = { promise, expiresAt: Date.now() + PREFETCH_TTL_MS };
-    bootPrefetches.set(key, entry);
-    if (typeof window !== 'undefined') {
-      window.setTimeout(() => {
-        if (bootPrefetches.get(key) === entry) bootPrefetches.delete(key);
-      }, PREFETCH_TTL_MS + 100);
-    }
-    return;
-  }
-
+  if (getCached(key, path)?.fresh) return;
   fetchShared(key, path, params).catch(() => {});
 }
 
-function consumePrefetch(key) {
-  const entry = bootPrefetches.get(key);
-  if (!entry) return null;
-  bootPrefetches.delete(key);
-  if (entry.expiresAt < Date.now()) return null;
-  return entry.promise;
-}
-
 export function useApi(path, { params, skip = false } = {}) {
-  const paramsKey = stableKey(params);
   const paramsRef = useRef(params);
   paramsRef.current = params;
 
@@ -206,13 +185,22 @@ export function useApi(path, { params, skip = false } = {}) {
   const [attempt, setAttempt] = useState(0);
   const [state, setState] = useState(() => {
     if (skip || !key) return { data: null, error: null, loading: false };
-    const cached = getCachedEntry(key, path);
-    return {
-      data: cached ? cached.data : null,
-      error: null,
-      loading: !cached,
-    };
+    const cached = getCached(key, path);
+    return { data: cached ? cached.data : null, error: null, loading: !cached };
   });
+
+  /* An update that arrives after the first answer (see `followUp`). */
+  useEffect(() => {
+    if (skip || !key || !isPublicRead(path)) return undefined;
+    const notify = (data) => setState({ data, error: null, loading: false });
+    if (!listeners.has(key)) listeners.set(key, new Set());
+    listeners.get(key).add(notify);
+    return () => {
+      const group = listeners.get(key);
+      group?.delete(notify);
+      if (group && !group.size) listeners.delete(key);
+    };
+  }, [key, path, skip]);
 
   useEffect(() => {
     if (skip || !path || !key) {
@@ -220,9 +208,9 @@ export function useApi(path, { params, skip = false } = {}) {
       return undefined;
     }
 
-    const forceRefresh = attempt > 0;
-    const cached = forceRefresh ? null : getCachedEntry(key, path);
-    if (cached && cached.fresh) {
+    const retry = attempt > 0;
+    const cached = retry ? null : getCached(key, path);
+    if (cached?.fresh) {
       setState({ data: cached.data, error: null, loading: false });
       return undefined;
     }
@@ -230,29 +218,21 @@ export function useApi(path, { params, skip = false } = {}) {
     let cancelled = false;
     const controller = new AbortController();
 
-    if (cached) {
-      // Stale-while-revalidate: render cached snapshot immediately and update silently.
-      setState({ data: cached.data, error: null, loading: false });
-    } else {
-      setState((prev) => ({ data: prev.data, error: null, loading: true }));
-    }
+    if (cached) setState({ data: cached.data, error: null, loading: false });
+    else setState((prev) => ({ data: prev.data, error: null, loading: true }));
 
-    const cacheable = isCacheablePublicPath(path);
-    const pending =
-      attempt === 0 && !cacheable ? consumePrefetch(key) : null;
-    const requestPromise = pending
-      ? pending
-      : cacheable
-        ? fetchShared(key, path, paramsRef.current, { bypassCache: forceRefresh })
-        : apiGet(path, { params: paramsRef.current, signal: controller.signal });
+    const shared = isPublicRead(path);
+    const pending = shared
+      ? fetchShared(key, path, paramsRef.current, { revalidate: retry })
+      : apiGet(path, { params: paramsRef.current, signal: controller.signal });
 
-    requestPromise
+    pending
       .then((data) => {
         if (!cancelled) setState({ data, error: null, loading: false });
       })
       .catch((error) => {
         if (cancelled || error.name === 'AbortError') return;
-        // Keep stale cached data visible if background revalidation transiently fails.
+        // Keep the copy on screen when only the background refresh failed.
         setState((prev) =>
           cached && prev.data !== null
             ? { data: prev.data, error: null, loading: false }
@@ -262,9 +242,9 @@ export function useApi(path, { params, skip = false } = {}) {
 
     return () => {
       cancelled = true;
-      if (!cacheable) controller.abort();
+      if (!shared) controller.abort();
     };
-  }, [key, path, paramsKey, skip, attempt]);
+  }, [key, path, skip, attempt]);
 
   const refetch = useCallback(() => setAttempt((value) => value + 1), []);
 

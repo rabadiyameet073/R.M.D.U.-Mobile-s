@@ -4,7 +4,6 @@
  * Mounted on all subpages (Category, Device, Search, NotFound) to provide
  * complete multi-destination navigation:
  * - Slide-out drawer with all categories and major destinations
- * - Quick "HOME" jump
  * - Clickable center logo
  * - "CATEGORIES" instant dropdown
  * - Direct "SEARCH" catalog shortcut
@@ -73,7 +72,7 @@ export default function SiteNav({ action }) {
   return (
     <>
       <header className={`category-nav${isScrolled ? ' scrolled' : ''}`}>
-        {/* Left: Menu Drawer & Home */}
+        {/* Left: menu drawer. The logo is the way home. */}
         <div className="site-nav-left">
           <button
             type="button"
@@ -82,17 +81,13 @@ export default function SiteNav({ action }) {
             aria-label="Open Navigation Menu"
             aria-expanded={isMenuOpen}
           >
-            <span className="site-nav-hamburger" aria-hidden="true">
-              <span />
-              <span />
-              <span />
+            <span className="premium-hamburger" aria-hidden="true">
+              <span className="line top" />
+              <span className="line mid" />
+              <span className="line bot" />
             </span>
-            <span className="site-nav-btn-text">MENU</span>
+            <span className="site-nav-btn-text">Menu</span>
           </button>
-
-          <a href="/" className="site-nav-btn site-nav-home-btn" aria-label="Go to Homepage">
-            HOME
-          </a>
         </div>
 
         {/* Center: Clickable RMDU Animated Slice Logo */}
@@ -112,7 +107,7 @@ export default function SiteNav({ action }) {
               aria-haspopup="true"
               aria-expanded={isDropdownOpen}
             >
-              <span>CATEGORIES</span>
+              <span>Categories</span>
               <ChevronDown size={11} className="site-nav-caret inline-block" aria-hidden="true" />
             </button>
 
@@ -147,7 +142,8 @@ export default function SiteNav({ action }) {
           </div>
 
           <a href="/search" className="site-nav-btn site-nav-search-btn" aria-label="Search Catalog">
-            SEARCH
+            <Search size={17} strokeWidth={1.5} aria-hidden="true" />
+            <span className="site-nav-btn-text">Search</span>
           </a>
 
           {action && action.href !== '/' && action.href !== '/search' ? (

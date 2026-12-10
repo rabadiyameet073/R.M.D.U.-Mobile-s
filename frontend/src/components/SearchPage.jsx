@@ -31,12 +31,16 @@ const SORTS = [
   ['score_desc', 'Top rated'],
 ];
 
+/** Holds the line's height until the text arrives, so the form does not jump. */
+const KEEP_LINE = '\u00a0';
+
 export default function SearchPage({ initialQuery = '' }) {
   const [query, setQuery] = useState(initialQuery);
   const [draft, setDraft] = useState(initialQuery);
   const [sort, setSort] = useState('relevance');
   const [page, setPage] = useState(1);
   const { settings } = useSiteSettings();
+  const searchCopy = settings.search || {};
 
   /* The URL is the source of truth: back/forward and an in-page submit both
    * land here through this effect, so there is one code path for "run a new
@@ -88,21 +92,18 @@ export default function SearchPage({ initialQuery = '' }) {
         <div className="section-overlay hero-gradient" />
 
         <div className="hero-content" style={{ maxWidth: '840px', width: '100%' }}>
-          <p className="hero-subtitle">
-            LIVE SEARCH{query ? ` · ${query.toUpperCase()}` : ' · INDEPENDENT INDEX'}
-          </p>
           <h1 className="hero-title hero-title--live">
-            {query ? `SEARCH: ${query}` : 'FIND YOUR DEVICE'}
+            {query || searchCopy.title || KEEP_LINE}
           </h1>
           <p className="hero-description">
-            Precision benchmark scoring, honest price snapshots, and verified recommendations.
+            {searchCopy.subtitle || KEEP_LINE}
           </p>
 
           <form className="search-form" onSubmit={handleSubmit} role="search" style={{ margin: '22px auto 0', maxWidth: '640px' }}>
             <input
               type="search"
               className="search-input"
-              placeholder="Search a phone, e.g. Pixel 8a, Snapdragon, 5G..."
+              placeholder={searchCopy.placeholder}
               value={draft}
               maxLength={80}
               onChange={(event) => setDraft(event.target.value)}
@@ -114,7 +115,7 @@ export default function SearchPage({ initialQuery = '' }) {
           </form>
         </div>
 
-        <div className="scroll-indicator">
+        <div className="scroll-indicator" aria-hidden="true">
           <span>Scroll</span>
           <div className="scroll-line" />
         </div>

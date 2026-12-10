@@ -123,21 +123,18 @@ export default function ComparisonModal() {
 
   return (
     <div
-      className="fixed inset-0 z-[10000] flex items-center justify-center p-3 sm:p-6 bg-black/85 backdrop-blur-xl animate-fadeIn"
+      className="tw-overlay fixed inset-0 z-[10000] flex items-center justify-center p-3 sm:p-6 bg-black/85 backdrop-blur-xl animate-fadeIn"
       role="dialog"
       aria-modal="true"
       aria-label="Side-by-side device comparison"
     >
-      <div className="relative w-full max-w-6xl max-h-[92vh] bg-[#060607] border border-white/15 rounded-none shadow-2xl flex flex-col overflow-hidden">
+      <div className="relative w-full max-w-6xl max-h-[92vh] bg-[#141415] border border-white/15 rounded-none shadow-2xl flex flex-col overflow-hidden">
         {/* Header bar */}
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 px-4 sm:px-6 py-4 border-b border-white/10 bg-[#08080a]">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 px-4 sm:px-6 py-4 border-b border-white/10 bg-[#141415]">
           <div>
-            <h2 className="text-lg font-normal tracking-[0.04em] text-[#f4f1ea] flex items-center gap-2">
-              <span>Head-to-Head Comparison</span>
+            <h2 className="text-2xl font-light tracking-[0.02em] text-[#f4f1ea]">
+              Compare side by side
             </h2>
-            <p className="text-xs text-white/50 mt-0.5">
-              Side-by-side specification matrix with benchmark winner markers
-            </p>
           </div>
 
           <div className="flex items-center gap-2 flex-wrap">
@@ -145,7 +142,7 @@ export default function ComparisonModal() {
               aria-label="Scoring priority"
               value={priority}
               onChange={(e) => setPriority(e.target.value)}
-              className="text-xs px-2.5 py-1.5 rounded-none bg-[#0b0b0e] text-[#f4f1ea] border border-white/15"
+              className="min-h-[36px] px-3 text-sm rounded-none bg-transparent [color-scheme:dark] text-[#f4f1ea] border border-white/40"
             >
               <option value="all-rounder" className="bg-[#0b0b0e] text-[#f4f1ea]">All-rounder</option>
               <option value="gaming" className="bg-[#0b0b0e] text-[#f4f1ea]">Gaming</option>
@@ -157,14 +154,14 @@ export default function ComparisonModal() {
               type="button"
               onClick={saveAndShare}
               disabled={sharing || pinned.length < 2}
-              className="text-xs px-3 py-1.5 rounded-none border border-[#c9a96e] bg-[#c9a96e] text-[#080808] hover:bg-[#d4ba85] transition-colors duration-200 disabled:opacity-45 font-medium tracking-[0.12em] uppercase"
+              className="[font-family:var(--ff-classic)] min-h-[36px] text-xs px-3 py-1.5 rounded-none border border-[#c9a96e] bg-[#c9a96e] text-[#080808] hover:bg-[#d4ba85] transition-colors duration-200 disabled:opacity-45 font-medium tracking-[0.12em] uppercase"
             >
               <Share2 size={13} className="inline-block mr-1.5" />
               {sharing ? 'Scoring…' : 'Score & Share'}
             </button>
             <button
               onClick={() => setHighlightDiffs(!highlightDiffs)}
-              className={`text-xs px-3 py-1.5 rounded-none border transition-colors duration-200 tracking-[0.1em] uppercase ${
+              className={`[font-family:var(--ff-classic)] min-h-[36px] text-xs px-3 py-1.5 rounded-none border transition-colors duration-200 tracking-[0.1em] uppercase ${
                 highlightDiffs
                   ? 'bg-[#c9a96e] text-[#080808] border-[#c9a96e] font-medium'
                   : 'bg-[#c9a96e]/15 text-[#f4f1ea] border-[#c9a96e]/40 hover:bg-[#c9a96e] hover:text-[#080808]'
@@ -190,7 +187,7 @@ export default function ComparisonModal() {
 
         {/* Server-scored verdict banner */}
         {serverResult || shareError ? (
-          <div className="px-4 sm:px-6 py-3 border-b border-white/10 bg-[#0b0b0e] flex items-center justify-between gap-4 flex-wrap text-xs">
+          <div className="px-4 sm:px-6 py-3 border-b border-white/10 bg-[#0b0b0e] flex items-center justify-between gap-4 flex-wrap text-base">
             {shareError ? (
               <span className="text-red-400">{shareError}</span>
             ) : (
@@ -200,7 +197,7 @@ export default function ComparisonModal() {
                   <a
                     href={compareHref(serverResult.session_id)}
                     onClick={closeCompareModal}
-                    className="px-3 py-1 rounded-none bg-[#c9a96e] text-[#080808] font-medium uppercase tracking-[0.12em] hover:bg-[#d4ba85] transition-colors duration-200"
+                    className="[font-family:var(--ff-classic)] px-3 py-1 rounded-none bg-[#c9a96e] text-[#080808] text-xs font-medium uppercase tracking-[0.12em] hover:bg-[#d4ba85] transition-colors duration-200"
                   >
                     Open shareable scoreboard →
                   </a>
@@ -215,32 +212,34 @@ export default function ComparisonModal() {
           <table className="w-full border-collapse text-left text-sm">
             <thead>
               <tr className="border-b border-white/10">
-                <th className="p-4 w-1/4 min-w-[140px] text-xs uppercase tracking-[0.18em] text-white/45 sticky top-0 bg-[#060607] z-10 font-normal">
+                <th className="p-4 w-1/4 min-w-[140px] text-base text-white/60 sticky top-0 bg-[#141415] z-10 font-normal">
                   Specification
                 </th>
                 {pinned.map((device) => (
                   <th
                     key={device.id || device.slug}
-                    className="p-4 w-1/4 min-w-[170px] text-center sticky top-0 bg-[#060607] z-10"
+                    className="p-4 w-1/4 min-w-[170px] text-center sticky top-0 bg-[#141415] z-10"
                   >
                     <div className="flex flex-col items-center gap-2">
                       {device.image_url && (
-                        <img
-                          src={device.image_url}
-                          alt={device.name}
-                          className="w-20 h-20 object-contain rounded-none"
-                          loading="lazy"
-                        />
+                        <span style={{ background: 'var(--stage)' }}>
+                          <img
+                            src={device.image_url}
+                            alt={device.name}
+                            className="w-32 h-32 object-contain mix-blend-multiply p-2"
+                            loading="lazy"
+                          />
+                        </span>
                       )}
-                      <p className="font-normal text-[#f4f1ea] text-sm line-clamp-1">
+                      <p className="font-normal text-[#f4f1ea] text-base line-clamp-1">
                         {device.name}
                       </p>
-                      <p className="text-xs font-normal text-[#c9a96e]">
-                        {formatPrice(device.price)}
+                      <p className="text-base font-normal text-[#c9a96e]">
+                        {formatPrice(device.price, device.currency)}
                       </p>
                       <button
                         onClick={() => unpinDevice(device.id || device.slug)}
-                        className="text-[11px] uppercase tracking-[0.14em] text-white/45 hover:text-red-400 underline transition-colors"
+                        className="text-sm font-normal text-white/60 hover:text-white underline underline-offset-4 transition-colors"
                       >
                         Remove
                       </button>
@@ -256,7 +255,7 @@ export default function ComparisonModal() {
                   <tr className="bg-white/[0.03] border-t border-b border-white/10">
                     <td
                       colSpan={pinned.length + 1}
-                      className="px-4 py-2 text-xs font-bold uppercase tracking-wider text-white/60"
+                      className="px-3 py-3 text-base font-medium text-white"
                     >
                       {group.name}
                     </td>
@@ -292,7 +291,7 @@ export default function ComparisonModal() {
                             : 'hover:bg-white/[0.02]'
                         }`}
                       >
-                        <td className="p-3 text-xs text-white/70 font-medium">
+                        <td className="p-3 text-base text-white/70">
                           {row.label}
                         </td>
                         {pinned.map((device, idx) => {
@@ -310,14 +309,14 @@ export default function ComparisonModal() {
                           return (
                             <td
                               key={device.id || device.slug}
-                              className="p-3 text-center text-xs text-white/90"
+                              className="p-3 text-center text-base text-white/90"
                             >
                               <div className="flex flex-col items-center gap-1">
                                 <span className={isWinner ? 'font-medium text-[#c9a96e]' : ''}>
                                   {formatted}
                                 </span>
                                 {(isWinner || isLowest) && (
-                                  <span className="text-[9px] uppercase font-medium tracking-[0.16em] px-1.5 py-0.5 rounded-none bg-[#c9a96e]/12 text-[#c9a96e] border border-[#c9a96e]/35">
+                                  <span className="text-[13px] text-[#c9a96e]">
                                     Best
                                   </span>
                                 )}

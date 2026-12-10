@@ -55,7 +55,6 @@ export default function CategoryPage({ slug }) {
     if (!data?.hero_video_url && !data?.cover_image_url) return;
     warmMediaAssets(data?.hero_video_url ? [data.hero_video_url] : [], {
       extraImages: data?.cover_image_url ? [data.cover_image_url] : [],
-      cacheOnlyViaSw: true,
     });
   }, [data?.hero_video_url, data?.cover_image_url]);
 
@@ -115,11 +114,8 @@ export default function CategoryPage({ slug }) {
             <div className="section-overlay hero-gradient" />
 
             <div className="hero-content">
-              <p className="hero-subtitle">RMDU CATEGORY · VERIFIED BENCHMARKS</p>
               <h1 className="hero-title hero-title--live">{data?.name || slug}</h1>
-              <p className="hero-description">
-                {data?.subtitle || data?.description || 'Honest guidance. Full transparency. Zero bias.'}
-              </p>
+              <p className="hero-description">{data?.subtitle || data?.description}</p>
               <div className="hero-actions">
                 <a href="#smartphones" className="btn-cta magnetic-btn">
                   View Rankings <span className="arrow">→</span>
@@ -128,14 +124,13 @@ export default function CategoryPage({ slug }) {
                   type="button"
                   onClick={() => setIsQuizOpen(true)}
                   className="btn-quiz-hero"
-                  aria-label="Open AI Recommendation Quiz"
                 >
                   <Sparkles size={14} className="inline-block mr-1.5" /> AI Recommendation Quiz
                 </button>
               </div>
             </div>
 
-            <div className="scroll-indicator">
+            <div className="scroll-indicator" aria-hidden="true">
               <span>Scroll</span>
               <div className="scroll-line" />
             </div>

@@ -1,15 +1,37 @@
 /**
- * Progressive media preloader & Service Worker registration.
+ * Order in which pictures and background videos are downloaded.
  *
- * Keeps above-the-fold frames instantaneous and warms the remaining site videos
- * and WebP posters during idle time after initial render — respecting
- * `prefers-reduced-motion`, Data Saver (`saveData`), and slow 2G connections.
+ * The clip a visitor is looking at comes first and gets the whole connection.
+ * Posters (8–75 KB) load straight away because they are what every section shows
+ * until its clip plays. The other clips are fetched afterwards, one after the
+ * other, into the service worker's cache, so they are already on the device when
+ * the visitor scrolls or opens a category. Reduced motion, Data Saver and 2G/3G
+ * connections skip that last step: a clip then loads when its section comes near.
  */
 
-const warmedUrls = new Set();
-let swReadySent = false;
+const requested = new Set();
 
 const LOCAL_VIDEO_RE = /^(\/media\/)(.+)\.(mp4|webm)(\?.*)?$/i;
+const PRIORITY_WAIT_MS = 8000;
+
+let markPriorityReady;
+const priorityReady = new Promise((resolve) => {
+  markPriorityReady = resolve;
+});
+
+/** Called by the page's main clip once it can play to the end without stalling. */
+export function priorityMediaReady() {
+  markPriorityReady();
+}
+
+/** Resolves when the main clip has what it needs, or after 8 s on a slow line. */
+let priorityDeadline = null;
+export function whenPriorityMediaReady() {
+  priorityDeadline ||= new Promise((resolve) => {
+    window.setTimeout(resolve, PRIORITY_WAIT_MS);
+  });
+  return Promise.race([priorityReady, priorityDeadline]);
+}
 
 /**
  * Derive the bundled WebP poster URL for any local `/media/<name>.mp4` clip.
@@ -43,25 +65,13 @@ export function posterUrlForVideo(src) {
   return `/media/posters/${encodeURIComponent(decodedStem)}.webp`;
 }
 
-function prefersReducedMotion() {
-  return (
-    typeof window !== 'undefined' &&
-    typeof window.matchMedia === 'function' &&
-    window.matchMedia('(prefers-reduced-motion: reduce)').matches
-  );
-}
-
 function shouldSkipVideoPrefetch() {
-  if (typeof navigator === 'undefined') return true;
-  if (prefersReducedMotion()) return true;
+  if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return true;
   const conn = navigator.connection;
-  if (conn?.saveData) return true;
-  if (conn?.effectiveType === '2g' || conn?.effectiveType === 'slow-2g') return true;
-  return false;
+  return Boolean(conn?.saveData) || /(^|-)[23]g$/.test(conn?.effectiveType || '');
 }
 
-function runWhenIdle(fn, timeout = 1500) {
-  if (typeof window === 'undefined') return;
+function runWhenIdle(fn, timeout) {
   if (typeof window.requestIdleCallback === 'function') {
     window.requestIdleCallback(fn, { timeout });
   } else {
@@ -69,144 +79,48 @@ function runWhenIdle(fn, timeout = 1500) {
   }
 }
 
-export function preloadImage(src, { highPriority = false } = {}) {
-  if (typeof Image === 'undefined' || !src || warmedUrls.has(src)) return;
-  warmedUrls.add(src);
+function preloadImage(src) {
   const img = new Image();
   img.decoding = 'async';
-  if (highPriority) {
-    try {
-      img.fetchPriority = 'high';
-    } catch {
-      // Ignore on browsers without fetchPriority property.
-    }
-  }
   img.src = src;
 }
 
-function sendToServiceWorker(urls) {
-  if (typeof navigator === 'undefined' || !('serviceWorker' in navigator) || !urls.length) {
-    return false;
-  }
-  const controller = navigator.serviceWorker.controller;
-  if (controller) {
-    controller.postMessage({ type: 'WARM_MEDIA', urls });
-    return true;
-  }
-  if (!swReadySent) {
-    swReadySent = true;
-    navigator.serviceWorker.ready
-      .then((reg) => {
-        if (reg.active) {
-          reg.active.postMessage({ type: 'WARM_MEDIA', urls: Array.from(warmedUrls) });
-        }
-      })
-      .catch(() => {});
-  }
-  return false;
+/** Hand URLs to the service worker (production only; `ready` never settles without one). */
+function storeInBackground(urls) {
+  if (!urls.length || !('serviceWorker' in navigator)) return;
+  navigator.serviceWorker.ready
+    .then((registration) => registration.active?.postMessage({ type: 'WARM_MEDIA', urls }))
+    .catch(() => {});
 }
 
-async function fetchQueue(urls, concurrency = 2) {
-  let index = 0;
-  const worker = async () => {
-    while (index < urls.length) {
-      const url = urls[index];
-      index += 1;
-      try {
-        await fetch(url, { credentials: 'same-origin' });
-      } catch {
-        // Non-fatal: the <video> element still loads on demand if prefetch fails.
-      }
-    }
-  };
-  await Promise.all(Array.from({ length: Math.min(concurrency, urls.length) }, worker));
-}
-
-/**
- * Warm posters immediately and sequentially prefetch site/category videos so
- * scrolling down or navigating to any category plays immediately on frame 0.
- */
-export function warmMediaAssets(
-  videoUrls = [],
-  { priorityVideos = [], extraImages = [], cacheOnlyViaSw = false } = {},
-) {
+export function warmMediaAssets(videoUrls = [], { extraImages = [] } = {}) {
   if (typeof window === 'undefined') return;
 
-  const uniquePriority = [...new Set(priorityVideos.filter(Boolean))];
-  const uniqueVideos = [...new Set(videoUrls.filter(Boolean))].filter(
-    (url) => !uniquePriority.includes(url),
+  const fresh = (urls) =>
+    [...new Set(urls.filter(Boolean))].filter((url) => {
+      if (requested.has(url)) return false;
+      requested.add(url);
+      return true;
+    });
+
+  const images = fresh([...videoUrls.map(posterUrlForVideo), ...extraImages]);
+  images.forEach(preloadImage);
+
+  const videos = shouldSkipVideoPrefetch() ? [] : fresh(videoUrls);
+  if (!images.length && !videos.length) return;
+
+  whenPriorityMediaReady().then(() =>
+    runWhenIdle(() => storeInBackground([...images, ...videos]), 2500),
   );
-  const allVideos = [...uniquePriority, ...uniqueVideos];
-
-  const posters = [...new Set(allVideos.map(posterUrlForVideo).filter(Boolean))];
-  const images = [...new Set([...posters, ...extraImages.filter(Boolean)])];
-
-  // Tiny WebP posters load immediately so no section or card ever flashes black.
-  images.forEach((src, i) => preloadImage(src, { highPriority: i === 0 }));
-
-  if (shouldSkipVideoPrefetch()) {
-    sendToServiceWorker(images);
-    return;
-  }
-
-  const freshPriority = uniquePriority.filter((url) => !warmedUrls.has(url));
-  const freshBackground = uniqueVideos.filter((url) => !warmedUrls.has(url));
-
-  freshPriority.forEach((url) => warmedUrls.add(url));
-  freshBackground.forEach((url) => warmedUrls.add(url));
-
-  // When `continuous` <video> tags are already downloading the live streams,
-  // only queue URLs into the Service Worker cache so we never double-fetch
-  // against active playback on the first visit.
-  if (cacheOnlyViaSw) {
-    runWhenIdle(() => {
-      sendToServiceWorker([...freshPriority, ...freshBackground, ...images]);
-    }, 2500);
-    return;
-  }
-
-  if (freshPriority.length) {
-    if (!sendToServiceWorker([...freshPriority, ...images])) {
-      fetchQueue(freshPriority, 1);
-    }
-  } else if (images.length) {
-    sendToServiceWorker(images);
-  }
-
-  if (freshBackground.length) {
-    runWhenIdle(() => {
-      if (!sendToServiceWorker(freshBackground)) {
-        fetchQueue(freshBackground, 2);
-      }
-    }, 1800);
-  }
 }
 
 export function registerMediaServiceWorker() {
-  if (
-    !import.meta.env.PROD ||
-    typeof window === 'undefined' ||
-    !('serviceWorker' in navigator)
-  ) {
+  if (!import.meta.env.PROD || typeof window === 'undefined' || !('serviceWorker' in navigator)) {
     return;
   }
   const register = () => {
-    navigator.serviceWorker
-      .register('/sw.js', { scope: '/' })
-      .then(() => {
-        navigator.serviceWorker.ready
-          .then((reg) => {
-            if (reg.active && warmedUrls.size > 0) {
-              reg.active.postMessage({ type: 'WARM_MEDIA', urls: Array.from(warmedUrls) });
-            }
-          })
-          .catch(() => {});
-      })
-      .catch(() => {});
+    navigator.serviceWorker.register('/sw.js', { scope: '/' }).catch(() => {});
   };
-  if (document.readyState === 'complete') {
-    runWhenIdle(register, 300);
-  } else {
-    window.addEventListener('load', () => runWhenIdle(register, 300), { once: true });
-  }
+  if (document.readyState === 'complete') runWhenIdle(register, 300);
+  else window.addEventListener('load', () => runWhenIdle(register, 300), { once: true });
 }

@@ -1,4 +1,4 @@
-import { defineConfig } from 'vite'
+import { defineConfig, loadEnv } from 'vite'
 import react from '@vitejs/plugin-react'
 
 /*
@@ -39,10 +39,27 @@ function cacheHeaders(rules) {
   }
 }
 
+/*
+ * Phone photos come from Supabase Storage. Opening that connection while the
+ * page is still loading saves a DNS + TLS round trip on the first photo. No
+ * `crossorigin`: <img> requests use the credentialed pool, not the CORS one.
+ */
+function photoServerPreconnect(mode) {
+  const url = loadEnv(mode, process.cwd(), 'VITE_').VITE_SUPABASE_URL
+  return {
+    name: 'rmdu-photo-server-preconnect',
+    transformIndexHtml: () =>
+      url
+        ? [{ tag: 'link', attrs: { rel: 'preconnect', href: new URL(url).origin }, injectTo: 'head-prepend' }]
+        : [],
+  }
+}
+
 // https://vitejs.dev/config/
-export default defineConfig({
+export default defineConfig(({ mode }) => ({
   plugins: [
     react(),
+    photoServerPreconnect(mode),
     {
       name: 'rmdu-static-cache-headers',
       configureServer: cacheHeaders(DEV_CACHE),
@@ -114,4 +131,4 @@ export default defineConfig({
       },
     },
   }
-})
+}))

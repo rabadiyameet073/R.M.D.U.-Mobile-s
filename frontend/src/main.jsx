@@ -23,8 +23,7 @@ installRouter();
 if (window.location.pathname === '/') {
   prefetchApi('/site/home');
   prefetchApi('/categories');
-  // Warm posters and logo upfront; `LazyVideo continuous` attaches and streams
-  // the MP4s immediately without racing a duplicate JS fetch.
+  // Posters and logo first; `LazyVideo` then streams the top clip on its own.
   warmMediaAssets([], {
     extraImages: ['/media/logo.png', '/media/logo_2_bg_fornav.png', '/media/posters/bgv5.webp'],
   });

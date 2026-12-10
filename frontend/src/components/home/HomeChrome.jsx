@@ -113,8 +113,6 @@ export function Preloader({
         }
       }}
     >
-      <AmbientWaves className="preloader-ambient" />
-
       <div className="preloader-stage">
         <img
           src={logoImg}
@@ -233,18 +231,18 @@ export function HomeNavbar({
   return (
     <nav className={`rr-navbar ${isSearchActive ? 'search-active' : ''}`} id="navbar" ref={headerRef}>
       {/* Left: Menu */}
-      <div className="nav-left" onClick={onMenuToggle} style={{ cursor: 'pointer' }}>
-        <div className={`premium-hamburger ${isMenuOpen ? 'open' : ''}`}>
+      <button type="button" className="nav-left" onClick={onMenuToggle} aria-label="Menu" aria-expanded={isMenuOpen}>
+        <span className={`premium-hamburger ${isMenuOpen ? 'open' : ''}`} aria-hidden="true">
           <span className="line top"></span>
           <span className="line mid"></span>
           <span className="line bot"></span>
-        </div>
+        </span>
         <span className="menu-text-wrapper">
           <span className="menu-text" ref={menuTextRef}>
-            {isMenuOpen ? 'CLOSE' : 'MENU'}
+            {isMenuOpen ? 'Close' : 'Menu'}
           </span>
         </span>
-      </div>
+      </button>
 
       {/* Center: Logos */}
       <div
@@ -340,22 +338,13 @@ export function HomeSidebar({ isMenuOpen, onToggle, links, note, idPrefix = '' }
             <span className="close-icon" aria-hidden="true">&#10005;</span>
             <span>Close</span>
           </button>
-          <div className="sidebar-eyebrow">RMDU Index</div>
         </div>
 
         <ul className="sidebar-menu">
-          {links.map((item, index) => (
+          {links.map((item) => (
             <li key={`${item.href}-${item.label}`}>
               <a href={item.href} onClick={onToggle}>
-                <span className="sidebar-item-left">
-                  <span className="sidebar-item-index">
-                    {String(index + 1).padStart(2, '0')}
-                  </span>
-                  <span className="sidebar-item-label">{item.label}</span>
-                </span>
-                <span className="sidebar-item-arrow" aria-hidden="true">
-                  &rarr;
-                </span>
+                <span className="sidebar-item-label">{item.label}</span>
               </a>
             </li>
           ))}

@@ -88,14 +88,29 @@ function ScoreGrid({ scores }) {
   if (!scores) return null;
   const cells = SCORE_FIELDS.filter(([key]) => Number(scores[key]) > 0);
   if (!cells.length) return null;
+  const overall = cells.find(([key]) => key === 'overall_score');
+  const rest = cells.filter(([key]) => key !== 'overall_score');
   return (
     <div className="device-scores">
-      {cells.map(([key, label]) => (
-        <div key={key} className="device-score-cell">
-          <strong>{Number(scores[key]).toFixed(1)}</strong>
-          <span>{label}</span>
-        </div>
-      ))}
+      {overall ? (
+        <p className="device-score-overall">
+          <strong>{Number(scores.overall_score).toFixed(1)}</strong>
+          <span>out of 100, overall</span>
+        </p>
+      ) : null}
+      <dl className="device-score-list">
+        {rest.map(([key, label]) => (
+          <div key={key} className="device-score-row">
+            <dt>{label}</dt>
+            <dd>{Number(scores[key]).toFixed(1)}</dd>
+            <span
+              className="device-score-bar"
+              style={{ '--score': `${Math.min(100, Number(scores[key]))}%` }}
+              aria-hidden="true"
+            />
+          </div>
+        ))}
+      </dl>
     </div>
   );
 }
@@ -402,7 +417,7 @@ export default function DevicePage({ identifier }) {
                               strokeWidth={1.5}
                             />
                             <span>{category.name}</span>
-                            {category.rank ? <span>· #{category.rank}</span> : null}
+                            {category.rank ? <span className="device-category-rank">#{category.rank}</span> : null}
                           </a>
                         ))}
                       </div>

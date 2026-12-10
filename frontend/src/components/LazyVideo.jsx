@@ -2,10 +2,13 @@
  * Smooth, glitch-free background video.
  *
  * Modes:
- * - `continuous` (used across the Homepage sections & category tiles): preloads
- *   immediately, plays continuously in a seamless loop, never pauses on scroll,
- *   and auto-resumes on tab visibility, loop wrap (`ended`), or transient
- *   decoder stalls so background motion stays fluid with zero freeze glitches.
+ * - `continuous` (used across the Homepage sections & category tiles): once
+ *   loaded it plays in a seamless loop, never pauses on scroll, and auto-resumes
+ *   on tab visibility, loop wrap (`ended`), or transient decoder stalls so
+ *   background motion stays fluid with zero freeze glitches.
+ * - `priority`: the clip at the top of the page. It loads at once and alone; a
+ *   `continuous` clip further down waits until it can play through (or until its
+ *   own section is on screen), so the first video never shares the connection.
  * - default (subpages): visibility-gated with a generous `1200px` preload margin
  *   so off-screen videos decode ahead of arrival and play smoothly in view.
  *
@@ -16,7 +19,7 @@
 
 import React, { useEffect, useRef } from 'react';
 
-import { posterUrlForVideo } from '../lib/mediaPreloader';
+import { posterUrlForVideo, priorityMediaReady, whenPriorityMediaReady } from '../lib/mediaPreloader';
 
 /** Start decoding two screens early on non-continuous pages. */
 const LOAD_MARGIN = '1200px 0px';
@@ -116,12 +119,35 @@ export default function LazyVideo({
     video.addEventListener('pause', onPause);
     document.addEventListener('visibilitychange', onVisibilityChange);
 
-    if (continuous || priority || typeof IntersectionObserver !== 'function') {
+    let observer = null;
+    let screenObserver = null;
+    if (priority || typeof IntersectionObserver !== 'function') {
+      if (priority) video.addEventListener('canplaythrough', priorityMediaReady, { once: true });
       attach();
       safePlay();
+    } else if (continuous) {
+      const start = () => {
+        if (unmounted) return;
+        observer?.disconnect();
+        screenObserver?.disconnect();
+        attach();
+        safePlay();
+      };
+      const whenSeen = (rootMargin, then) => {
+        const watcher = new IntersectionObserver(
+          (entries) => {
+            if (entries.some((entry) => entry.isIntersecting)) then();
+          },
+          { rootMargin },
+        );
+        watcher.observe(video);
+        return watcher;
+      };
+      observer = whenSeen(LOAD_MARGIN, () => whenPriorityMediaReady().then(start));
+      // -1px: a section that only touches the screen's edge is not on it yet.
+      screenObserver = whenSeen('-1px', start);
     }
 
-    let observer = null;
     if (!continuous && typeof IntersectionObserver === 'function') {
       observer = new IntersectionObserver(
         (entries) => {
@@ -142,7 +168,9 @@ export default function LazyVideo({
 
     return () => {
       unmounted = true;
-      if (observer) observer.disconnect();
+      observer?.disconnect();
+      screenObserver?.disconnect();
+      video.removeEventListener('canplaythrough', priorityMediaReady);
       video.removeEventListener('canplay', onCanPlay);
       video.removeEventListener('loadeddata', onCanPlay);
       video.removeEventListener('ended', onEnded);
@@ -158,7 +186,7 @@ export default function LazyVideo({
       ref={videoRef}
       className={className}
       poster={resolvedPoster}
-      preload={priority || continuous ? 'auto' : 'none'}
+      preload={priority ? 'auto' : 'none'}
       autoPlay={priority || continuous}
       loop
       muted

@@ -1,36 +1,27 @@
 /*
- * RMDU Mobiles — Multi-Tier Service Worker Cache (v2).
+ * RMDU Mobiles: service worker for /media.
  *
- * Cache namespaces:
- * - `rmdu-media-v2`: `/assets/*` (immutable JS/CSS) & `/media/*` (videos, WebP
- *   posters, logos) with full HTTP Range (206 Partial Content) replay so
- *   continuous videos seek and loop instantaneously from local device storage.
- * - `rmdu-api-v2`: Stale-While-Revalidate cache for unauthenticated public
- *   storefront GET endpoints (`/api/v1/site/*`, `/categories*`, `/brands*`,
- *   `/devices*`, `/meta`, `/recommendations/{rules,quick}`). Never caches private
- *   `/me`, `/admin`, `/ai`, `/retail/cards`, authenticated headers, or mutations.
- * - `rmdu-img-v2`: Bounded LRU cache (`<= 120` images) for remote Supabase Storage
- *   device/category photography so product images appear immediately on revisit.
+ * Keeps the background videos, their posters, the logos and the fonts on the
+ * visitor's device, and answers the byte ranges a <video> asks for from that
+ * copy, so clips start and loop without the network after the first visit.
+ *
+ * Everything else is left to a better-suited cache on purpose:
+ * - /assets/* is content-hashed and `immutable`, so the browser's own cache
+ *   already keeps it, and a new release never meets an old file here.
+ * - The public API is cached in the page (src/lib/useApi.js) and at the CDN. A
+ *   third copy here made an admin edit take two or three reloads to appear.
+ *
+ * /media filenames are stable, so a stored file older than a day is re-checked
+ * in the background and the newer version is used on the next request.
  */
 
 const CACHE_PREFIX = 'rmdu-';
-const MEDIA_CACHE = 'rmdu-media-v2';
-const API_CACHE = 'rmdu-api-v2';
-const ACTIVE_CACHES = new Set([MEDIA_CACHE, API_CACHE]);
-
+const MEDIA_CACHE = 'rmdu-media-v3';
+const STORED_AT = 'X-SW-Stored-At';
+const RECHECK_AFTER_MS = 24 * 60 * 60 * 1000;
 const MAX_MEDIA_BYTES = 25 * 1024 * 1024;
-const MAX_API_STALE_MS = 5 * 60 * 1000;
-const warmingInFlight = new Set();
 
-const PUBLIC_API_PREFIXES = [
-  '/api/v1/site',
-  '/api/v1/categories',
-  '/api/v1/brands',
-  '/api/v1/devices',
-  '/api/v1/meta',
-  '/api/v1/recommendations/rules',
-  '/api/v1/recommendations/quick',
-];
+const inFlight = new Set();
 
 self.addEventListener('install', () => {
   self.skipWaiting();
@@ -43,7 +34,7 @@ self.addEventListener('activate', (event) => {
       .then((keys) =>
         Promise.all(
           keys
-            .filter((key) => key.startsWith(CACHE_PREFIX) && !ACTIVE_CACHES.has(key))
+            .filter((key) => key.startsWith(CACHE_PREFIX) && key !== MEDIA_CACHE)
             .map((key) => caches.delete(key)),
         ),
       )
@@ -51,206 +42,97 @@ self.addEventListener('activate', (event) => {
   );
 });
 
-function isCacheableStatic(url) {
-  return url.pathname.startsWith('/assets/') || url.pathname.startsWith('/media/');
+function isMedia(url) {
+  return url.origin === self.location.origin && url.pathname.startsWith('/media/');
 }
 
-function isCacheablePublicApi(url, request) {
-  if (request.headers.get('Authorization')) return false;
-  if (request.headers.get('X-Admin-Key') || request.headers.get('X-Admin-Token')) return false;
-  const cacheControl = (request.headers.get('Cache-Control') || '').toLowerCase();
-  if (cacheControl.includes('no-cache') || cacheControl.includes('no-store')) return false;
-  return PUBLIC_API_PREFIXES.some(
-    (prefix) => url.pathname === prefix || url.pathname.startsWith(`${prefix}/`),
-  );
+async function store(cache, href, response) {
+  if (!response || response.status !== 200) return;
+  // The SPA answers an unknown path with index.html; never keep that as a file.
+  if ((response.headers.get('Content-Type') || '').includes('text/html')) return;
+  if (Number(response.headers.get('Content-Length') || 0) > MAX_MEDIA_BYTES) return;
+  const headers = new Headers(response.headers);
+  headers.set(STORED_AT, String(Date.now()));
+  await cache.put(href, new Response(await response.blob(), { status: 200, headers }));
 }
 
-function buildRangeResponse(fullBuffer, rangeHeader, contentType) {
-  const size = fullBuffer.byteLength;
+/** Download one file into the cache, unless a recent copy is already there. */
+async function keep(cache, href) {
+  if (inFlight.has(href)) return;
+  inFlight.add(href);
+  try {
+    const existing = await cache.match(href);
+    if (existing && Date.now() - Number(existing.headers.get(STORED_AT) || 0) < RECHECK_AFTER_MS) return;
+    // `no-cache` revalidates: an unchanged file costs one small 304 answer.
+    await store(cache, href, await fetch(href, existing ? { cache: 'no-cache' } : undefined));
+  } catch {
+    // Offline or interrupted: the page still loads the file on demand.
+  } finally {
+    inFlight.delete(href);
+  }
+}
+
+function rangeResponse(blob, rangeHeader, contentType) {
+  const size = blob.size;
   const match = /^bytes=(\d*)-(\d*)$/i.exec(rangeHeader.trim());
-  if (!match) {
-    return new Response(fullBuffer, {
-      status: 200,
-      headers: {
-        'Content-Type': contentType,
-        'Content-Length': String(size),
-        'Accept-Ranges': 'bytes',
-      },
-    });
+  const headers = { 'Content-Type': contentType, 'Accept-Ranges': 'bytes' };
+  if (!match || (!match[1] && !match[2])) {
+    return new Response(blob, { headers: { ...headers, 'Content-Length': String(size) } });
   }
-
-  let start = match[1] ? Number.parseInt(match[1], 10) : 0;
-  let end = match[2] ? Number.parseInt(match[2], 10) : size - 1;
-
-  if (!match[1] && match[2]) {
-    const suffix = Number.parseInt(match[2], 10);
-    start = Math.max(size - suffix, 0);
-    end = size - 1;
+  let start;
+  let end = size - 1;
+  if (match[1]) {
+    start = Number(match[1]);
+    if (match[2]) end = Math.min(Number(match[2]), size - 1);
   } else {
-    if (Number.isNaN(start)) start = 0;
-    if (Number.isNaN(end) || end >= size) end = size - 1;
+    start = Math.max(size - Number(match[2]), 0);
   }
-
-  if (start >= size || start > end || start < 0) {
-    return new Response(null, {
-      status: 416,
-      headers: { 'Content-Range': `bytes */${size}` },
-    });
+  if (start >= size || start > end) {
+    return new Response(null, { status: 416, headers: { 'Content-Range': `bytes */${size}` } });
   }
-
-  const sliced = fullBuffer.slice(start, end + 1);
-  return new Response(sliced, {
+  return new Response(blob.slice(start, end + 1), {
     status: 206,
     headers: {
-      'Content-Type': contentType,
-      'Content-Length': String(sliced.byteLength),
+      ...headers,
+      'Content-Length': String(end - start + 1),
       'Content-Range': `bytes ${start}-${end}/${size}`,
-      'Accept-Ranges': 'bytes',
     },
   });
 }
 
-async function handleStaticRequest(request) {
+async function answer(event, request) {
   const cache = await caches.open(MEDIA_CACHE);
-  const rangeHeader = request.headers.get('range');
-  const cacheKey = new Request(request.url, { method: 'GET' });
-  const cached = await cache.match(cacheKey);
+  const range = request.headers.get('range');
+  const cached = await cache.match(request.url);
 
   if (cached) {
-    if (rangeHeader) {
-      const buffer = await cached.arrayBuffer();
-      const contentType = cached.headers.get('Content-Type') || 'application/octet-stream';
-      return buildRangeResponse(buffer, rangeHeader, contentType);
-    }
-    return cached;
+    event.waitUntil(keep(cache, request.url));
+    if (!range) return cached;
+    const contentType = cached.headers.get('Content-Type') || 'application/octet-stream';
+    return rangeResponse(await cached.blob(), range, contentType);
   }
 
-  // Pass Range requests directly so progressive video playback starts on frame 0 without blocking.
-  if (rangeHeader) {
-    return fetch(request);
-  }
+  // First play of a clip: stream it from the network, do not wait for a full copy.
+  if (range) return fetch(request);
 
   const response = await fetch(request);
-  if (response && response.ok && response.status === 200) {
-    const length = Number.parseInt(response.headers.get('Content-Length') || '0', 10);
-    if (!length || length <= MAX_MEDIA_BYTES) {
-      cache.put(cacheKey, response.clone()).catch(() => {});
-    }
-  }
+  event.waitUntil(store(cache, request.url, response.clone()).catch(() => {}));
   return response;
-}
-
-async function handlePublicApiRequest(event, request) {
-  const cache = await caches.open(API_CACHE);
-  const cached = await cache.match(request);
-
-  const networkPromise = fetch(request)
-    .then(async (response) => {
-      if (response && response.ok && response.status === 200) {
-        try {
-          const clone = response.clone();
-          const headers = new Headers(clone.headers);
-          // Fetch exposes decoded bytes in `body`, so remove wire encoding/length headers.
-          headers.delete('Content-Encoding');
-          headers.delete('Content-Length');
-          headers.set('X-SW-Cached-At', String(Date.now()));
-          const body = await clone.arrayBuffer();
-          const stamped = new Response(body, {
-            status: clone.status,
-            statusText: clone.statusText,
-            headers,
-          });
-          await cache.put(request, stamped);
-        } catch {
-          // Non-fatal: cache write skipped without affecting live response.
-        }
-      }
-      return response;
-    })
-    .catch(() => null);
-
-  if (cached) {
-    const cachedAt = Number.parseInt(cached.headers.get('X-SW-Cached-At') || '0', 10);
-    const isFreshEnough = cachedAt > 0 && Date.now() - cachedAt <= MAX_API_STALE_MS;
-    if (isFreshEnough) {
-      event.waitUntil(networkPromise);
-      return cached;
-    }
-  }
-
-  const fresh = await networkPromise;
-  if (fresh) return fresh;
-  if (cached) return cached;
-  return fetch(request);
 }
 
 self.addEventListener('fetch', (event) => {
   const { request } = event;
   if (request.method !== 'GET' || request.mode === 'navigate') return;
-
-  const url = new URL(request.url);
-  if (url.origin !== self.location.origin) return;
-
-  if (isCacheableStatic(url)) {
-    event.respondWith(handleStaticRequest(request));
-    return;
-  }
-
-  if (isCacheablePublicApi(url, request)) {
-    event.respondWith(handlePublicApiRequest(event, request));
-  }
+  if (isMedia(new URL(request.url))) event.respondWith(answer(event, request));
 });
 
-async function warmOneUrl(cache, raw) {
-  if (!raw || typeof raw !== 'string') return;
-  let url;
-  try {
-    url = new URL(raw, self.location.origin);
-  } catch {
-    return;
-  }
-  if (url.origin !== self.location.origin || !isCacheableStatic(url)) return;
-  if (warmingInFlight.has(url.href)) return;
-
-  const req = new Request(url.href, { method: 'GET' });
-  const existing = await cache.match(req);
-  if (existing) return;
-
-  warmingInFlight.add(url.href);
-  try {
-    const res = await fetch(req);
-    if (res && res.ok && res.status === 200) {
-      const length = Number.parseInt(res.headers.get('Content-Length') || '0', 10);
-      if (!length || length <= MAX_MEDIA_BYTES) {
-        await cache.put(req, res);
-      }
-    }
-  } catch {
-    // Non-fatal: live playback still fetches on demand.
-  } finally {
-    warmingInFlight.delete(url.href);
-  }
-}
-
-async function warmUrls(urls) {
-  if (!Array.isArray(urls) || !urls.length) return;
-  const cache = await caches.open(MEDIA_CACHE);
-  const queue = [...urls];
-  const worker = async () => {
-    while (queue.length > 0) {
-      const next = queue.shift();
-      await warmOneUrl(cache, next);
-    }
-  };
-  await Promise.all([worker(), worker()]);
-}
-
 self.addEventListener('message', (event) => {
-  const data = event.data;
-  if (!data) return;
-  if (data.type === 'WARM_MEDIA') {
-    event.waitUntil(warmUrls(data.urls));
-  } else if (data.type === 'INVALIDATE_API') {
-    event.waitUntil(caches.delete(API_CACHE));
-  }
+  if (event.data?.type !== 'WARM_MEDIA' || !Array.isArray(event.data.urls)) return;
+  const urls = event.data.urls.map((raw) => new URL(raw, self.location.origin)).filter(isMedia);
+  event.waitUntil(
+    caches.open(MEDIA_CACHE).then(async (cache) => {
+      // One at a time, so a visitor's own requests always have the connection.
+      for (const url of urls) await keep(cache, url.href);
+    }),
+  );
 });

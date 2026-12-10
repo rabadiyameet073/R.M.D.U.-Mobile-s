@@ -12,14 +12,7 @@
  */
 
 import React, { useEffect, useMemo, useState } from 'react';
-import {
-  Check,
-  Plus,
-  Cpu,
-  Smartphone,
-  Camera,
-  Battery,
-} from 'lucide-react';
+import { Check, Plus } from 'lucide-react';
 
 import DataState, { EmptyState } from '../DataState';
 import Pager from '../Pager';
@@ -108,10 +101,7 @@ export default function DynamicPhoneSection({
 
         {/* ── Single Category Collection Header + Right-Corner Price Filter ── */}
         <div className="collection-bar">
-          <div className="collection-bar-copy">
-            <p className="collection-bar-eyebrow">Curated Selection</p>
-            <h2 className="collection-bar-title">{resolvedName}</h2>
-          </div>
+          <h2 className="collection-bar-title">{resolvedName}</h2>
 
           <div className="collection-bar-filter">
             <label htmlFor="price-filter" className="collection-filter-label">
@@ -175,11 +165,27 @@ export default function DynamicPhoneSection({
   );
 }
 
-/**
- * Editorial showroom phone card: matte obsidian canvas, crisp 0px borders,
- * vertical 1px champagne left hairline, quiet monochrome specifications, and
- * architectural price/action footer.
- */
+/** The four facts every card lists, in the same order, so cards compare at a glance. */
+function cardFacts(specs) {
+  return [
+    ['Chip', specs.processor_name],
+    [
+      'Display',
+      specs.display_size_inch
+        ? `${specs.display_size_inch}"${specs.refresh_rate_hz ? `, ${specs.refresh_rate_hz} Hz` : ''}`
+        : null,
+    ],
+    ['Camera', specs.camera_primary_mp ? `${specs.camera_primary_mp} MP` : null],
+    [
+      'Battery',
+      specs.battery_mah
+        ? `${specs.battery_mah} mAh${specs.charging_watt ? `, ${specs.charging_watt} W` : ''}`
+        : null,
+    ],
+  ];
+}
+
+/** One phone: photo on the pearl stage, then rank, score, key facts and price. */
 function LuxuryPhoneCard({ device, rank, eager = false }) {
   const [imageFailed, setImageFailed] = useState(false);
   const { isPinned, togglePin } = useCompare();
@@ -215,7 +221,7 @@ function LuxuryPhoneCard({ device, rank, eager = false }) {
               alt={device.name}
               className="lux-card-img"
               loading={eager ? 'eager' : 'lazy'}
-              fetchPriority={eager ? 'high' : 'auto'}
+              fetchpriority={eager ? 'high' : 'auto'}
               decoding="async"
               onError={() => setImageFailed(true)}
             />
@@ -228,8 +234,7 @@ function LuxuryPhoneCard({ device, rank, eager = false }) {
           )}
         </a>
 
-        {rank ? <span className="lux-card-rank">#{rank}</span> : null}
-        {device.is_featured ? <span className="lux-card-featured">Editor Pick</span> : null}
+        {device.is_featured ? <span className="lux-card-featured">Editor&rsquo;s pick</span> : null}
 
         <button
           type="button"
@@ -252,7 +257,10 @@ function LuxuryPhoneCard({ device, rank, eager = false }) {
 
       <div className="lux-card-body">
         <div className="lux-card-header">
-          <span className="lux-card-brand">{device.brand?.name || 'RMDU Verified'}</span>
+          <span className="lux-card-brand">
+            {rank ? <span className="lux-card-rank">#{rank}</span> : null}
+            {device.brand?.name || '—'}
+          </span>
           {device.overall_score ? (
             <span className="lux-card-score" title="RMDU Benchmark Score">
               {Number(device.overall_score).toFixed(1)}
@@ -267,43 +275,17 @@ function LuxuryPhoneCard({ device, rank, eager = false }) {
           </a>
         </h3>
 
-        <ul className="lux-card-specs" aria-label="Key Specifications">
-          {specs.processor_name ? (
-            <li className="lux-chip" title="Processor">
-              <Cpu size={11} strokeWidth={1.4} className="inline-block mr-1" />
-              {specs.processor_name}
-            </li>
-          ) : null}
-          {specs.display_size_inch ? (
-            <li className="lux-chip" title="Display">
-              <Smartphone size={11} strokeWidth={1.4} className="inline-block mr-1" />
-              {specs.display_size_inch}&quot; {specs.refresh_rate_hz ? `${specs.refresh_rate_hz}Hz` : ''}
-            </li>
-          ) : null}
-          {specs.camera_primary_mp ? (
-            <li className="lux-chip" title="Primary Camera">
-              <Camera size={11} strokeWidth={1.4} className="inline-block mr-1" />
-              {specs.camera_primary_mp}MP
-            </li>
-          ) : null}
-          {specs.battery_mah ? (
-            <li className="lux-chip" title="Battery & Charging">
-              <Battery size={11} strokeWidth={1.4} className="inline-block mr-1" />
-              {specs.battery_mah}mAh {specs.charging_watt ? `· ${specs.charging_watt}W` : ''}
-            </li>
-          ) : null}
-          {specs.five_g ? (
-            <li className="lux-chip" title="5G Connectivity">
-              5G
-            </li>
-          ) : null}
-        </ul>
+        <dl className="lux-card-specs">
+          {cardFacts(specs).map(([label, value]) => (
+            <div key={label} className="lux-chip">
+              <dt>{label}</dt>
+              <dd title={value || undefined}>{value || '—'}</dd>
+            </div>
+          ))}
+        </dl>
 
         <div className="lux-card-foot">
-          <div className="lux-card-pricing">
-            <span className="lux-price-label">Price</span>
-            <span className="lux-price-val">{formatPrice(device.price, device.currency)}</span>
-          </div>
+          <span className="lux-price-val">{formatPrice(device.price, device.currency)}</span>
 
           <div className="lux-card-actions">
             {extra.amazon_search_url ? (

@@ -23,8 +23,11 @@
     <link rel="icon" type="image/png" href="/media/logo.png" />
     <link rel="apple-touch-icon" href="/media/logo.png" />
 
-    <!-- Preconnect and preload above-the-fold assets so frame 0 renders immediately. -->
-    <link rel="preconnect" href="https://lyoupcrbcloxjpgstzqh.supabase.co" crossorigin />
+    <!--
+      Preload above-the-fold assets so frame 0 renders immediately. The build adds
+      a preconnect to the photo server (see `photoServerPreconnect` in vite.config.js).
+    -->
+    <link rel="preload" as="font" type="font/woff2" href="/media/fonts/jost-latin.woff2" crossorigin />
     <link rel="preload" as="image" href="/media/logo.png" fetchpriority="high" />
     <link rel="preload" as="image" href="/media/logo_2_bg_fornav.png" />
     <link rel="preload" as="image" href="/media/posters/bgv5.webp" fetchpriority="high" />
@@ -78,7 +81,7 @@
         />
         <div style="width:120px;height:1px;background:rgba(255,255,255,0.2)"></div>
         <p
-          style="margin:0;font-family:'Gill Sans','Gill Sans MT',Calibri,'Trebuchet MS',sans-serif;font-weight:300;font-size:clamp(1.15rem,2.8vw,2.1rem);line-height:1.05;letter-spacing:0.12em;text-transform:uppercase;color:#fff;text-align:center;opacity:0.9"
+          style="margin:0;font-family:'Gill Sans','Gill Sans MT',Calibri,'Jost',sans-serif;font-weight:300;font-size:clamp(1.15rem,2.8vw,2.1rem);line-height:1.05;letter-spacing:0.12em;text-transform:uppercase;color:#fff;text-align:center;opacity:0.9"
         >Upgrade Your<br/>Statement</p>
       </div>
     </div>

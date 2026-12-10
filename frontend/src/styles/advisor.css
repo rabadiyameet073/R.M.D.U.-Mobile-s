@@ -1,6 +1,5 @@
 /* ===========================================================
    RMDU Assistant Chatbot Styles
-   Rolls-Royce Inspired Luxury Dark Editorial Aesthetic
    =========================================================== */
 
 /* ── Launcher Button ─────────────────────────────────────── */
@@ -93,10 +92,10 @@ body.has-compare-tray .advisor-launcher-btn {
   bottom: 6rem;
   right: 2rem;
   width: 384px;
-  height: 600px;
+  height: 660px;
   max-width: calc(100vw - 2rem);
   max-height: calc(100vh - 7.5rem);
-  background: rgba(8, 8, 10, 0.96);
+  background: var(--bg-graphite);
   border: 1px solid rgba(201, 169, 110, 0.35);
   border-radius: 0;
   box-shadow: 0 24px 64px rgba(0, 0, 0, 0.92);
@@ -127,7 +126,6 @@ body.has-compare-tray .advisor-launcher-btn {
   justify-content: space-between;
   padding: 1rem 1.25rem;
   border-bottom: 1px solid var(--border);
-  background: rgba(18, 18, 18, 0.7);
 }
 
 .advisor-header-info {
@@ -136,28 +134,18 @@ body.has-compare-tray .advisor-launcher-btn {
   gap: 0.75rem;
 }
 
-.advisor-status-dot {
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
-  background: var(--accent);
-  box-shadow: 0 0 10px var(--accent);
-  display: inline-block;
-}
-
 .advisor-title {
   font-family: var(--ff-heading);
-  font-size: 0.95rem;
-  font-weight: 500;
-  letter-spacing: 0.05em;
+  font-size: 1.125rem;
+  font-weight: 400;
+  letter-spacing: 0.02em;
   color: var(--text-primary);
   line-height: 1.2;
 }
 
 .advisor-subtitle {
-  font-size: 0.72rem;
+  font-size: 0.875rem;
   color: var(--text-muted);
-  letter-spacing: 0.02em;
 }
 
 .advisor-header-actions {
@@ -226,7 +214,7 @@ body.has-compare-tray .advisor-launcher-btn {
   border-radius: 4px;
 }
 .advisor-feed::-webkit-scrollbar-thumb:hover {
-  background: var(--accent);
+  background: rgba(255, 255, 255, 0.35);
 }
 
 .advisor-message-wrapper {
@@ -248,22 +236,21 @@ body.has-compare-tray .advisor-launcher-btn {
   max-width: 86%;
   padding: 0.75rem 1rem;
   border-radius: 12px;
-  font-size: 0.88rem;
+  font-size: 1rem;
   line-height: 1.5;
   word-break: break-word;
 }
 
 .advisor-bubble--user {
   background: rgba(201, 169, 110, 0.15);
-  border: 1px solid rgba(201, 169, 110, 0.35);
-  color: #fff;
+  color: #ffffff;
   border-bottom-right-radius: 3px;
+  border: 1px solid rgba(201, 169, 110, 0.35);
 }
 
 .advisor-bubble--assistant {
-  background: rgba(25, 25, 25, 0.85);
-  border: 1px solid var(--border);
-  color: var(--text-secondary);
+  background: rgba(255, 255, 255, 0.07);
+  color: rgba(255, 255, 255, 0.92);
   border-bottom-left-radius: 3px;
 }
 
@@ -275,10 +262,8 @@ body.has-compare-tray .advisor-launcher-btn {
 .advisor-mode-tag {
   display: inline-block;
   margin-top: 0.4rem;
-  font-size: 0.68rem;
-  letter-spacing: 0.04em;
+  font-size: 0.8125rem;
   color: var(--accent);
-  opacity: 0.8;
 }
 
 /* ── Typing Indicator ────────────────────────────────────── */
@@ -369,20 +354,11 @@ body.has-compare-tray .advisor-launcher-btn {
 }
 
 .advisor-pick-card {
-  background: rgba(14, 14, 14, 0.9);
-  border: 1px solid var(--border);
-  border-radius: 12px;
-  padding: 0.85rem;
   display: flex;
   flex-direction: column;
   gap: 0.65rem;
-  transition: border-color 0.2s ease, box-shadow 0.2s ease;
-}
-
-.advisor-pick-card.is-best {
-  border-color: rgba(201, 169, 110, 0.6);
-  background: linear-gradient(180deg, rgba(201, 169, 110, 0.06) 0%, rgba(14, 14, 14, 0.95) 100%);
-  box-shadow: 0 4px 20px rgba(0, 0, 0, 0.5), 0 0 15px rgba(201, 169, 110, 0.08);
+  padding-top: 0.85rem;
+  border-top: 1px solid var(--border);
 }
 
 .advisor-pick-header {
@@ -399,50 +375,39 @@ body.has-compare-tray .advisor-launcher-btn {
 }
 
 .advisor-badge {
-  font-size: 0.68rem;
-  font-weight: 600;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
-  padding: 0.2rem 0.55rem;
-  border-radius: 4px;
+  font-size: 0.875rem;
+  font-weight: 500;
 }
 
 .advisor-badge--best {
-  background: var(--accent);
-  color: #000;
+  color: var(--accent);
 }
 
 .advisor-badge--alt {
-  background: rgba(255, 255, 255, 0.1);
   color: var(--text-secondary);
 }
 
 .advisor-badge--over {
-  background: rgba(245, 158, 11, 0.18);
-  border: 1px solid rgba(245, 158, 11, 0.4);
-  color: #f59e0b;
+  color: #f5b454;
 }
 
 .advisor-stale-tag {
-  font-size: 0.65rem;
+  font-size: 0.8125rem;
   color: var(--text-muted);
-  letter-spacing: 0.02em;
 }
 
 /* Compact PhoneCard inside Advisor */
 .phone-card--advisor {
   margin: 0;
-  border: 1px solid rgba(255, 255, 255, 0.06);
-  background: rgba(20, 20, 20, 0.5);
-  border-radius: 8px;
 }
 
 .phone-card--advisor .phone-card-media {
-  height: 120px;
+  aspect-ratio: auto;
+  height: 180px;
 }
 
 .phone-card--advisor .phone-card-name {
-  font-size: 0.9rem;
+  font-size: 1.0625rem;
 }
 
 .advisor-pick-details {
@@ -453,28 +418,17 @@ body.has-compare-tray .advisor-launcher-btn {
 }
 
 .advisor-pick-prose {
-  font-size: 0.78rem;
-  line-height: 1.45;
+  padding-left: 14px;
+  border-left: 1px solid var(--hairline);
+  font-size: 0.9375rem;
+  line-height: 1.5;
   color: var(--text-secondary);
-  background: rgba(255, 255, 255, 0.03);
-  padding: 0.45rem 0.65rem;
-  border-radius: 6px;
-  border-left: 2px solid var(--accent);
-}
-
-.advisor-pick-prose--con {
-  border-left-color: rgba(255, 255, 255, 0.2);
-  color: var(--text-muted);
 }
 
 .advisor-prose-label {
   display: block;
-  font-size: 0.66rem;
-  font-weight: 600;
-  text-transform: uppercase;
-  letter-spacing: 0.06em;
+  font-size: 0.8125rem;
   color: var(--text-muted);
-  margin-bottom: 0.15rem;
 }
 
 .advisor-prose-text {
@@ -525,7 +479,7 @@ body.has-compare-tray .advisor-launcher-btn {
 }
 
 .advisor-copy-status {
-  font-size: 0.68rem;
+  font-size: 0.8125rem;
   color: var(--accent);
 }
 
@@ -533,7 +487,6 @@ body.has-compare-tray .advisor-launcher-btn {
 .advisor-footer {
   padding: 0.75rem 1rem 0.85rem;
   border-top: 1px solid var(--border);
-  background: rgba(14, 14, 14, 0.85);
   display: flex;
   flex-direction: column;
   gap: 0.5rem;
@@ -558,7 +511,7 @@ body.has-compare-tray .advisor-launcher-btn {
   border-radius: 8px;
   color: var(--text-primary);
   font-family: inherit;
-  font-size: 0.85rem;
+  font-size: 1rem;
   line-height: 1.4;
   resize: none;
   outline: none;
@@ -567,16 +520,15 @@ body.has-compare-tray .advisor-launcher-btn {
 
 .advisor-textarea:focus {
   border-color: var(--accent);
-  box-shadow: 0 0 0 1px var(--accent);
 }
 
 .advisor-char-counter {
   position: absolute;
   right: 0.65rem;
   bottom: 0.35rem;
-  font-size: 0.65rem;
+  font-size: 0.8125rem;
   color: var(--text-muted);
-  background: rgba(14, 14, 14, 0.8);
+  background: var(--bg-graphite);
   padding: 0 0.2rem;
 }
 
@@ -604,6 +556,12 @@ body.has-compare-tray .advisor-launcher-btn {
   transform: translateY(-1px);
 }
 
+.advisor-launcher-btn,
+.advisor-header-btn,
+.advisor-action-btn {
+  font-family: var(--ff-classic);
+}
+
 .advisor-send-btn:disabled {
   opacity: 0.35;
   cursor: not-allowed;
@@ -623,11 +581,10 @@ body.has-compare-tray .advisor-launcher-btn {
 }
 
 .advisor-catalog-note {
-  font-size: 0.66rem;
-  color: var(--text-muted);
-  text-align: center;
   margin: 0;
-  letter-spacing: 0.01em;
+  font-size: 0.8125rem;
+  text-align: center;
+  color: var(--text-muted);
 }
 
 /* ── Mobile Layout (< 640px) ─────────────────────────────── */

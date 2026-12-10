@@ -73,20 +73,6 @@ export async function signOut() {
   }
 }
 
-/**
- * Get current logged in user
- */
-export async function getCurrentUser() {
-  if (!isSupabaseConfigured()) return null;
-  const supabase = await getSupabase();
-  const {
-    data: { user },
-    error,
-  } = await supabase.auth.getUser();
-  if (error) return null;
-  return user;
-}
-
 export function isSupabaseConfigured() {
   return Boolean(
     import.meta.env.VITE_SUPABASE_URL &&

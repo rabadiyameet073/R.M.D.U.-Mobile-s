@@ -58,6 +58,7 @@ export default function Home() {
   const searchPanelRef = useRef(null);
   const searchInputRef = useRef(null);
   const searchAnimationRef = useRef(null);
+  const bootIntroTLRef = useRef(null);
   const activeIntroTLRef = useRef(null);
   const introFlightStartedRef = useRef(false);
 
@@ -102,7 +103,7 @@ export default function Home() {
       ...categories.map((category) => category.hero_video_url),
     ].filter(Boolean);
     const extraImages = categories.map((category) => category.cover_image_url).filter(Boolean);
-    warmMediaAssets(allVideos, { extraImages, cacheOnlyViaSw: true });
+    warmMediaAssets(allVideos, { extraImages });
   }, [home]);
 
   /* Idle-prefetch the AI advisor overlay chunk (never AdminApp). */
@@ -129,6 +130,10 @@ export default function Home() {
   });
 
   const finishIntroImmediately = useCallback(() => {
+    if (bootIntroTLRef.current) {
+      bootIntroTLRef.current.kill();
+      bootIntroTLRef.current = null;
+    }
     if (activeIntroTLRef.current) {
       activeIntroTLRef.current.kill();
       activeIntroTLRef.current = null;
@@ -138,14 +143,18 @@ export default function Home() {
     const preloader = preloaderRef.current;
     const header = headerRef.current;
     const heroSection = heroSectionRef.current;
+    const heroTitle = heroTitleRef.current;
     if (heroSection) heroSection.classList.remove('hero-awaiting-flight');
+    if (heroTitle) gsap.set(heroTitle, { clearProps: 'opacity,visibility,scale,transform' });
+    gsap.set('.hero-bg', { clearProps: 'opacity,scale,transform' });
     if (preloader) {
       preloader.style.display = 'none';
       preloader.style.pointerEvents = 'none';
+      gsap.set(preloader, { clearProps: 'opacity,backgroundColor' });
     }
     if (header) {
       header.classList.add('visible');
-      gsap.set(header, { clearProps: 'opacity,visibility' });
+      gsap.set(header, { clearProps: 'opacity,visibility,transform' });
     }
     if (sectionDotsRef.current) sectionDotsRef.current.classList.add('visible');
     gsap.set(
@@ -160,6 +169,98 @@ export default function Home() {
     );
     document.dispatchEvent(new CustomEvent('intro-start', { detail: { instant: true } }));
   }, []);
+
+  const skipIntroSmoothly = useCallback(() => {
+    if (hasCompletedHomeIntro) {
+      finishIntroImmediately();
+      return;
+    }
+    if (bootIntroTLRef.current) {
+      bootIntroTLRef.current.kill();
+      bootIntroTLRef.current = null;
+    }
+    if (activeIntroTLRef.current) {
+      activeIntroTLRef.current.kill();
+      activeIntroTLRef.current = null;
+    }
+    hasCompletedHomeIntro = true;
+    introFlightStartedRef.current = true;
+
+    const preloader = preloaderRef.current;
+    const header = headerRef.current;
+    const heroSection = heroSectionRef.current;
+    const heroTitle = heroTitleRef.current;
+
+    if (heroSection) {
+      gsap.set(
+        ['.hero-subtitle', '.hero-description', '.hero-content .btn-cta', '.hero-content .btn-quiz-hero', '.scroll-indicator'],
+        { opacity: 0, y: 12, visibility: 'visible' },
+      );
+      if (heroTitle) {
+        gsap.set(heroTitle, { opacity: 0, scale: 0.988, visibility: 'visible', force3D: true });
+      }
+      gsap.set('.hero-bg', { scale: 1.03, opacity: 0.55, force3D: true });
+      heroSection.classList.remove('hero-awaiting-flight');
+    }
+
+    const skipTL = gsap.timeline({
+      onComplete: () => {
+        if (preloader) {
+          preloader.style.display = 'none';
+          gsap.set(preloader, { clearProps: 'opacity,backgroundColor' });
+        }
+        gsap.set('.hero-bg', { clearProps: 'opacity,scale' });
+        if (heroTitle) gsap.set(heroTitle, { clearProps: 'opacity,visibility,scale' });
+        if (header) gsap.set(header, { clearProps: 'opacity,visibility,transform' });
+        gsap.set(
+          [
+            preloaderLogoRef.current,
+            preloaderTagRef.current,
+            preloaderBarRef.current,
+            preloaderPillarsRef.current,
+            preloaderSkipRef.current,
+          ].filter(Boolean),
+          { clearProps: 'all' },
+        );
+      },
+    });
+
+    if (preloader) {
+      preloader.style.pointerEvents = 'none';
+      const stageNodes = [
+        preloaderLogoRef.current,
+        preloaderTagRef.current,
+        preloaderBarRef.current,
+        preloaderPillarsRef.current,
+        preloaderSkipRef.current,
+      ].filter(Boolean);
+      skipTL
+        .to(stageNodes, { opacity: 0, y: -12, scale: 0.98, duration: 0.28, ease: 'power2.inOut', force3D: true }, 0)
+        .to(preloader, { opacity: 0, duration: 0.38, ease: 'power3.inOut' }, 0.04);
+    }
+
+    if (heroSection) {
+      skipTL.to('.hero-bg', { scale: 1, opacity: 1, duration: 0.65, ease: 'power3.out', force3D: true }, 0.06);
+      if (heroTitle) {
+        skipTL.to(heroTitle, { opacity: 1, scale: 1, duration: 0.44, ease: 'power3.out', force3D: true }, 0.14);
+      }
+    }
+
+    if (header) {
+      header.classList.add('visible');
+      skipTL.fromTo(
+        header,
+        { autoAlpha: 0, y: -6 },
+        { autoAlpha: 1, y: 0, duration: 0.38, ease: 'power3.out', force3D: true },
+        0.16,
+      );
+    }
+
+    if (sectionDotsRef.current) sectionDotsRef.current.classList.add('visible');
+    skipTL.add(() => {
+      document.dispatchEvent(new CustomEvent('intro-start', { detail: { instant: false } }));
+    }, 0.22);
+  }, [finishIntroImmediately]);
 
   useEffect(() => {
     /* ══════════════════════════════════════════════════════════
@@ -202,34 +303,35 @@ export default function Home() {
       if (heroSection) heroSection.classList.add('hero-awaiting-flight');
       if (header) {
         header.classList.remove('visible');
-        gsap.set(header, { clearProps: 'opacity,visibility' });
+        gsap.set(header, { autoAlpha: 0 });
       }
       if (preloader) {
         preloader.style.display = 'flex';
         preloader.style.pointerEvents = 'auto';
+        preloader.style.opacity = '1';
         preloader.style.backgroundColor = 'var(--bg-primary)';
       }
       if (preloaderLogo && preloaderBar) {
         const bootTL = gsap.timeline();
-        activeIntroTLRef.current = bootTL;
+        bootIntroTLRef.current = bootTL;
         bootTL
           .fromTo(
             preloaderLogo,
-            { scale: 0.78, opacity: 0 },
-            { scale: 1, opacity: 1, duration: 0.5, ease: 'power3.out' },
+            { scale: 0.9, y: 6, opacity: 0, force3D: true },
+            { scale: 1, y: 0, opacity: 1, duration: 0.52, ease: 'power3.out', force3D: true },
           )
           .fromTo(
             preloaderBar,
             { scaleX: 0, opacity: 0 },
-            { scaleX: 1, opacity: 1, duration: 0.36, ease: 'power2.out' },
-            '-=0.25',
+            { scaleX: 1, opacity: 1, duration: 0.38, ease: 'power2.out' },
+            '-=0.3',
           );
       }
     }
 
     const onIntroEsc = (event) => {
       if (event.key === 'Escape' && !hasCompletedHomeIntro) {
-        finishIntroImmediately();
+        skipIntroSmoothly();
       }
     };
     document.addEventListener('keydown', onIntroEsc);
@@ -255,6 +357,7 @@ export default function Home() {
       const onMouseMove = (e) => {
         mouseX = e.clientX;
         mouseY = e.clientY;
+        cursorRing.classList.add('is-live');
         cursorDot.style.left = mouseX + 'px';
         cursorDot.style.top = mouseY + 'px';
       };
@@ -400,26 +503,26 @@ export default function Home() {
       const tl = gsap.timeline();
       tl.fromTo(
         '.hero-subtitle',
-        { y: 14, opacity: 0, clipPath: 'inset(0 0 100% 0)' },
-        { y: 0, opacity: 1, clipPath: 'inset(0 0 0% 0)', duration: 0.62, ease: 'power3.out' },
+        { y: 12, opacity: 0, clipPath: 'inset(0 0 100% 0)', force3D: true },
+        { y: 0, opacity: 1, clipPath: 'inset(0 0 0% 0)', duration: 0.58, ease: 'power3.out', force3D: true, clearProps: 'clipPath,transform' },
       )
         .fromTo(
           '.hero-description',
-          { y: 14, opacity: 0 },
-          { y: 0, opacity: 1, duration: 0.58, ease: 'power3.out' },
-          '-=0.4',
+          { y: 12, opacity: 0, force3D: true },
+          { y: 0, opacity: 1, duration: 0.56, ease: 'power3.out', force3D: true, clearProps: 'transform' },
+          '-=0.38',
         )
         .fromTo(
           '.hero-content .btn-cta, .hero-content .btn-quiz-hero',
-          { y: 14, opacity: 0 },
-          { y: 0, opacity: 1, duration: 0.55, stagger: 0.08, ease: 'power3.out' },
-          '-=0.38',
+          { y: 12, opacity: 0, force3D: true },
+          { y: 0, opacity: 1, duration: 0.52, stagger: 0.08, ease: 'power3.out', force3D: true, clearProps: 'transform' },
+          '-=0.36',
         )
         .fromTo(
           '.scroll-indicator',
           { opacity: 0, y: 8 },
-          { opacity: 1, y: 0, duration: 0.5, ease: 'power2.out' },
-          '-=0.32',
+          { opacity: 1, y: 0, duration: 0.48, ease: 'power2.out', clearProps: 'transform' },
+          '-=0.3',
         );
     };
     document.addEventListener('intro-start', playIntro);
@@ -442,6 +545,10 @@ export default function Home() {
     /* ── Cleanup ── */
     return () => {
       if (watchdogTimer) clearTimeout(watchdogTimer);
+      if (!hasCompletedHomeIntro && bootIntroTLRef.current) {
+        bootIntroTLRef.current.kill();
+        bootIntroTLRef.current = null;
+      }
       document.removeEventListener('keydown', onIntroEsc);
       document.removeEventListener('intro-start', playIntro);
       window.removeEventListener('scroll', onScroll);
@@ -450,7 +557,7 @@ export default function Home() {
       if (window.__rmduCursorCleanup) window.__rmduCursorCleanup();
       ScrollTrigger.getAll().forEach((t) => t.kill());
     };
-  }, [replaySeq, finishIntroImmediately]);
+  }, [replaySeq, finishIntroImmediately, skipIntroSmoothly]);
 
   /* ── Stage 2 Synchronized FLIP Flight (Logo -> Navbar & Statement -> Hero Title) ── */
   useEffect(() => {
@@ -489,39 +596,51 @@ export default function Home() {
       .to(preloaderTag, { opacity: 1, y: 0, duration: 0.01 })
       .fromTo(
         chars,
-        { yPercent: 72, opacity: 0, clipPath: 'inset(0 0 100% 0)' },
+        { yPercent: 38, opacity: 0, clipPath: 'inset(0 0 100% 0)', force3D: true },
         {
           yPercent: 0,
           opacity: 1,
           clipPath: 'inset(0 0 0% 0)',
-          duration: 0.5,
-          stagger: 0.018,
+          duration: 0.48,
+          stagger: 0.012,
           ease: 'power3.out',
+          force3D: true,
         },
-        0.18,
+        0.1,
       );
 
     if (pillars.length) {
       stageTL.fromTo(
         pillars,
-        { y: 10, opacity: 0 },
-        { y: 0, opacity: 1, duration: 0.36, stagger: 0.075, ease: 'power2.out' },
+        { y: 6, opacity: 0, force3D: true },
+        { y: 0, opacity: 1, duration: 0.34, stagger: 0.055, ease: 'power2.out', force3D: true },
         '-=0.22',
       );
     }
 
     if (preloaderSkip) {
-      stageTL.fromTo(preloaderSkip, { opacity: 0 }, { opacity: 0.86, duration: 0.25 }, '-=0.28');
+      stageTL.fromTo(
+        preloaderSkip,
+        { opacity: 0, y: 4 },
+        { opacity: 0.86, y: 0, duration: 0.24, ease: 'power2.out' },
+        '-=0.24',
+      );
     }
 
-    stageTL.to({}, { duration: 0.38 });
+    stageTL.to({}, { duration: 0.22 });
 
-    stageTL.add(() => {
+    const launchFlight = () => {
+      if (hasCompletedHomeIntro) return;
+      if (bootIntroTLRef.current) {
+        bootIntroTLRef.current.kill();
+        bootIntroTLRef.current = null;
+      }
+      gsap.set(preloaderLogo, { scale: 1, y: 0, opacity: 1, force3D: true });
+
       header.style.visibility = 'hidden';
       header.style.opacity = '1';
       const navLogoRect = navLogoImg.getBoundingClientRect();
-      header.style.opacity = '0';
-      header.style.visibility = '';
+      gsap.set(header, { autoAlpha: 0, y: -6 });
 
       const preLogoRect = preloaderLogo.getBoundingClientRect();
       const heroTitleRect = heroTitle.getBoundingClientRect();
@@ -533,16 +652,28 @@ export default function Home() {
         navLogoRect.top + navLogoRect.height / 2 - (preLogoRect.top + preLogoRect.height / 2);
       const logoScale = preLogoRect.height > 0 ? navLogoRect.height / preLogoRect.height : 1;
 
-      const hasHeroRect = heroTitleRect.width > 0 && preTitleRect.width > 0;
+      const hasHeroRect = heroTitleRect.width > 0 && preTitleRect.height > 0;
       const titleDX = hasHeroRect
         ? heroTitleRect.left + heroTitleRect.width / 2 - (preTitleRect.left + preTitleRect.width / 2)
         : 0;
       const titleDY = hasHeroRect
         ? heroTitleRect.top + heroTitleRect.height / 2 - (preTitleRect.top + preTitleRect.height / 2)
         : 0;
+      /* Both nodes share one font, weight, line-height and line breaks, so vertical
+       * cap-height ratio aligns them seamlessly without kerning-width drift. */
       const titleScale = hasHeroRect
-        ? Math.min(heroTitleRect.width / preTitleRect.width, heroTitleRect.height / preTitleRect.height)
+        ? Math.min(heroTitleRect.height / preTitleRect.height, (heroTitleRect.width / preTitleRect.width) * 1.04)
         : 1;
+
+      /* Pre-hide every hero element before removing `hero-awaiting-flight` so
+       * nothing pops in prior to the synchronized landing handoff. */
+      gsap.set(
+        ['.hero-subtitle', '.hero-description', '.hero-content .btn-cta', '.hero-content .btn-quiz-hero', '.scroll-indicator'],
+        { opacity: 0, y: 12, visibility: 'visible' },
+      );
+      gsap.set(heroTitle, { opacity: 0, scale: 1, visibility: 'visible', force3D: true });
+      gsap.set('.hero-bg', { scale: 1.045, opacity: 0.35, force3D: true });
+      if (heroSection) heroSection.classList.remove('hero-awaiting-flight');
 
       const flyTL = gsap.timeline();
       activeIntroTLRef.current = flyTL;
@@ -550,45 +681,94 @@ export default function Home() {
       flyTL
         .to(
           [preloaderBar, preloaderPillars, preloaderSkip].filter(Boolean),
-          { opacity: 0, y: -12, duration: 0.28, stagger: 0.03, ease: 'power2.in' },
+          { opacity: 0, y: -8, duration: 0.28, stagger: 0.02, ease: 'power2.inOut', force3D: true },
           0,
         )
         .to(
           preloaderLogo,
-          { x: logoDX, y: logoDY, scale: logoScale, duration: 0.9, ease: 'power3.inOut' },
-          0.06,
+          { x: logoDX, y: logoDY, scale: logoScale, duration: 1.04, ease: 'power4.inOut', force3D: true },
+          0.02,
         )
         .to(
           preloaderTag,
-          { x: titleDX, y: titleDY, scale: titleScale, duration: 0.9, ease: 'power3.inOut' },
+          { x: titleDX, y: titleDY, scale: titleScale, duration: 1.04, ease: 'power4.inOut', force3D: true },
+          0.02,
+        )
+        .to(
+          '.hero-bg',
+          { scale: 1, opacity: 1, duration: 1.14, ease: 'power3.out', force3D: true },
           0.06,
         )
         .to(
           preloader,
-          { backgroundColor: 'rgba(0, 0, 0, 0)', duration: 0.72, ease: 'power2.out' },
-          0.22,
+          { backgroundColor: 'rgba(0, 0, 0, 0)', duration: 0.86, ease: 'power2.inOut' },
+          0.08,
         )
         .add(() => {
           header.classList.add('visible');
           if (sectionDotsRef.current) sectionDotsRef.current.classList.add('visible');
-          if (heroSection) heroSection.classList.remove('hero-awaiting-flight');
           hasCompletedHomeIntro = true;
+        }, 0.82)
+        .to(
+          header,
+          { autoAlpha: 1, y: 0, duration: 0.36, ease: 'power3.out', force3D: true },
+          0.82,
+        )
+        .to(
+          heroTitle,
+          { opacity: 1, duration: 0.24, ease: 'power2.inOut', force3D: true },
+          0.86,
+        )
+        .to(
+          [preloaderLogo, preloaderTag],
+          { opacity: 0, duration: 0.22, ease: 'power2.inOut', force3D: true },
+          0.86,
+        )
+        .add(() => {
           document.dispatchEvent(new CustomEvent('intro-start', { detail: { instant: false } }));
-        }, 0.84)
-        .to(header, { opacity: 1, duration: 0.32, ease: 'power2.out' }, 0.82)
-        .to([preloaderLogo, preloaderTag], { opacity: 0, duration: 0.18, ease: 'power2.out' }, 0.88)
+        }, 0.9)
         .add(() => {
           preloader.style.display = 'none';
           preloader.style.pointerEvents = 'none';
+          gsap.set(preloader, { clearProps: 'opacity,backgroundColor' });
+          gsap.set('.hero-bg', { clearProps: 'opacity,scale' });
+          gsap.set(heroTitle, { clearProps: 'opacity,visibility,scale' });
+          gsap.set(header, { clearProps: 'opacity,visibility,transform' });
           gsap.set(
             [preloaderLogo, preloaderTag, preloaderBar, preloaderPillars, preloaderSkip].filter(Boolean),
             { clearProps: 'all' },
           );
           activeIntroTLRef.current = null;
-        });
+        }, 1.2);
+    };
+
+    let cancelled = false;
+    let fontCap = null;
+    stageTL.add(() => {
+      const fontsReady = document.fonts?.ready;
+      if (!fontsReady || typeof fontsReady.then !== 'function') {
+        if (!cancelled) launchFlight();
+        return;
+      }
+      let launched = false;
+      const runOnce = () => {
+        if (launched || cancelled) return;
+        launched = true;
+        launchFlight();
+      };
+      fontCap = setTimeout(runOnce, 180);
+      fontsReady.then(() => {
+        if (fontCap) clearTimeout(fontCap);
+        runOnce();
+      }).catch(() => {
+        if (fontCap) clearTimeout(fontCap);
+        runOnce();
+      });
     });
 
     return () => {
+      cancelled = true;
+      if (fontCap) clearTimeout(fontCap);
       if (!hasCompletedHomeIntro) {
         if (activeIntroTLRef.current) {
           activeIntroTLRef.current.kill();
@@ -884,7 +1064,7 @@ export default function Home() {
         skipRef={preloaderSkipRef}
         logoImg={logoImg}
         tagline={introTagline}
-        onSkip={finishIntroImmediately}
+        onSkip={skipIntroSmoothly}
       />
 
       <CustomCursor dotRef={cursorDotRef} ringRef={cursorRingRef} />
@@ -943,7 +1123,6 @@ export default function Home() {
                   type="button"
                   onClick={() => setIsQuizOpen(true)}
                   className="btn-quiz-hero"
-                  aria-label={heroCopy.quiz_cta_label}
                 >
                   <Sparkles size={14} className="inline-block mr-1.5" /> {heroCopy.quiz_cta_label}
                 </button>
@@ -951,7 +1130,7 @@ export default function Home() {
             </div>
           </div>
 
-          <div className="scroll-indicator">
+          <div className="scroll-indicator" aria-hidden="true">
             <span>Scroll</span>
             <div className="scroll-line"></div>
           </div>
@@ -999,16 +1178,14 @@ export default function Home() {
           <div className="section-content full-width text-center">
             <p className="section-label reveal">{collection.label}</p>
             <h2 className="section-title reveal reveal-delay-1">{collection.title}</h2>
-            <div className="title-underline center reveal reveal-delay-1"></div>
+            <div className="title-underline reveal reveal-delay-1"></div>
 
-            <div className="mt-md">
-              <LiveCategories
-                categories={categories}
-                loading={homeLoading}
-                error={homeError}
-                onRetry={reloadHome}
-              />
-            </div>
+            <LiveCategories
+              categories={categories}
+              loading={homeLoading}
+              error={homeError}
+              onRetry={reloadHome}
+            />
           </div>
         </section>
 
@@ -1022,9 +1199,9 @@ export default function Home() {
           <div className="section-content text-center" style={{ margin: '0 auto' }}>
             <p className="section-label reveal">{trust.label}</p>
             <h2 className="section-title reveal reveal-delay-1">{trust.title}</h2>
-            <div className="title-underline center reveal reveal-delay-1"></div>
+            <div className="title-underline reveal reveal-delay-1"></div>
 
-            <div className="trust-features mt-md">
+            <div className="trust-features">
               {(Array.isArray(trust.features) ? trust.features : []).map((feature, index) => {
                 const Icon = iconFor(feature.icon);
                 return (
@@ -1044,7 +1221,7 @@ export default function Home() {
 
             {trust.cta?.label ? (
               <div className="mt-lg reveal reveal-delay-4">
-                <a href={trust.cta.href || '#categories'} className="btn-cta magnetic-btn" style={{ opacity: 1 }}>
+                <a href={trust.cta.href || '#categories'} className="btn-cta magnetic-btn">
                   {trust.cta.label} <span className="arrow">→</span>
                 </a>
               </div>
@@ -1062,7 +1239,7 @@ export default function Home() {
           <div className="section-content text-center" style={{ margin: '0 auto' }}>
             <p className="section-label reveal">{offers.label}</p>
             <h2 className="section-title reveal reveal-delay-1">{offers.title}</h2>
-            <div className="title-underline center reveal reveal-delay-1"></div>
+            <div className="title-underline reveal reveal-delay-1"></div>
             <p className="section-description reveal reveal-delay-2" style={{ margin: '0 auto', textAlign: 'center' }}>
               {offers.description}
             </p>
