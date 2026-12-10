@@ -127,7 +127,7 @@ export default function PhoneCard({ device, rank = null, secondaryScore = null, 
             {score !== null && score !== undefined ? (
               <span className="phone-card-score">
                 {Number(score).toFixed(1)}
-                <small>/10</small>
+                <small>/100</small>
               </span>
             ) : null}
           </div>
