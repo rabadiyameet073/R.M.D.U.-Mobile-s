@@ -109,7 +109,7 @@ If yes, it goes in the database.
 | Key | Used by | Shape |
 |---|---|---|
 | `site` | head tags, preloader, footer | `{name, tagline, description, preloader_tagline, footer_tagline, copyright}` |
-| `media` | section background videos | `{hero, problem, collection, trust, offers, search}` (URLs) |
+| `media` | section background videos | `{hero, problem, trust, offers, search}` (URLs) |
 | `hero` | home hero | `{eyebrow, title, subtitle, primary_cta:{label,href}, quiz_cta_label}` |
 | `problem` | home "The Problem" | `{label, title, highlight, paragraphs:[...]}` |
 | `collection` | home categories block | `{label, title, featured_eyebrow, featured_title, featured_action:{label,href}}` |
@@ -120,6 +120,7 @@ If yes, it goes in the database.
 | `budget_tiers` | catalogue filter, quiz, advisor | `[{id, label, min, max or null}]` |
 | `priorities` | quiz, advisor | `[{id (engine key), label, title, description, icon}]` |
 | `advisor` | chat assistant | `{welcome, offline}` |
+| `search` | search page | `{title, subtitle, placeholder}` |
 
 **Icon names** an admin can store (`categories.icon`, `trust.features[].icon`,
 `priorities[].icon`): `banknote, money, gamepad, camera, battery, crown,
@@ -127,6 +128,31 @@ sparkles, layers, microscope, scale, target, shield, star, zap`. The map is
 `frontend/src/lib/icons.js`; add new ones there and here.
 
 **Social networks** for `footer.social`: `youtube, instagram, linkedin, x`.
+
+### Speed and caching
+
+Each layer has one job. Do not add another cache on top of these.
+
+| Layer | What it keeps | How long | Code |
+|---|---|---|---|
+| Browser, page data | public API answers | shown up to 5 min, refreshed after 25 s | `lib/useApi.js` |
+| Browser, media | videos, posters, logos, fonts | until replaced, re-checked daily | `public/sw.js` |
+| Vercel CDN | public API answers | fresh 15 s, then served at once while it refreshes | `CDN_EDGE_CACHE` in `core/middleware.py` |
+| Backend memory + Redis | database reads | 3 to 5 min, cleared by every admin write | `core/cache.py` |
+
+- **Admin edits stay visible quickly:** when the CDN answers with an old copy
+  (`x-vercel-cache: STALE`), `useApi` asks again after 2 s and updates the open
+  page. So public reads must go through `useApi`, never through `apiGet` directly.
+- **A new public read** goes into both lists: `_PUBLIC_CACHE_PREFIXES`
+  (`core/middleware.py`) and `PUBLIC_READ_RE` (`lib/api.js`). It must be the same
+  for every visitor, because it is sent without the visitor's login.
+- **A new admin write** calls `invalidate_tags(...)` for the data it changes.
+- **Database down:** the last good copy is served for up to 5 more minutes, never
+  one that an admin has already changed.
+- **Videos:** only the clip at the top of a page gets `priority`. The others wait
+  for it (`LazyVideo.jsx`).
+- **Region:** the backend must run next to the database (Mumbai, `bom1` in
+  `vercel.json`), and the Redis store must be created there too.
 
 ### Media uploads (Supabase Storage)
 

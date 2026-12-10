@@ -130,10 +130,6 @@ def is_ip_allowed(ip: Optional[str], entries: List[str]) -> bool:
     return _matches_any(ip, entries)
 
 
-def _client_is_trusted_proxy(scope: dict) -> bool:
-    return _peer_is_trusted(_peer_address(scope), settings.trusted_proxies_list)
-
-
 def _origin_of(scope: dict) -> Optional[str]:
     origin = _header(scope, b"origin")
     if origin:

@@ -5,7 +5,7 @@ from __future__ import annotations
 import pytest
 
 from services import advisor_service, site_service
-from services.site_defaults import DEFAULT_SETTINGS
+from services.site_defaults import DEFAULT_CATEGORY_MEDIA, DEFAULT_SETTINGS
 
 
 def test_every_storefront_section_has_a_default():
@@ -69,3 +69,19 @@ async def test_advisor_chips_follow_the_settings(monkeypatch):
     assert chips.budget[0].value == {"budget_min": 0, "budget_max": 15000}
     assert [chip.value for chip in chips.category] == [{"category": "budget"}, {"category": "gaming"}]
     assert chips.labels == {"budget": "Paisa Vasool", "gaming": "Gamer"}
+
+
+def test_media_defaults_include_collection_and_category_fallbacks():
+    assert DEFAULT_SETTINGS["media"]["collection"]
+    card = site_service.category_card({"id": "1", "name": "Gaming Guru", "slug": "gaming-guru"})
+    assert card["hero_video_url"] == DEFAULT_CATEGORY_MEDIA["gaming-guru"]
+
+    overridden = site_service.category_card(
+        {"id": "1", "name": "Gaming Guru", "slug": "gaming-guru", "hero_video_url": "/media/custom.mp4"}
+    )
+    assert overridden["hero_video_url"] == "/media/custom.mp4"
+
+    blanked = site_service.category_card(
+        {"id": "1", "name": "Gaming Guru", "slug": "gaming-guru", "hero_video_url": ""}
+    )
+    assert blanked["hero_video_url"] == ""

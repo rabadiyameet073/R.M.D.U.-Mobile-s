@@ -139,12 +139,3 @@ def as_float(value) -> Optional[float]:
         return float(value)
     except (TypeError, ValueError):
         return None
-
-
-def as_int(value) -> Optional[int]:
-    if value is None or value == "":
-        return None
-    try:
-        return int(value)
-    except (TypeError, ValueError):
-        return None

@@ -118,11 +118,6 @@ def category_columns() -> str:
     return f"{CATEGORY_COLUMNS},{CATEGORY_COPY_COLUMNS}"
 
 
-def supports_category_copy() -> bool:
-    """Whether the copy columns were readable as of the last probe."""
-    return _copy_probe.last_known() is not False
-
-
 def note_missing_category_copy() -> None:
     """Record that a copy-column read failed, so later reads stop asking for it.
 
@@ -295,26 +290,6 @@ def shape_device(row: dict, *, detail: bool = False) -> dict:
     return payload
 
 
-async def fetch_devices(
-    *,
-    filters: Optional[Dict[str, str]] = None,
-    select: Optional[str] = None,
-    order: str = "created_at.desc",
-    limit: int = 20,
-    offset: int = 0,
-    count: bool = False,
-):
-    return await db.select(
-        "devices",
-        columns=select or device_select(),
-        filters=filters,
-        order=order,
-        limit=limit,
-        offset=offset,
-        count=count,
-    )
-
-
 async def get_device_row(
     identifier: str, *, detail: bool = True, active_only: bool = False
 ) -> dict:
@@ -343,8 +318,11 @@ async def get_device(
         row = await get_device_row(identifier, detail=detail, active_only=active_only)
         payload = shape_device(row, detail=detail)
         if detail:
-            payload["reviews_summary"] = (await reviews_summary(payload["id"])).model_dump()
-            payload["ussd_codes"] = payload["ussd_codes"] + await universal_ussd_codes()
+            summary, universal = await asyncio.gather(
+                reviews_summary(payload["id"]), universal_ussd_codes()
+            )
+            payload["reviews_summary"] = summary.model_dump()
+            payload["ussd_codes"] = payload["ussd_codes"] + universal
         return payload
 
     if not active_only:

@@ -14,9 +14,11 @@ direction only, which produced two failures:
   process — the copy and the settings table simply vanished for every request
   until the next restart, with no signal.
 
-A probe here keeps the answer for `CAPABILITY_PROBE_TTL_SECONDS`, then asks
-again. A cached `False` is never permanent, so a transient failure heals on its
-own and a freshly applied migration is picked up within one TTL.
+A probe here keeps a "no" for `CAPABILITY_PROBE_TTL_SECONDS`, then asks again. A
+cached `False` is never permanent, so a transient failure heals on its own and a
+freshly applied migration is picked up within one TTL. A "yes" is kept longer
+(`CAPABILITY_PROBE_OK_TTL_SECONDS`): it changes only when someone rolls a
+migration back, and re-asking costs a round trip on a real page read.
 """
 
 from __future__ import annotations
@@ -49,7 +51,8 @@ class CapabilityProbe:
     def ttl(self) -> float:
         if self._ttl is not None:
             return self._ttl
-        return max(float(settings.capability_probe_ttl), 0.0)
+        chosen = settings.capability_probe_ok_ttl if self._state else settings.capability_probe_ttl
+        return max(float(chosen), 0.0)
 
     def peek(self) -> Optional[bool]:
         """The last answer without asking the database, if it is still fresh."""

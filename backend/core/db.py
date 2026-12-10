@@ -92,7 +92,7 @@ class SupabaseGateway:
                     "SUPABASE_SERVICE_ROLE_KEY / SUPABASE_SECRET_KEY is not configured",
                 )
             self._client = httpx.AsyncClient(
-                timeout=settings.request_timeout,
+                timeout=httpx.Timeout(settings.request_timeout, connect=3.0),
                 # One pooled client for the process: a fresh client per request
                 # paid a TLS handshake for every authenticated call.
                 limits=httpx.Limits(max_connections=100, max_keepalive_connections=20),

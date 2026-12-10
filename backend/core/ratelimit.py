@@ -24,20 +24,14 @@ import math
 import time
 from typing import Dict, Optional, Protocol, Tuple
 
-import httpx
 from fastapi import Request
 
-from core.cache import cache
+from core.cache import backend_errors, cache
 from core.config import settings
 from core.db import DataAccessError, db
 from core.errors import APIError
 from core.probes import probe
 from core.security import client_ip_from_request
-
-try:
-    from redis.exceptions import RedisError
-except ImportError:  # pragma: no cover - optional when only using Upstash REST
-    RedisError = Exception  # type: ignore[misc,assignment]
 
 logger = logging.getLogger("rmdu.ratelimit")
 
@@ -244,7 +238,7 @@ class SharedLimiter:
         if await self._shared.available():
             try:
                 allowed, retry_after = await self._shared.hit(key, limit, window_seconds)
-            except (DataAccessError, httpx.HTTPError, RedisError, OSError, TimeoutError, RuntimeError) as exc:
+            except (DataAccessError, *backend_errors()) as exc:
                 self._degrade("hit", exc)
             else:
                 self._used_shared = True
@@ -255,7 +249,7 @@ class SharedLimiter:
         if await self._shared.available():
             try:
                 return await self._shared.blocked_for(key, limit)
-            except (DataAccessError, httpx.HTTPError, RedisError, OSError, TimeoutError, RuntimeError) as exc:
+            except (DataAccessError, *backend_errors()) as exc:
                 self._degrade("blocked_for", exc)
         return await self._fallback.blocked_for(key, limit)
 
@@ -263,7 +257,7 @@ class SharedLimiter:
         if await self._shared.available():
             try:
                 await self._shared.clear(key)
-            except (DataAccessError, httpx.HTTPError, RedisError, OSError, TimeoutError, RuntimeError) as exc:
+            except (DataAccessError, *backend_errors()) as exc:
                 self._degrade("clear", exc)
         await self._fallback.clear(key)
 
@@ -351,16 +345,3 @@ ADVISOR_DAY = rate_limit(
 async def ADVISOR_CHAT(request: Request) -> None:
     await ADVISOR_MINUTE(request)
     await ADVISOR_DAY(request)
-
-
-
-def retry_after_header(seconds: int) -> dict:
-    return {"Retry-After": str(max(int(seconds), 1))}
-
-
-def identity_summary(request: Request) -> Optional[str]:
-    """Human-safe identity label for audit rows (never the secret)."""
-    credential = request.headers.get("authorization") or request.headers.get("x-admin-key")
-    if credential:
-        return request_identity(request)
-    return client_ip_from_request(request)

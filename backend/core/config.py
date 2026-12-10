@@ -93,7 +93,9 @@ class Settings(BaseSettings):
     # on one server. `None` = on in development, off in production; production
     # refuses to start if it is forced on.
     local_fallback: Optional[bool] = Field(default=None, validation_alias="LOCAL_FALLBACK")
-    request_timeout: float = Field(20.0, validation_alias="REQUEST_TIMEOUT")
+    # Shorter than the website's own 12 s limit, so a hung database turns into
+    # the last good copy (or a clear error) while the visitor is still there.
+    request_timeout: float = Field(8.0, validation_alias="REQUEST_TIMEOUT")
     # Supabase Storage bucket for admin uploads (created by migration 13).
     media_bucket: str = Field("media", validation_alias="MEDIA_BUCKET")
     # Extra attempts for a transient upstream failure. Reads are retried on any
@@ -104,6 +106,9 @@ class Settings(BaseSettings):
     # TTL is what makes a running deployment pick up a newly applied migration
     # without a restart, and it is also what lets a transient probe failure heal.
     capability_probe_ttl: float = Field(60.0, validation_alias="CAPABILITY_PROBE_TTL_SECONDS")
+    # A "yes" is trusted for longer: an applied migration does not disappear, and
+    # asking every minute put an extra round trip in front of real page reads.
+    capability_probe_ok_ttl: float = Field(900.0, validation_alias="CAPABILITY_PROBE_OK_TTL_SECONDS")
     max_page_size: int = Field(100, validation_alias="MAX_PAGE_SIZE")
 
     # ── HTTP hardening ──────────────────────────────────────────
@@ -147,6 +152,9 @@ class Settings(BaseSettings):
     cache_ttl_site_seconds: int = Field(300, validation_alias="CACHE_TTL_SITE_SECONDS")
     cache_ttl_catalog_seconds: int = Field(180, validation_alias="CACHE_TTL_CATALOG_SECONDS")
     cache_ttl_device_seconds: int = Field(300, validation_alias="CACHE_TTL_DEVICE_SECONDS")
+    # How long past its TTL an entry may still be shown, only while the database
+    # is failing (Module 11 §11.1: stale-on-error up to 5 minutes).
+    cache_stale_if_error_seconds: int = Field(300, validation_alias="CACHE_STALE_IF_ERROR_SECONDS")
     # How many API workers this deployment runs. Nothing in the process can
     # discover it, and it is the one number that decides whether per-process
     # budgets are acceptable, so it has to be declared. uvicorn reads the same
@@ -211,10 +219,8 @@ class Settings(BaseSettings):
 
     @property
     def rate_limit_shared(self) -> bool:
-        mode = self.rate_limit_store.strip().lower()
-        if mode == "auto":
-            return self.redis_configured
-        return mode in ("postgres", "shared", "db", "redis")
+        # `auto` is Redis when it is configured and Postgres otherwise: both shared.
+        return self.rate_limit_store.strip().lower() in ("postgres", "shared", "db", "redis", "auto")
 
     def check_rate_limit_topology(self) -> Optional[str]:
         """Refuse a multi-worker deployment on per-process budgets.

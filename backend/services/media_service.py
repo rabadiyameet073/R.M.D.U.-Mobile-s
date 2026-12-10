@@ -114,7 +114,9 @@ async def create_upload(kind_name: str, filename: str, content_type: str, size_b
     return {
         "upload_url": f"{settings.storage_url}{relative}",
         "method": "PUT",
-        "headers": {"Content-Type": content_type},
+        # Every upload gets its own path, so a file never changes under its URL.
+        # Without this header Storage tells browsers to re-check it every time.
+        "headers": {"Content-Type": content_type, "Cache-Control": "max-age=31536000"},
         "path": path,
         "public_url": public_url(path),
         "max_bytes": kind.max_bytes,

@@ -26,7 +26,7 @@ from core.errors import APIError
 from core.probes import probe
 from core.utils import as_float, identifier_filters, in_filter
 from services import catalog_service
-from services.site_defaults import DEFAULT_SETTINGS
+from services.site_defaults import DEFAULT_CATEGORY_MEDIA, DEFAULT_SETTINGS
 
 HOME_DEVICES_PER_CATEGORY = 3
 FEATURED_LIMIT = 8
@@ -126,6 +126,9 @@ def _compact(shaped: dict) -> dict:
 
 def category_card(row: dict) -> dict:
     """Public shape of a category, including the admin-authored display copy."""
+    hero_video_url = row.get("hero_video_url")
+    if hero_video_url is None:
+        hero_video_url = DEFAULT_CATEGORY_MEDIA.get(row.get("slug") or "")
     return {
         "id": row.get("id"),
         "name": row.get("name"),
@@ -136,7 +139,7 @@ def category_card(row: dict) -> dict:
         "color_hex": row.get("color_hex"),
         "display_order": row.get("display_order") or 0,
         "is_active": row.get("is_active", True),
-        "hero_video_url": row.get("hero_video_url"),
+        "hero_video_url": hero_video_url,
         "cover_image_url": row.get("cover_image_url"),
         "highlights": _as_text_list(row.get("highlights")),
     }

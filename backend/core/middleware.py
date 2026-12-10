@@ -48,9 +48,7 @@ _UUID_RE = re.compile(
 _PRIVATE_PREFIXES = ("/api/v1/me", "/api/v1/admin", "/api/v1/ai")
 _CAPABILITY_PREFIXES = ("/api/v1/retail/cards",)
 # Public read-only storefront routes eligible for short browser/edge caching + SWR.
-# Browsers cache cleanly for 30s (`max-age=30`) for 0ms back/forward navigation
-# and validate via weak ETag (`304 Not Modified`), while Vercel CDN serves
-# shared copies (`s-maxage=120`) and refreshes asynchronously (`stale-while-revalidate`).
+# Browsers keep a copy for 30 s and then revalidate with the weak ETag (304).
 _PUBLIC_CACHE_PREFIXES = (
     "/api/v1/site",
     "/api/v1/categories",
@@ -60,7 +58,14 @@ _PUBLIC_CACHE_PREFIXES = (
     "/api/v1/recommendations/quick",
     "/api/v1/meta",
 )
-PUBLIC_EDGE_CACHE = "public, max-age=30, s-maxage=120, stale-while-revalidate=86400"
+PUBLIC_EDGE_CACHE = "public, max-age=30"
+# Vercel's CDN reads its own header, which it does not pass on to browsers. It
+# always answers from the edge, so nobody waits for a cold function or for the
+# database: after 15 s it still answers at once and refreshes the copy in the
+# background. The website sees `x-vercel-cache: STALE` on such an answer and asks
+# again two seconds later (frontend/src/lib/useApi.js), which is what keeps an
+# admin edit visible on the same page load.
+CDN_EDGE_CACHE = "public, max-age=15, stale-while-revalidate=86400, stale-if-error=86400"
 _AUTH_HEADERS = (b"authorization", b"x-admin-key", b"x-admin-token")
 
 
@@ -157,6 +162,7 @@ class RequestContextMiddleware:
         if policy and b"cache-control" not in present:
             headers.append((b"cache-control", policy.encode("latin-1")))
             if policy == PUBLIC_EDGE_CACHE:
+                headers.append((b"vercel-cdn-cache-control", CDN_EDGE_CACHE.encode("latin-1")))
                 _merge_vary(headers, b"Accept-Encoding")
         return headers
 

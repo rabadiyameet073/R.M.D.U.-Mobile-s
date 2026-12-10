@@ -74,6 +74,11 @@ DEFAULT_SETTINGS: Dict[str, Any] = {
         "featured_title": "Trending picks",
         "featured_action": {"label": "Search the catalog", "href": "/search"},
     },
+    "search": {
+        "title": "Find your phone",
+        "subtitle": "Precision benchmark scoring, honest price snapshots, and verified recommendations.",
+        "placeholder": "Search a phone, e.g. Pixel 8a, Snapdragon, 5G...",
+    },
     "trust": {
         "label": "Why RMDU",
         "title": "100% Data. 0% Bias.",
@@ -163,4 +168,14 @@ DEFAULT_SETTINGS: Dict[str, Any] = {
         "welcome": "Tell me your budget and what matters most. I'll pick from phones in our catalog.",
         "offline": "The assistant isn't available right now. Browse by category instead.",
     },
+}
+
+# Fallback hero video URLs per built-in category slug when migration 09 is not
+# applied or a seeded category has no hero_video_url yet.
+DEFAULT_CATEGORY_MEDIA: Dict[str, str] = {
+    "budget-killer": "/media/budgetkiller.mp4",
+    "gaming-guru": "/media/gaming guru.mp4",
+    "camera-champ": "/media/camera.mp4",
+    "battery-boss": "/media/battry.mp4",
+    "goat": "/media/goat.mp4",
 }

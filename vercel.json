@@ -38,6 +38,12 @@
       ]
     },
     {
+      "source": "/",
+      "headers": [
+        { "key": "Link", "value": "</api/v1/site/home>; rel=preload; as=fetch; crossorigin" }
+      ]
+    },
+    {
       "source": "/((?!api/).*)",
       "headers": [
         { "key": "X-Content-Type-Options", "value": "nosniff" },

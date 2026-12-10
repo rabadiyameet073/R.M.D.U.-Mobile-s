@@ -190,7 +190,7 @@ def test_upload_url_endpoint(client, headers, monkeypatch):
     assert calls["json"] == {}, "Storage rejects a signing request with an empty body"
     assert data["upload_url"].endswith("?token=abc")
     assert data["public_url"].startswith(f"{settings.storage_url}/object/public/media/devices/")
-    assert data["headers"] == {"Content-Type": "image/jpeg"}
+    assert data["headers"] == {"Content-Type": "image/jpeg", "Cache-Control": "max-age=31536000"}
 
 
 def test_missing_bucket_says_which_migration(client, headers, monkeypatch):

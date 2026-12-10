@@ -34,6 +34,7 @@ DESCRIPTIONS = {
     "hero": "Home hero: eyebrow, title (\\n = line break), subtitle, buttons.",
     "problem": "Home 'The Problem' section.",
     "collection": "Home 'Collection' section headings and the featured strip.",
+    "search": "Search page: title, subtitle and the hint inside the search box.",
     "trust": "Home 'Why RMDU' section and its three cards (icon names: see CLAUDE.md).",
     "offers": "Home 'Offers' section. cta.href null = disabled button.",
     "nav": "Menu entries shown after the live categories, and the drawer note.",

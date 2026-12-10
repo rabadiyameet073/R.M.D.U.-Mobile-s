@@ -12,6 +12,7 @@ import pytest
 from starlette.testclient import TestClient
 
 from core import admin_auth
+from core import cache as cache_module
 from core.cache import (
     CacheManager,
     StandardRedisBackend,
@@ -19,7 +20,7 @@ from core.cache import (
     cache,
 )
 from core.config import Settings, settings
-from core.db import db
+from core.db import DataAccessError, db
 from core.ratelimit import RedisLimiter, SharedLimiter, WindowLimiter, build_limiter
 from core.sqlite_db import sqlite_storage
 from main import app
@@ -376,3 +377,140 @@ def test_http_cache_etag_gzip_x_cache_and_invalidation_end_to_end(isolated_sqlit
     assert health.status_code == 200
     assert health.headers.get("cache-control") == "no-store"
     assert health.json()["cache"] == "upstash-rest"
+
+
+class _Database:
+    """A loader that can be switched to fail like a real outage or a real rejection."""
+
+    def __init__(self) -> None:
+        self.version = 1
+        self.calls = 0
+        self.fail_with: int | None = None
+
+    async def __call__(self):
+        self.calls += 1
+        if self.fail_with is not None:
+            raise DataAccessError(self.fail_with, "simulated")
+        return {"version": self.version}
+
+
+class _Clock:
+    """Moves `time.monotonic` and `time.time` in `core.cache` together."""
+
+    def __init__(self, monkeypatch) -> None:
+        self.offset = 0.0
+        real_monotonic, real_time = cache_module.time.monotonic, cache_module.time.time
+
+        class _Time:
+            monotonic = staticmethod(lambda: real_monotonic() + self.offset)
+            time = staticmethod(lambda: real_time() + self.offset)
+
+        monkeypatch.setattr(cache_module, "time", _Time)
+
+    def advance(self, seconds: float) -> None:
+        self.offset += seconds
+
+
+@pytest.mark.parametrize("with_redis", [False, True])
+async def test_last_good_copy_is_served_while_the_database_is_down(monkeypatch, with_redis):
+    clock = _Clock(monkeypatch)
+    engine = _InMemoryRedisEngine()
+    mgr = CacheManager(backend=_upstash_backend(engine) if with_redis else None)
+    if not with_redis:
+        monkeypatch.setattr(mgr, "_l2_usable", lambda: None)
+    source = _Database()
+
+    async def read():
+        return await mgr.get_or_set("site:home", source, ttl=60, tags=("home",))
+
+    assert await read() == {"version": 1}
+
+    # Past its TTL and the database is down: the last good copy, not an error.
+    clock.advance(90)
+    source.fail_with = 503
+    assert await read() == {"version": 1}
+    calls = source.calls
+
+    # The outage is not hammered: the next visitors do not re-try straight away.
+    assert await read() == {"version": 1}
+    assert source.calls == calls
+
+    # Recovery is picked up within seconds.
+    source.fail_with = None
+    source.version = 2
+    clock.advance(6)
+    assert await read() == {"version": 2}
+
+    # A copy older than the window is never shown.
+    source.fail_with = 503
+    clock.advance(60 + settings.cache_stale_if_error_seconds + 30)
+    with pytest.raises(DataAccessError):
+        await read()
+    await mgr.close()
+
+
+async def test_last_good_copy_survives_a_worker_restart_through_redis(monkeypatch):
+    clock = _Clock(monkeypatch)
+    engine = _InMemoryRedisEngine()
+    source = _Database()
+    first = CacheManager(backend=_upstash_backend(engine))
+    await first.get_or_set("site:home", source, ttl=60, tags=("home",))
+
+    clock.advance(120)
+    source.fail_with = 503
+    second = CacheManager(backend=_upstash_backend(engine))
+    assert await second.get_or_set("site:home", source, ttl=60, tags=("home",)) == {"version": 1}
+    await first.close()
+    await second.close()
+
+
+async def test_an_invalidated_or_rejected_read_never_uses_the_last_good_copy(monkeypatch):
+    clock = _Clock(monkeypatch)
+    mgr = CacheManager(backend=_upstash_backend(_InMemoryRedisEngine()))
+    source = _Database()
+
+    async def read():
+        return await mgr.get_or_set("device:x", source, ttl=60, tags=("devices",))
+
+    await read()
+    clock.advance(90)
+    source.fail_with = 400  # a rejected query is an answer, not an outage
+    with pytest.raises(DataAccessError):
+        await read()
+
+    source.fail_with = None
+    await read()
+    await mgr.invalidate("devices")  # an admin just changed it: the old copy is wrong
+    source.fail_with = 503
+    with pytest.raises(DataAccessError):
+        await read()
+    await mgr.close()
+
+
+async def test_shared_entries_do_not_all_expire_at_the_same_moment():
+    engine = _InMemoryRedisEngine()
+    mgr = CacheManager(backend=_upstash_backend(engine))
+    source = _Database()
+    for index in range(40):
+        await mgr.get_or_set(f"k:{index}", source, ttl=1000, tags=("devices",))
+
+    window = settings.cache_stale_if_error_seconds
+    lifetimes = [ttl - window for key, ttl in engine.ttls.items() if ":k:" in key]
+    assert len(lifetimes) == 40
+    assert all(899 <= value <= 1000 for value in lifetimes)
+    assert len(set(lifetimes)) > 5
+    await mgr.close()
+
+
+def test_the_cdn_gets_its_own_rule_and_only_for_public_reads():
+    client = TestClient(app)
+    public = client.get(f"{API}/site/settings")
+    assert public.headers["cache-control"] == "public, max-age=30"
+    cdn = public.headers["vercel-cdn-cache-control"]
+    assert "max-age=15" in cdn and "stale-while-revalidate=" in cdn
+
+    signed_in = client.get(f"{API}/site/settings", headers={"Authorization": "Bearer x"})
+    missing = client.get(f"{API}/devices/there-is-no-such-phone")
+    health = client.get(f"{API}/health")
+    for response in (signed_in, missing, health):
+        assert "vercel-cdn-cache-control" not in response.headers

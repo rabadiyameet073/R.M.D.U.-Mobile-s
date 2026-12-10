@@ -18,6 +18,11 @@ Architecture:
   without `KEYS` or `SCAN`.
 * **Circuit-Safe Fallback**: Transient Redis errors put L2 into a brief cooldown and
   never fail storefront requests.
+* **Last good copy**: An entry outlives its TTL by `CACHE_STALE_IF_ERROR_SECONDS`. The
+  extra time is only used when the database itself fails, so a short outage shows the
+  last known catalog instead of an error. Invalidated entries are never served this way.
+* **TTL jitter**: Shared entries expire up to 10% early, at random, so keys written
+  together do not all miss together.
 """
 
 from __future__ import annotations
@@ -27,6 +32,8 @@ import contextvars
 import hashlib
 import json
 import logging
+import random
+import sys
 import time
 from collections import OrderedDict
 from dataclasses import dataclass
@@ -35,13 +42,7 @@ from typing import Any, Awaitable, Callable, Dict, Iterable, List, Optional, Pro
 import httpx
 
 from core.config import settings
-
-try:
-    import redis.asyncio as aioredis
-    from redis.exceptions import RedisError
-except ImportError:  # pragma: no cover - optional when only using Upstash REST
-    aioredis = None  # type: ignore[assignment]
-    RedisError = Exception  # type: ignore[misc,assignment]
+from core.db import DataAccessError
 
 logger = logging.getLogger("rmdu.cache")
 
@@ -50,6 +51,9 @@ T = TypeVar("T")
 _TAG_EPOCH_TTL_SECONDS = 7 * 24 * 3600
 _INFLIGHT_MAX_LOCKS = 2048
 _CIRCUIT_COOLDOWN_SECONDS = 10.0
+# While the database is failing, one caller per this many seconds re-tries it;
+# everyone else gets the last good copy straight away.
+_STALE_RETRY_SECONDS = 5.0
 
 _RATE_LIMIT_LUA = """
 local current = redis.call('INCR', KEYS[1])
@@ -60,6 +64,19 @@ if current == 1 or ttl < 0 then
 end
 return {current, ttl}
 """
+
+
+def backend_errors() -> Tuple[type, ...]:
+    """Everything a Redis outage may raise.
+
+    The `redis` package is imported on first use only (it costs about 0.3 s of
+    cold start and Upstash REST never needs it), so its error type is looked up
+    here instead of at the top of the module.
+    """
+    loaded = sys.modules.get("redis.exceptions")
+    extra = (loaded.RedisError,) if loaded is not None else ()
+    return (httpx.HTTPError, OSError, TimeoutError, RuntimeError, *extra)
+
 
 _cache_trace_var: contextvars.ContextVar[Optional[List[str]]] = contextvars.ContextVar(
     "rmdu_cache_outcomes", default=None
@@ -88,6 +105,8 @@ def summarize_request_cache_trace() -> Optional[str]:
     if not bucket:
         return None
     unique = set(bucket)
+    if "STALE" in unique:
+        return "STALE"
     if unique == {"HIT-L1"}:
         return "HIT-L1"
     if unique == {"HIT-REDIS"}:
@@ -239,8 +258,10 @@ class StandardRedisBackend:
 
     def _get_client(self) -> Any:
         if self._client is None:
-            if aioredis is None:
-                raise RuntimeError("`redis` package is not installed; install redis>=5.2.0.")
+            try:
+                import redis.asyncio as aioredis
+            except ImportError as exc:  # pragma: no cover - listed in requirements.txt
+                raise RuntimeError("`redis` package is not installed; install redis>=5.2.0.") from exc
             self._client = aioredis.from_url(
                 self.url,
                 encoding="utf-8",
@@ -321,6 +342,7 @@ class StandardRedisBackend:
 class _L1Entry:
     value: Any
     expires_at: float
+    stale_until: float
     tags: Tuple[str, ...]
     tag_epochs: Dict[str, int]
 
@@ -340,20 +362,31 @@ class _L1Store:
     def epoch_snapshot(self, tags: Sequence[str]) -> Dict[str, int]:
         return {tag: self._epochs.get(tag, 0) for tag in tags}
 
-    def get(self, key: str, *, now: Optional[float] = None) -> Tuple[bool, Any]:
+    def _live_entry(self, key: str, current: float) -> Optional[_L1Entry]:
+        """The entry while it is usable at all (fresh or last good), else None."""
         entry = self._entries.get(key)
         if entry is None:
-            return False, None
-        current = time.monotonic() if now is None else now
-        if current >= entry.expires_at:
+            return None
+        if current >= entry.stale_until or any(
+            self._epochs.get(tag, 0) != expected for tag, expected in entry.tag_epochs.items()
+        ):
             self._remove_key(key)
+            return None
+        return entry
+
+    def get(self, key: str, *, now: Optional[float] = None) -> Tuple[bool, Any]:
+        current = time.monotonic() if now is None else now
+        entry = self._live_entry(key, current)
+        if entry is None or current >= entry.expires_at:
             return False, None
-        for tag, expected in entry.tag_epochs.items():
-            if self._epochs.get(tag, 0) != expected:
-                self._remove_key(key)
-                return False, None
         self._entries.move_to_end(key)
         return True, entry.value
+
+    def get_last_good(self, key: str, *, now: Optional[float] = None) -> Optional[Tuple[Any, float]]:
+        """`(value, seconds it may still be served)` for an expired entry."""
+        current = time.monotonic() if now is None else now
+        entry = self._live_entry(key, current)
+        return (entry.value, entry.stale_until - current) if entry is not None else None
 
     def set(
         self,
@@ -363,6 +396,7 @@ class _L1Store:
         *,
         tags: Sequence[str] = (),
         tag_epochs: Optional[Dict[str, int]] = None,
+        stale_for: float = 0.0,
         now: Optional[float] = None,
     ) -> None:
         if ttl <= 0:
@@ -378,12 +412,12 @@ class _L1Store:
         if key in self._entries:
             self._remove_key(key)
         while len(self._entries) >= self.max_entries:
-            oldest_key, _ = self._entries.popitem(last=False)
-            self._detach_tags(oldest_key)
+            self._remove_key(next(iter(self._entries)))
 
         self._entries[key] = _L1Entry(
             value=value,
             expires_at=current + ttl,
+            stale_until=current + ttl + max(0.0, stale_for),
             tags=norm_tags,
             tag_epochs=snapshot,
         )
@@ -418,12 +452,6 @@ class _L1Store:
                     if not bucket:
                         self._tag_index.pop(tag, None)
 
-    def _detach_tags(self, key: str) -> None:
-        for tag, bucket in list(self._tag_index.items()):
-            bucket.discard(key)
-            if not bucket:
-                self._tag_index.pop(tag, None)
-
     def __len__(self) -> int:
         return len(self._entries)
 
@@ -440,6 +468,7 @@ class CacheManager:
         self._metrics: Dict[str, int] = {
             "hits_l1": 0,
             "hits_redis": 0,
+            "stale_served": 0,
             "misses": 0,
             "invalidations": 0,
             "errors": 0,
@@ -551,6 +580,10 @@ class CacheManager:
         return float(max(0, min(int(ttl), int(settings.cache_memory_fallback_ttl_seconds))))
 
     @staticmethod
+    def _stale_window() -> float:
+        return float(max(0, int(settings.cache_stale_if_error_seconds)))
+
+    @staticmethod
     def _parse_epochs(raw_tags: Sequence[Optional[str]], tags: Tuple[str, ...]) -> Dict[str, int]:
         epochs: Dict[str, int] = {}
         for tag, raw in zip(tags, raw_tags):
@@ -562,24 +595,32 @@ class CacheManager:
 
     async def _read_l2(
         self, backend: RedisBackend, key: str, tags: Tuple[str, ...]
-    ) -> Tuple[bool, Any, Dict[str, int]]:
+    ) -> Tuple[Optional[Tuple[Any, float]], Dict[str, int]]:
+        """`((value, seconds of freshness left) or None, current tag epochs)`.
+
+        Freshness left is zero or negative for an entry that is past its TTL and
+        only kept as the last good copy.
+        """
         keys = [self.data_key(key), *(self.tag_key(t) for t in tags)]
         values = await backend.mget(keys)
         raw_entry = values[0] if values else None
         current_epochs = self._parse_epochs(values[1:] if values else (), tags)
         if not raw_entry:
-            return False, None, current_epochs
+            return None, current_epochs
         try:
             envelope = json.loads(raw_entry)
         except (ValueError, TypeError):
-            return False, None, current_epochs
+            return None, current_epochs
         if not isinstance(envelope, dict) or "p" not in envelope:
-            return False, None, current_epochs
+            return None, current_epochs
         stored_epochs = envelope.get("tv") or {}
         for tag in tags:
             if int(stored_epochs.get(tag, 0)) != current_epochs.get(tag, 0):
-                return False, None, current_epochs
-        return True, envelope["p"], current_epochs
+                return None, current_epochs
+        # Entries written before the last-good window existed carry no expiry of
+        # their own: Redis dropped them at their TTL, so present means fresh.
+        fresh_left = float(envelope["x"]) - time.time() if "x" in envelope else 1.0
+        return (envelope["p"], fresh_left), current_epochs
 
     async def get_or_set(
         self,
@@ -616,12 +657,15 @@ class CacheManager:
 
             pre_l1_epochs = self._l1.epoch_snapshot(norm_tags)
             pre_l2_epochs: Dict[str, int] = {}
+            stale_window = self._stale_window()
+            last_good = self._l1.get_last_good(key)
             backend = self._l2_usable()
 
             if backend is not None:
                 try:
-                    l2_hit, l2_val, pre_l2_epochs = await self._read_l2(backend, key, norm_tags)
-                    if l2_hit:
+                    found, pre_l2_epochs = await self._read_l2(backend, key, norm_tags)
+                    if found is not None and found[1] > 0:
+                        l2_val = found[0]
                         self._metrics["hits_redis"] += 1
                         record_cache_outcome("HIT-REDIS")
                         self._l1.set(
@@ -630,16 +674,44 @@ class CacheManager:
                             self._l1_ttl(ttl, True),
                             tags=norm_tags,
                             tag_epochs=pre_l1_epochs,
+                            stale_for=stale_window,
                         )
                         return l2_val
-                except (httpx.HTTPError, RedisError, OSError, TimeoutError, RuntimeError) as exc:
+                    if found is not None:
+                        last_good = (found[0], stale_window + found[1])
+                    else:
+                        # Redis is reachable and has no such entry: another worker
+                        # may have invalidated it, so this worker's old copy is
+                        # not trustworthy either.
+                        last_good = None
+                except backend_errors() as exc:
                     self._note_l2_failure("mget", exc)
                     backend = None
 
             # 3) Cold miss -> run DB/service loader
             self._metrics["misses"] += 1
             record_cache_outcome("MISS")
-            fresh = await loader()
+            try:
+                fresh = await loader()
+            except DataAccessError as exc:
+                # Only an outage earns the last good copy. A rejected query (4xx)
+                # is a real answer and must surface.
+                if exc.status_code < 500 or last_good is None or last_good[1] <= 0:
+                    raise
+                value, seconds_left = last_good
+                logger.warning("Database unavailable for %s (%s); serving the last good copy.", key, exc)
+                self._metrics["stale_served"] += 1
+                record_cache_outcome("STALE")
+                pause = min(_STALE_RETRY_SECONDS, seconds_left)
+                self._l1.set(
+                    key,
+                    value,
+                    pause,
+                    tags=norm_tags,
+                    tag_epochs=pre_l1_epochs,
+                    stale_for=seconds_left - pause,
+                )
+                return value
 
             # Write L1 & L2 with the pre-load tag epoch snapshot to prevent storing
             # stale pre-mutation values under a post-mutation epoch.
@@ -649,16 +721,18 @@ class CacheManager:
                 self._l1_ttl(ttl, l2_present),
                 tags=norm_tags,
                 tag_epochs=pre_l1_epochs,
+                stale_for=stale_window,
             )
             if backend is not None:
                 try:
+                    lifetime = max(1.0, ttl * random.uniform(0.9, 1.0))
                     envelope = json.dumps(
-                        {"v": 1, "tv": pre_l2_epochs, "p": fresh},
+                        {"v": 2, "x": time.time() + lifetime, "tv": pre_l2_epochs, "p": fresh},
                         separators=(",", ":"),
                         default=str,
                     )
-                    await backend.setex(self.data_key(key), int(ttl), envelope)
-                except (httpx.HTTPError, RedisError, OSError, TimeoutError, RuntimeError) as exc:
+                    await backend.setex(self.data_key(key), int(lifetime + stale_window), envelope)
+                except backend_errors() as exc:
                     self._note_l2_failure("setex", exc)
             return fresh
 
@@ -675,7 +749,7 @@ class CacheManager:
         tag_keys = [self.tag_key(tag) for tag in norm_tags]
         try:
             await backend.bump_tags(tag_keys, _TAG_EPOCH_TTL_SECONDS)
-        except (httpx.HTTPError, RedisError, OSError, TimeoutError, RuntimeError) as exc:
+        except backend_errors() as exc:
             self._note_l2_failure("invalidate", exc)
 
     def clear_local(self) -> None:

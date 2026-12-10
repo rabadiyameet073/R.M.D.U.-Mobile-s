@@ -26,21 +26,6 @@ class Page(APIModel, Generic[T]):
     meta: PaginationMeta
 
 
-class Message(APIModel):
-    message: str
-    detail: Optional[str] = None
-
-
-class ErrorBody(APIModel):
-    code: str
-    message: str
-    details: Optional[dict] = None
-
-
-class ErrorEnvelope(APIModel):
-    error: ErrorBody
-
-
 class HealthOut(APIModel):
     status: str
     version: str
