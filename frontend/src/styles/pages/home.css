@@ -13,8 +13,6 @@ body[data-page='home'] {
 }
 
 .btn-quiz-hero {
-  position: relative;
-  overflow: hidden;
   display: inline-flex;
   align-items: center;
   gap: 8px;
@@ -43,16 +41,4 @@ body[data-page='home'] {
 
 .btn-quiz-hero:active {
   transform: translateY(0) scale(0.985);
-}
-
-.btn-quiz-hero::after {
-  content: '';
-  position: absolute;
-  inset: -40% auto -40% -60%;
-  width: 38%;
-  background: linear-gradient(110deg, transparent 0%, rgba(255, 255, 255, 0.42) 50%, transparent 100%);
-  transform: skewX(-20deg) translateX(-140%);
-  animation: rmdu-cta-sheen 9s ease-in-out infinite;
-  animation-delay: 1.5s;
-  pointer-events: none;
 }

@@ -32,130 +32,19 @@ export function buildSidebarLinks(categories = [], { includeHome = false } = {})
   ];
 }
 
-const AMBIENT_WAVE_COUNT = 14;
-
-export function AmbientWaves({ className = 'preloader-ambient', svgRef = null }) {
+export function Preloader({ containerRef, logoRef, barRef, logoImg }) {
   return (
-    <div className={className} aria-hidden="true">
-      <svg ref={svgRef} viewBox="0 0 1440 900" preserveAspectRatio="none">
-        <defs>
-          <linearGradient id="rmdu-gold-wave" x1="0%" y1="0%" x2="100%" y2="0%">
-            <stop offset="0%" stopColor="rgba(201,169,110,0)" />
-            <stop offset="30%" stopColor="rgba(201,169,110,0.16)" />
-            <stop offset="50%" stopColor="rgba(255,255,255,0.14)" />
-            <stop offset="70%" stopColor="rgba(201,169,110,0.16)" />
-            <stop offset="100%" stopColor="rgba(201,169,110,0)" />
-          </linearGradient>
-        </defs>
-        {Array.from({ length: AMBIENT_WAVE_COUNT }, (_, idx) => {
-          const yBase = 160 + idx * 42;
-          const amp = (idx % 2 === 0 ? 1 : -1) * (54 + (idx % 5) * 22);
-          const d = `M -80 ${yBase} C 360 ${yBase + amp}, 1080 ${yBase - amp}, 1520 ${yBase}`;
-          return (
-            <path
-              key={idx}
-              d={d}
-              fill="none"
-              stroke="url(#rmdu-gold-wave)"
-              strokeWidth="1"
-              style={{ animationDelay: `${idx * -0.9}s` }}
-            />
-          );
-        })}
-      </svg>
-    </div>
-  );
-}
-
-function renderSplitText(text) {
-  const lines = String(text || 'Upgrade Your\nStatement').split('\n');
-  let charIndex = 0;
-  return lines.map((line, lineIdx) => (
-    <span key={`line-${lineIdx}`} className="intro-line">
-      {Array.from(line).map((ch, idx) => {
-        charIndex += 1;
-        return (
-          <span
-            key={`ch-${lineIdx}-${idx}`}
-            className={`intro-char${ch === ' ' ? ' is-space' : ''}`}
-            style={{ '--char-i': charIndex }}
-          >
-            {ch === ' ' ? '\u00A0' : ch}
-          </span>
-        );
-      })}
-    </span>
-  ));
-}
-
-const INTRO_PILLARS = ['Verified Benchmarks', 'Zero Paid Deals', 'Honest Verdicts'];
-
-export function Preloader({
-  containerRef,
-  logoRef,
-  barRef,
-  tagRef,
-  pillarsRef,
-  skipRef,
-  logoImg,
-  tagline,
-  onSkip,
-}) {
-  const statementText = tagline || 'Upgrade Your\nStatement';
-  return (
-    <div
-      className="preloader"
-      id="preloader"
-      ref={containerRef}
-      onClick={(event) => {
-        if (event.target === containerRef?.current && typeof onSkip === 'function') {
-          onSkip();
-        }
-      }}
-    >
-      <div className="preloader-stage">
-        <img
-          src={logoImg}
-          alt="RMDU"
-          width="500"
-          height="500"
-          className="preloader-logo-img"
-          id="preloader-logo"
-          data-flight="logo"
-          ref={logoRef}
-        />
-        <div className="preloader-bar" id="preloader-bar" ref={barRef}></div>
-        <div
-          className="preloader-tagline preloader-tagline--flight"
-          id="preloader-tagline"
-          data-flight="title"
-          ref={tagRef}
-          aria-label={statementText.replace(/\n/g, ' ')}
-        >
-          {renderSplitText(statementText)}
-        </div>
-        <ul className="preloader-pillars" ref={pillarsRef} aria-hidden="true">
-          {INTRO_PILLARS.map((pillar) => (
-            <li key={pillar} className="preloader-pillar">
-              {pillar}
-            </li>
-          ))}
-        </ul>
-      </div>
-
-      {typeof onSkip === 'function' ? (
-        <button
-          type="button"
-          className="preloader-skip"
-          ref={skipRef}
-          onClick={(event) => {
-            event.stopPropagation();
-            onSkip();
-          }}
-        >
-          Skip intro <span aria-hidden="true">&gt;&gt;</span>
-        </button>
-      ) : null}
+    <div className="preloader" id="preloader" ref={containerRef}>
+      <img
+        src={logoImg}
+        alt="RMDU"
+        width="500"
+        height="500"
+        className="preloader-logo-img"
+        id="preloader-logo"
+        ref={logoRef}
+      />
+      <div className="preloader-bar" id="preloader-bar" ref={barRef}></div>
     </div>
   );
 }
@@ -245,20 +134,7 @@ export function HomeNavbar({
       </button>
 
       {/* Center: Logos */}
-      <div
-        className="nav-center"
-        style={{ cursor: 'pointer' }}
-        onClick={onHome}
-        role="button"
-        tabIndex={0}
-        aria-label="RMDU Mobiles — return to top or replay intro"
-        onKeyDown={(event) => {
-          if (event.key === 'Enter' || event.key === ' ') {
-            event.preventDefault();
-            onHome?.();
-          }
-        }}
-      >
+      <div className="nav-center" style={{ cursor: 'pointer' }} onClick={onHome}>
         <LogoSlicer logoImg={logoImg} logo2Img={logo2Img} containerRef={navLogoImgRef} />
       </div>
 

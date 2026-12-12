@@ -1,4 +1,4 @@
-import React, { Suspense, lazy, useCallback, useEffect, useRef, useState } from 'react';
+import React, { Suspense, lazy, useEffect, useRef, useState } from 'react';
 import gsap from 'gsap';
 import { ScrollTrigger } from 'gsap/ScrollTrigger';
 import { Sparkles } from 'lucide-react';
@@ -9,7 +9,6 @@ import logo2Img from '/media/logo_2_bg_fornav.png';
 import LiveCategories from './sections/LiveCategories';
 import HomeFooter from './home/HomeFooter';
 import {
-  AmbientWaves,
   buildSidebarLinks,
   CustomCursor,
   HomeNavbar,
@@ -30,9 +29,9 @@ import { primeSiteSettings } from '../lib/useSiteSettings';
 
 gsap.registerPlugin(ScrollTrigger);
 
-/* In-memory SPA state: plays full dual-target flight on cold entry or browser
- * reload (`F5`), while instant Back navigation within the same session skips
- * the curtain cleanly at 0 ms. */
+/* In-memory SPA state: plays the RMDU logo preloader flight on cold entry or
+ * browser reload (`F5`), while instant Back navigation within the same
+ * session skips the curtain cleanly at 0 ms. */
 let hasCompletedHomeIntro = false;
 
 export default function Home() {
@@ -40,12 +39,6 @@ export default function Home() {
   const preloaderRef = useRef(null);
   const preloaderLogoRef = useRef(null);
   const preloaderBarRef = useRef(null);
-  const preloaderTagRef = useRef(null);
-  const preloaderPillarsRef = useRef(null);
-  const preloaderSkipRef = useRef(null);
-  const heroSectionRef = useRef(null);
-  const heroTitleRef = useRef(null);
-  const heroAmbientRef = useRef(null);
   const headerRef = useRef(null);
   const navLogoImgRef = useRef(null);
   const cursorDotRef = useRef(null);
@@ -58,11 +51,6 @@ export default function Home() {
   const searchPanelRef = useRef(null);
   const searchInputRef = useRef(null);
   const searchAnimationRef = useRef(null);
-  const bootIntroTLRef = useRef(null);
-  const activeIntroTLRef = useRef(null);
-  const introFlightStartedRef = useRef(false);
-
-  const [replaySeq, setReplaySeq] = useState(0);
 
   const [isMenuOpen, setIsMenuOpen] = useState(false);
   const [isSearchActive, setIsSearchActive] = useState(false);
@@ -87,7 +75,6 @@ export default function Home() {
   const navCopy = siteSettings.nav || {};
   const categories = home?.categories || [];
   const hasHomeData = Boolean(home);
-  const introTagline = heroCopy.title || site.preloader_tagline;
 
   /* Progressively warm every storefront video's WebP poster and seed the
    * Service Worker cache in the background without racing active `<video>` tags. */
@@ -129,218 +116,131 @@ export default function Home() {
     jsonLd: websiteJsonLd(site),
   });
 
-  const finishIntroImmediately = useCallback(() => {
-    if (bootIntroTLRef.current) {
-      bootIntroTLRef.current.kill();
-      bootIntroTLRef.current = null;
-    }
-    if (activeIntroTLRef.current) {
-      activeIntroTLRef.current.kill();
-      activeIntroTLRef.current = null;
-    }
-    hasCompletedHomeIntro = true;
-    introFlightStartedRef.current = true;
-    const preloader = preloaderRef.current;
-    const header = headerRef.current;
-    const heroSection = heroSectionRef.current;
-    const heroTitle = heroTitleRef.current;
-    if (heroSection) heroSection.classList.remove('hero-awaiting-flight');
-    if (heroTitle) gsap.set(heroTitle, { clearProps: 'opacity,visibility,scale,transform' });
-    gsap.set('.hero-bg', { clearProps: 'opacity,scale,transform' });
-    if (preloader) {
-      preloader.style.display = 'none';
-      preloader.style.pointerEvents = 'none';
-      gsap.set(preloader, { clearProps: 'opacity,backgroundColor' });
-    }
-    if (header) {
-      header.classList.add('visible');
-      gsap.set(header, { clearProps: 'opacity,visibility,transform' });
-    }
-    if (sectionDotsRef.current) sectionDotsRef.current.classList.add('visible');
-    gsap.set(
-      [
-        preloaderLogoRef.current,
-        preloaderTagRef.current,
-        preloaderBarRef.current,
-        preloaderPillarsRef.current,
-        preloaderSkipRef.current,
-      ].filter(Boolean),
-      { clearProps: 'all' },
-    );
-    document.dispatchEvent(new CustomEvent('intro-start', { detail: { instant: true } }));
-  }, []);
-
-  const skipIntroSmoothly = useCallback(() => {
-    if (hasCompletedHomeIntro) {
-      finishIntroImmediately();
-      return;
-    }
-    if (bootIntroTLRef.current) {
-      bootIntroTLRef.current.kill();
-      bootIntroTLRef.current = null;
-    }
-    if (activeIntroTLRef.current) {
-      activeIntroTLRef.current.kill();
-      activeIntroTLRef.current = null;
-    }
-    hasCompletedHomeIntro = true;
-    introFlightStartedRef.current = true;
-
-    const preloader = preloaderRef.current;
-    const header = headerRef.current;
-    const heroSection = heroSectionRef.current;
-    const heroTitle = heroTitleRef.current;
-
-    if (heroSection) {
-      gsap.set(
-        ['.hero-subtitle', '.hero-description', '.hero-content .btn-cta', '.hero-content .btn-quiz-hero', '.scroll-indicator'],
-        { opacity: 0, y: 12, visibility: 'visible' },
-      );
-      if (heroTitle) {
-        gsap.set(heroTitle, { opacity: 0, scale: 0.988, visibility: 'visible', force3D: true });
-      }
-      gsap.set('.hero-bg', { scale: 1.03, opacity: 0.55, force3D: true });
-      heroSection.classList.remove('hero-awaiting-flight');
-    }
-
-    const skipTL = gsap.timeline({
-      onComplete: () => {
-        if (preloader) {
-          preloader.style.display = 'none';
-          gsap.set(preloader, { clearProps: 'opacity,backgroundColor' });
-        }
-        gsap.set('.hero-bg', { clearProps: 'opacity,scale' });
-        if (heroTitle) gsap.set(heroTitle, { clearProps: 'opacity,visibility,scale' });
-        if (header) gsap.set(header, { clearProps: 'opacity,visibility,transform' });
-        gsap.set(
-          [
-            preloaderLogoRef.current,
-            preloaderTagRef.current,
-            preloaderBarRef.current,
-            preloaderPillarsRef.current,
-            preloaderSkipRef.current,
-          ].filter(Boolean),
-          { clearProps: 'all' },
-        );
-      },
-    });
-
-    if (preloader) {
-      preloader.style.pointerEvents = 'none';
-      const stageNodes = [
-        preloaderLogoRef.current,
-        preloaderTagRef.current,
-        preloaderBarRef.current,
-        preloaderPillarsRef.current,
-        preloaderSkipRef.current,
-      ].filter(Boolean);
-      skipTL
-        .to(stageNodes, { opacity: 0, y: -12, scale: 0.98, duration: 0.28, ease: 'power2.inOut', force3D: true }, 0)
-        .to(preloader, { opacity: 0, duration: 0.38, ease: 'power3.inOut' }, 0.04);
-    }
-
-    if (heroSection) {
-      skipTL.to('.hero-bg', { scale: 1, opacity: 1, duration: 0.65, ease: 'power3.out', force3D: true }, 0.06);
-      if (heroTitle) {
-        skipTL.to(heroTitle, { opacity: 1, scale: 1, duration: 0.44, ease: 'power3.out', force3D: true }, 0.14);
-      }
-    }
-
-    if (header) {
-      header.classList.add('visible');
-      skipTL.fromTo(
-        header,
-        { autoAlpha: 0, y: -6 },
-        { autoAlpha: 1, y: 0, duration: 0.38, ease: 'power3.out', force3D: true },
-        0.16,
-      );
-    }
-
-    if (sectionDotsRef.current) sectionDotsRef.current.classList.add('visible');
-    skipTL.add(() => {
-      document.dispatchEvent(new CustomEvent('intro-start', { detail: { instant: false } }));
-    }, 0.22);
-  }, [finishIntroImmediately]);
-
   useEffect(() => {
     /* ══════════════════════════════════════════════════════════
-       STAGE 1 & CHROME SETUP: LOGO + SHELL REVEAL, ESC SKIP & AMBIENCE
+       PRELOADER → NAVBAR LOGO TRANSITION
        ══════════════════════════════════════════════════════════ */
     const preloader = preloaderRef.current;
     const preloaderLogo = preloaderLogoRef.current;
     const preloaderBar = preloaderBarRef.current;
     const header = headerRef.current;
-    const heroSection = heroSectionRef.current;
+    const navLogoImg = navLogoImgRef.current;
 
     const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    let introFallbackTimer = null;
+
     if (hasCompletedHomeIntro || reducedMotion) {
-      if (reducedMotion) {
-        finishIntroImmediately();
-      } else {
-        if (heroSection) heroSection.classList.remove('hero-awaiting-flight');
-        if (preloader) {
-          preloader.style.display = 'none';
-          preloader.style.pointerEvents = 'none';
-        }
-        if (header) header.classList.add('visible');
-        if (sectionDotsRef.current) sectionDotsRef.current.classList.add('visible');
+      if (preloader) {
+        preloader.style.display = 'none';
+        preloader.style.pointerEvents = 'none';
+      }
+      if (header) header.classList.add('visible');
+      if (sectionDotsRef.current) sectionDotsRef.current.classList.add('visible');
+      if (hasCompletedHomeIntro && !reducedMotion) {
         queueMicrotask(() =>
           document.dispatchEvent(new CustomEvent('intro-start', { detail: { instant: true } })),
         );
       }
     } else {
-      introFlightStartedRef.current = false;
-      gsap.set(
-        [
-          preloaderLogo,
-          preloaderTagRef.current,
-          preloaderBar,
-          preloaderPillarsRef.current,
-          preloaderSkipRef.current,
-        ].filter(Boolean),
-        { clearProps: 'all' },
-      );
-      if (heroSection) heroSection.classList.add('hero-awaiting-flight');
       if (header) {
-        header.classList.remove('visible');
-        gsap.set(header, { autoAlpha: 0 });
+        introFallbackTimer = setTimeout(() => {
+          header.classList.add('visible');
+        }, 1800);
       }
-      if (preloader) {
-        preloader.style.display = 'flex';
-        preloader.style.pointerEvents = 'auto';
-        preloader.style.opacity = '1';
-        preloader.style.backgroundColor = 'var(--bg-primary)';
-      }
-      if (preloaderLogo && preloaderBar) {
-        const bootTL = gsap.timeline();
-        bootIntroTLRef.current = bootTL;
-        bootTL
+
+      if (preloader && preloaderLogo && navLogoImg && header) {
+        const heroRevealTargets = [
+          '.hero-subtitle',
+          '.hero-title',
+          '.hero-description',
+          '.hero-content .btn-cta',
+          '.hero-content .btn-quiz-hero',
+          '.scroll-indicator',
+        ];
+        gsap.set(heroRevealTargets, { opacity: 0 });
+        const introTL = gsap.timeline();
+
+        introTL
           .fromTo(
             preloaderLogo,
-            { scale: 0.9, y: 6, opacity: 0, force3D: true },
-            { scale: 1, y: 0, opacity: 1, duration: 0.52, ease: 'power3.out', force3D: true },
+            { scale: 0.78, opacity: 0 },
+            { scale: 1, opacity: 1, duration: 0.45, ease: 'power3.out' },
           )
-          .fromTo(
-            preloaderBar,
-            { scaleX: 0, opacity: 0 },
-            { scaleX: 1, opacity: 1, duration: 0.38, ease: 'power2.out' },
-            '-=0.3',
-          );
+          .to({}, { duration: 0.25 });
+
+        introTL.add(() => {
+          header.style.visibility = 'hidden';
+          header.style.opacity = '1';
+          const navRect = navLogoImg.getBoundingClientRect();
+          header.style.opacity = '0';
+          header.style.visibility = '';
+
+          const preloaderRect = preloaderLogo.getBoundingClientRect();
+          const deltaX =
+            navRect.left + navRect.width / 2 - (preloaderRect.left + preloaderRect.width / 2);
+          const deltaY =
+            navRect.top + navRect.height / 2 - (preloaderRect.top + preloaderRect.height / 2);
+          const targetScale =
+            preloaderRect.height > 0 ? navRect.height / preloaderRect.height : 1;
+
+          const flyTL = gsap.timeline();
+
+          flyTL
+            .to(preloaderBar, {
+              opacity: 0,
+              y: -10,
+              duration: 0.26,
+              ease: 'power2.in',
+            })
+            .to(
+              preloaderLogo,
+              {
+                x: deltaX,
+                y: deltaY,
+                scale: targetScale,
+                duration: 0.72,
+                ease: 'power3.inOut',
+              },
+              '-=0.08',
+            )
+            .to(
+              preloader,
+              {
+                backgroundColor: 'transparent',
+                duration: 0.42,
+                ease: 'power2.out',
+              },
+              '-=0.38',
+            )
+            .to(
+              preloaderLogo,
+              {
+                opacity: 0,
+                duration: 0.22,
+                ease: 'power2.out',
+              },
+              '-=0.22',
+            )
+            .add(() => {
+              hasCompletedHomeIntro = true;
+              header.classList.add('visible');
+              preloader.style.pointerEvents = 'none';
+              if (sectionDotsRef.current) {
+                sectionDotsRef.current.classList.add('visible');
+              }
+            })
+            .fromTo(header, { opacity: 0 }, { opacity: 1, duration: 0.45, ease: 'power2.out' }, '-=0.28')
+            .add(() => {
+              preloader.style.display = 'none';
+              document.dispatchEvent(new CustomEvent('intro-start', { detail: { instant: false } }));
+            });
+        });
+      } else if (header) {
+        hasCompletedHomeIntro = true;
+        header.classList.add('visible');
+        if (sectionDotsRef.current) sectionDotsRef.current.classList.add('visible');
       }
     }
-
-    const onIntroEsc = (event) => {
-      if (event.key === 'Escape' && !hasCompletedHomeIntro) {
-        skipIntroSmoothly();
-      }
-    };
-    document.addEventListener('keydown', onIntroEsc);
-
-    const watchdogTimer = hasCompletedHomeIntro || reducedMotion
-      ? null
-      : setTimeout(() => {
-          if (!hasCompletedHomeIntro) finishIntroImmediately();
-        }, 5500);
 
     /* ── Custom Cursor — RR Style with ring ── */
     const cursorDot = cursorDotRef.current;
@@ -463,69 +363,34 @@ export default function Home() {
     setTimeout(setActiveDotFromViewport, 0);
     window.addEventListener('resize', setActiveDotFromViewport);
 
-    /* ── Subtle Ambient Wireframe Parallax on Desktop Pointer ── */
-    let ambientCleanup;
-    if (window.matchMedia('(pointer: fine)').matches && !reducedMotion) {
-      let rafAmbient = null;
-      let ax = 0;
-      let ay = 0;
-      const onAmbientMove = (event) => {
-        ax = (event.clientX / window.innerWidth - 0.5) * 18;
-        ay = (event.clientY / window.innerHeight - 0.5) * 12;
-        if (rafAmbient !== null) return;
-        rafAmbient = requestAnimationFrame(() => {
-          rafAmbient = null;
-          if (heroAmbientRef.current) {
-            heroAmbientRef.current.style.setProperty('--drift-x', `${ax.toFixed(1)}px`);
-            heroAmbientRef.current.style.setProperty('--drift-y', `${ay.toFixed(1)}px`);
-          }
-        });
-      };
-      window.addEventListener('mousemove', onAmbientMove, { passive: true });
-      ambientCleanup = () => {
-        window.removeEventListener('mousemove', onAmbientMove);
-        if (rafAmbient !== null) cancelAnimationFrame(rafAmbient);
-      };
-    }
-
-    /* ── Hero Intro Animations — crisp reveal around landed FLIP title ── */
+    /* ── Hero Intro Animations — crisp entrance without slow lag ── */
     let introPlayed = false;
     const playIntro = (event) => {
       if (introPlayed) return;
       introPlayed = true;
-      const instant = Boolean(event?.detail?.instant);
-      if (instant) {
-        gsap.set(['.hero-subtitle', '.hero-title', '.hero-description', '.hero-content .hero-actions', '.scroll-indicator'], {
-          clearProps: 'opacity,visibility,transform,clipPath',
-        });
+      if (event?.detail?.instant) {
+        gsap.set(
+          [
+            '.hero-subtitle',
+            '.hero-title',
+            '.hero-description',
+            '.hero-content .btn-cta',
+            '.hero-content .btn-quiz-hero',
+            '.scroll-indicator',
+          ],
+          { clearProps: 'opacity,transform' },
+        );
         return;
       }
       const tl = gsap.timeline();
-      tl.fromTo(
-        '.hero-subtitle',
-        { y: 12, opacity: 0, clipPath: 'inset(0 0 100% 0)', force3D: true },
-        { y: 0, opacity: 1, clipPath: 'inset(0 0 0% 0)', duration: 0.58, ease: 'power3.out', force3D: true, clearProps: 'clipPath,transform' },
-      )
-        .fromTo(
-          '.hero-description',
-          { y: 12, opacity: 0, force3D: true },
-          { y: 0, opacity: 1, duration: 0.56, ease: 'power3.out', force3D: true, clearProps: 'transform' },
-          '-=0.38',
-        )
-        .fromTo(
-          '.hero-content .btn-cta, .hero-content .btn-quiz-hero',
-          { y: 12, opacity: 0, force3D: true },
-          { y: 0, opacity: 1, duration: 0.52, stagger: 0.08, ease: 'power3.out', force3D: true, clearProps: 'transform' },
-          '-=0.36',
-        )
-        .fromTo(
-          '.scroll-indicator',
-          { opacity: 0, y: 8 },
-          { opacity: 1, y: 0, duration: 0.48, ease: 'power2.out', clearProps: 'transform' },
-          '-=0.3',
-        );
+      tl.fromTo('.hero-subtitle', { y: 18, opacity: 0 }, { y: 0, opacity: 1, duration: 0.72, ease: 'power3.out' })
+        .fromTo('.hero-title', { y: 26, opacity: 0 }, { y: 0, opacity: 1, duration: 0.85, ease: 'power3.out' }, '-=0.55')
+        .fromTo('.hero-description', { y: 16, opacity: 0 }, { y: 0, opacity: 1, duration: 0.72, ease: 'power3.out' }, '-=0.55')
+        .fromTo('.hero-content .btn-cta, .hero-content .hero-actions', { y: 16, opacity: 0 }, { y: 0, opacity: 1, duration: 0.72, ease: 'power3.out' }, '-=0.52')
+        .fromTo('.scroll-indicator', { opacity: 0, y: 8 }, { opacity: 1, y: 0, duration: 0.6, ease: 'power2.out' }, '-=0.4');
     };
     document.addEventListener('intro-start', playIntro);
+    const fallbackTimer = setTimeout(playIntro, 2200);
 
     /* ── Parallax Backgrounds (GPU-composited for silky video looping) ── */
     document.querySelectorAll('.hero-bg, .section-bg').forEach((bg) => {
@@ -544,240 +409,15 @@ export default function Home() {
 
     /* ── Cleanup ── */
     return () => {
-      if (watchdogTimer) clearTimeout(watchdogTimer);
-      if (!hasCompletedHomeIntro && bootIntroTLRef.current) {
-        bootIntroTLRef.current.kill();
-        bootIntroTLRef.current = null;
-      }
-      document.removeEventListener('keydown', onIntroEsc);
+      if (introFallbackTimer) clearTimeout(introFallbackTimer);
       document.removeEventListener('intro-start', playIntro);
+      clearTimeout(fallbackTimer);
       window.removeEventListener('scroll', onScroll);
       window.removeEventListener('resize', setActiveDotFromViewport);
-      if (ambientCleanup) ambientCleanup();
       if (window.__rmduCursorCleanup) window.__rmduCursorCleanup();
       ScrollTrigger.getAll().forEach((t) => t.kill());
     };
-  }, [replaySeq, finishIntroImmediately, skipIntroSmoothly]);
-
-  /* ── Stage 2 Synchronized FLIP Flight (Logo -> Navbar & Statement -> Hero Title) ── */
-  useEffect(() => {
-    if (hasCompletedHomeIntro || introFlightStartedRef.current || !hasHomeData || !introTagline) {
-      return undefined;
-    }
-    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
-      finishIntroImmediately();
-      return undefined;
-    }
-
-    const preloader = preloaderRef.current;
-    const preloaderLogo = preloaderLogoRef.current;
-    const preloaderBar = preloaderBarRef.current;
-    const preloaderTag = preloaderTagRef.current;
-    const preloaderPillars = preloaderPillarsRef.current;
-    const preloaderSkip = preloaderSkipRef.current;
-    const heroSection = heroSectionRef.current;
-    const heroTitle = heroTitleRef.current;
-    const header = headerRef.current;
-    const navLogoImg = navLogoImgRef.current;
-
-    if (!preloader || !preloaderLogo || !preloaderTag || !header || !navLogoImg || !heroTitle) {
-      finishIntroImmediately();
-      return undefined;
-    }
-
-    introFlightStartedRef.current = true;
-    const chars = preloaderTag.querySelectorAll('.intro-char');
-    const pillars = preloaderPillars ? preloaderPillars.querySelectorAll('.preloader-pillar') : [];
-
-    const stageTL = gsap.timeline();
-    activeIntroTLRef.current = stageTL;
-
-    stageTL
-      .to(preloaderTag, { opacity: 1, y: 0, duration: 0.01 })
-      .fromTo(
-        chars,
-        { yPercent: 38, opacity: 0, clipPath: 'inset(0 0 100% 0)', force3D: true },
-        {
-          yPercent: 0,
-          opacity: 1,
-          clipPath: 'inset(0 0 0% 0)',
-          duration: 0.48,
-          stagger: 0.012,
-          ease: 'power3.out',
-          force3D: true,
-        },
-        0.1,
-      );
-
-    if (pillars.length) {
-      stageTL.fromTo(
-        pillars,
-        { y: 6, opacity: 0, force3D: true },
-        { y: 0, opacity: 1, duration: 0.34, stagger: 0.055, ease: 'power2.out', force3D: true },
-        '-=0.22',
-      );
-    }
-
-    if (preloaderSkip) {
-      stageTL.fromTo(
-        preloaderSkip,
-        { opacity: 0, y: 4 },
-        { opacity: 0.86, y: 0, duration: 0.24, ease: 'power2.out' },
-        '-=0.24',
-      );
-    }
-
-    stageTL.to({}, { duration: 0.22 });
-
-    const launchFlight = () => {
-      if (hasCompletedHomeIntro) return;
-      if (bootIntroTLRef.current) {
-        bootIntroTLRef.current.kill();
-        bootIntroTLRef.current = null;
-      }
-      gsap.set(preloaderLogo, { scale: 1, y: 0, opacity: 1, force3D: true });
-
-      header.style.visibility = 'hidden';
-      header.style.opacity = '1';
-      const navLogoRect = navLogoImg.getBoundingClientRect();
-      gsap.set(header, { autoAlpha: 0, y: -6 });
-
-      const preLogoRect = preloaderLogo.getBoundingClientRect();
-      const heroTitleRect = heroTitle.getBoundingClientRect();
-      const preTitleRect = preloaderTag.getBoundingClientRect();
-
-      const logoDX =
-        navLogoRect.left + navLogoRect.width / 2 - (preLogoRect.left + preLogoRect.width / 2);
-      const logoDY =
-        navLogoRect.top + navLogoRect.height / 2 - (preLogoRect.top + preLogoRect.height / 2);
-      const logoScale = preLogoRect.height > 0 ? navLogoRect.height / preLogoRect.height : 1;
-
-      const hasHeroRect = heroTitleRect.width > 0 && preTitleRect.height > 0;
-      const titleDX = hasHeroRect
-        ? heroTitleRect.left + heroTitleRect.width / 2 - (preTitleRect.left + preTitleRect.width / 2)
-        : 0;
-      const titleDY = hasHeroRect
-        ? heroTitleRect.top + heroTitleRect.height / 2 - (preTitleRect.top + preTitleRect.height / 2)
-        : 0;
-      /* Both nodes share one font, weight, line-height and line breaks, so vertical
-       * cap-height ratio aligns them seamlessly without kerning-width drift. */
-      const titleScale = hasHeroRect
-        ? Math.min(heroTitleRect.height / preTitleRect.height, (heroTitleRect.width / preTitleRect.width) * 1.04)
-        : 1;
-
-      /* Pre-hide every hero element before removing `hero-awaiting-flight` so
-       * nothing pops in prior to the synchronized landing handoff. */
-      gsap.set(
-        ['.hero-subtitle', '.hero-description', '.hero-content .btn-cta', '.hero-content .btn-quiz-hero', '.scroll-indicator'],
-        { opacity: 0, y: 12, visibility: 'visible' },
-      );
-      gsap.set(heroTitle, { opacity: 0, scale: 1, visibility: 'visible', force3D: true });
-      gsap.set('.hero-bg', { scale: 1.045, opacity: 0.35, force3D: true });
-      if (heroSection) heroSection.classList.remove('hero-awaiting-flight');
-
-      const flyTL = gsap.timeline();
-      activeIntroTLRef.current = flyTL;
-
-      flyTL
-        .to(
-          [preloaderBar, preloaderPillars, preloaderSkip].filter(Boolean),
-          { opacity: 0, y: -8, duration: 0.28, stagger: 0.02, ease: 'power2.inOut', force3D: true },
-          0,
-        )
-        .to(
-          preloaderLogo,
-          { x: logoDX, y: logoDY, scale: logoScale, duration: 1.04, ease: 'power4.inOut', force3D: true },
-          0.02,
-        )
-        .to(
-          preloaderTag,
-          { x: titleDX, y: titleDY, scale: titleScale, duration: 1.04, ease: 'power4.inOut', force3D: true },
-          0.02,
-        )
-        .to(
-          '.hero-bg',
-          { scale: 1, opacity: 1, duration: 1.14, ease: 'power3.out', force3D: true },
-          0.06,
-        )
-        .to(
-          preloader,
-          { backgroundColor: 'rgba(0, 0, 0, 0)', duration: 0.86, ease: 'power2.inOut' },
-          0.08,
-        )
-        .add(() => {
-          header.classList.add('visible');
-          if (sectionDotsRef.current) sectionDotsRef.current.classList.add('visible');
-          hasCompletedHomeIntro = true;
-        }, 0.82)
-        .to(
-          header,
-          { autoAlpha: 1, y: 0, duration: 0.36, ease: 'power3.out', force3D: true },
-          0.82,
-        )
-        .to(
-          heroTitle,
-          { opacity: 1, duration: 0.24, ease: 'power2.inOut', force3D: true },
-          0.86,
-        )
-        .to(
-          [preloaderLogo, preloaderTag],
-          { opacity: 0, duration: 0.22, ease: 'power2.inOut', force3D: true },
-          0.86,
-        )
-        .add(() => {
-          document.dispatchEvent(new CustomEvent('intro-start', { detail: { instant: false } }));
-        }, 0.9)
-        .add(() => {
-          preloader.style.display = 'none';
-          preloader.style.pointerEvents = 'none';
-          gsap.set(preloader, { clearProps: 'opacity,backgroundColor' });
-          gsap.set('.hero-bg', { clearProps: 'opacity,scale' });
-          gsap.set(heroTitle, { clearProps: 'opacity,visibility,scale' });
-          gsap.set(header, { clearProps: 'opacity,visibility,transform' });
-          gsap.set(
-            [preloaderLogo, preloaderTag, preloaderBar, preloaderPillars, preloaderSkip].filter(Boolean),
-            { clearProps: 'all' },
-          );
-          activeIntroTLRef.current = null;
-        }, 1.2);
-    };
-
-    let cancelled = false;
-    let fontCap = null;
-    stageTL.add(() => {
-      const fontsReady = document.fonts?.ready;
-      if (!fontsReady || typeof fontsReady.then !== 'function') {
-        if (!cancelled) launchFlight();
-        return;
-      }
-      let launched = false;
-      const runOnce = () => {
-        if (launched || cancelled) return;
-        launched = true;
-        launchFlight();
-      };
-      fontCap = setTimeout(runOnce, 180);
-      fontsReady.then(() => {
-        if (fontCap) clearTimeout(fontCap);
-        runOnce();
-      }).catch(() => {
-        if (fontCap) clearTimeout(fontCap);
-        runOnce();
-      });
-    });
-
-    return () => {
-      cancelled = true;
-      if (fontCap) clearTimeout(fontCap);
-      if (!hasCompletedHomeIntro) {
-        if (activeIntroTLRef.current) {
-          activeIntroTLRef.current.kill();
-          activeIntroTLRef.current = null;
-        }
-        introFlightStartedRef.current = false;
-      }
-    };
-  }, [hasHomeData, replaySeq, introTagline, finishIntroImmediately]);
+  }, []);
 
   /* ── Scroll Reveals & Footer Curtain Animation ──
    * Re-runs once async `site_settings` finishes loading so dynamically mounted
@@ -1028,14 +668,8 @@ export default function Home() {
 
   /* ── Handlers ── */
   const scrollToHero = () => {
-    if (window.scrollY > 40) {
-      const section = document.getElementById('hero');
-      if (section) section.scrollIntoView({ behavior: 'smooth' });
-      return;
-    }
-    hasCompletedHomeIntro = false;
-    introFlightStartedRef.current = false;
-    setReplaySeq((value) => value + 1);
+    const section = document.getElementById('hero');
+    if (section) section.scrollIntoView({ behavior: 'smooth' });
   };
 
   /* Navigation is derived from the live categories + search catalog so the
@@ -1059,12 +693,7 @@ export default function Home() {
         containerRef={preloaderRef}
         logoRef={preloaderLogoRef}
         barRef={preloaderBarRef}
-        tagRef={preloaderTagRef}
-        pillarsRef={preloaderPillarsRef}
-        skipRef={preloaderSkipRef}
         logoImg={logoImg}
-        tagline={introTagline}
-        onSkip={skipIntroSmoothly}
       />
 
       <CustomCursor dotRef={cursorDotRef} ringRef={cursorRingRef} />
@@ -1101,16 +730,15 @@ export default function Home() {
       <main id="main-content" className="main-content">
 
         {/* ─── SECTION 1: HERO ─── */}
-        <section className="section hero-section hero-awaiting-flight" id="hero" ref={heroSectionRef}>
+        <section className="section hero-section" id="hero">
           <div className="hero-bg">
             <LazyVideo src={media.hero} className="section-video" priority continuous />
           </div>
-          <AmbientWaves className="hero-ambient" svgRef={heroAmbientRef} />
           <div className="section-overlay hero-gradient"></div>
 
           <div className="hero-content">
             <p className="hero-subtitle">{heroCopy.eyebrow}</p>
-            <h1 className="hero-title hero-title--live" ref={heroTitleRef}>{heroCopy.title}</h1>
+            <h1 className="hero-title hero-title--live">{heroCopy.title}</h1>
             <p className="hero-description">{heroCopy.subtitle}</p>
             <div className="hero-actions">
               {heroCopy.primary_cta?.label ? (

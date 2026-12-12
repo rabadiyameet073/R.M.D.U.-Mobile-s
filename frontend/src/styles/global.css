@@ -161,7 +161,7 @@ video {
   background-size: 256px;
 }
 
-/* ── Preloader & Multi-Stage Flight Intro ────────────────── */
+/* ── Preloader ─────────────────────────────────────────── */
 .preloader {
   position: fixed;
   inset: 0;
@@ -171,70 +171,16 @@ video {
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  overflow: hidden;
-  padding: 24px;
-}
-
-.hero-ambient {
-  position: absolute;
-  inset: 0;
-  z-index: 1;
-  pointer-events: none;
-  overflow: hidden;
-  opacity: 0.55;
-  transform: translate3d(var(--drift-x, 0px), var(--drift-y, 0px), 0);
-  transition: transform 0.35s cubic-bezier(0.22, 1, 0.36, 1);
-  will-change: transform;
-}
-
-.hero-ambient svg {
-  width: 112%;
-  height: 112%;
-  margin-left: -6%;
-  margin-top: -6%;
-  display: block;
-}
-
-.hero-ambient path {
-  animation: rmdu-wave-drift 16s ease-in-out infinite alternate;
-  transform-box: fill-box;
-  transform-origin: center;
-}
-
-@keyframes rmdu-wave-drift {
-  0% {
-    transform: translate3d(-12px, -4px, 0) scaleY(0.98);
-    opacity: 0.55;
-  }
-  50% {
-    transform: translate3d(8px, 6px, 0) scaleY(1.03);
-    opacity: 0.95;
-  }
-  100% {
-    transform: translate3d(14px, -6px, 0) scaleY(0.99);
-    opacity: 0.65;
-  }
-}
-
-.preloader-stage {
-  position: relative;
-  z-index: 2;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 1.35rem;
-  max-width: min(92vw, 760px);
+  gap: 1.5rem;
 }
 
 .preloader-logo-img {
   width: auto;
   height: auto;
-  max-width: clamp(112px, 18vw, 184px);
+  max-width: clamp(120px, 20vw, 200px);
   object-fit: contain;
   filter: brightness(1.08);
   will-change: transform, opacity;
-  transform-origin: center center;
 }
 
 .preloader-bar {
@@ -244,7 +190,6 @@ video {
   border-radius: 0;
   overflow: hidden;
   position: relative;
-  transform-origin: center;
 }
 
 .preloader-bar::after {
@@ -255,7 +200,7 @@ video {
   width: 100%;
   height: 100%;
   background: var(--accent);
-  animation: preloader-slide 1.5s ease-in-out infinite;
+  animation: preloader-slide 1.6s ease-in-out infinite;
 }
 
 @keyframes preloader-slide {
@@ -270,103 +215,6 @@ video {
   100% {
     left: 100%;
   }
-}
-
-.preloader-tagline {
-  font-family: var(--ff-heading);
-  font-size: clamp(1.3rem, 3.1vw, 2.35rem);
-  font-weight: 300;
-  line-height: 1.05;
-  letter-spacing: 0.12em;
-  text-transform: uppercase;
-  font-kerning: normal;
-  color: var(--text-primary);
-  text-align: center;
-  white-space: pre-line;
-  will-change: transform, opacity;
-  transform-origin: center center;
-  margin: 0;
-}
-
-.intro-line {
-  display: block;
-}
-
-.intro-char {
-  display: inline-block;
-  opacity: 0;
-  clip-path: inset(0 0 100% 0);
-  will-change: transform, opacity, clip-path;
-}
-
-.intro-char.is-space {
-  width: 0.26em;
-}
-
-.preloader-pillars {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: center;
-  gap: 0.75rem 1.65rem;
-  list-style: none;
-  margin: 0.25rem 0 0;
-  padding: 0;
-}
-
-.preloader-pillar {
-  font-family: var(--ff-body);
-  font-size: 0.75rem;
-  letter-spacing: 0.16em;
-  text-transform: uppercase;
-  color: rgba(201, 169, 110, 0.88);
-  position: relative;
-  opacity: 0;
-}
-
-.preloader-pillar:not(:first-child)::before {
-  content: '';
-  position: absolute;
-  left: -0.9rem;
-  top: 50%;
-  width: 3px;
-  height: 3px;
-  transform: translateY(-50%) rotate(45deg);
-  background: rgba(201, 169, 110, 0.48);
-}
-
-.preloader-skip {
-  position: fixed;
-  right: 24px;
-  bottom: 20px;
-  z-index: 3;
-  font-family: var(--ff-body);
-  font-size: 0.75rem;
-  letter-spacing: 0.24em;
-  text-transform: uppercase;
-  color: rgba(255, 255, 255, 0.68);
-  background: rgba(10, 10, 12, 0.6);
-  border: 1px solid rgba(255, 255, 255, 0.16);
-  padding: 0.48rem 0.9rem;
-  border-radius: 0;
-  cursor: pointer;
-  opacity: 0;
-  transition: color 0.25s ease, border-color 0.25s ease, background-color 0.25s ease;
-}
-
-.preloader-skip:hover {
-  color: #ffffff;
-  border-color: var(--accent);
-  background: rgba(201, 169, 110, 0.12);
-}
-
-.hero-awaiting-flight .hero-subtitle,
-.hero-awaiting-flight .hero-title,
-.hero-awaiting-flight .hero-description,
-.hero-awaiting-flight .hero-actions,
-.hero-awaiting-flight .scroll-indicator {
-  visibility: hidden;
-  opacity: 0;
 }
 
 /* ── Custom Cursor — Premium RR Style ─────────── */
@@ -1564,13 +1412,11 @@ body[data-page='home'] .rrmc-carousel-nav-item button {
   font-weight: 300;
 }
 
-/* The hero keeps the original Gill Sans. The intro headline flies into the hero
-   title, so the two must share one font and one letter spacing. */
+/* The hero keeps the original Gill Sans. */
 .hero-subtitle,
 .hero-title,
 .hero-description,
-.scroll-indicator span,
-.preloader-tagline {
+.scroll-indicator span {
   font-family: var(--ff-classic);
 }
 
@@ -1579,10 +1425,8 @@ body[data-page='home'] .rrmc-carousel-nav-item button {
   line-height: 1.7;
 }
 
-/* CTA Buttons — Champagne Gold Default Architecture + Periodic Glint */
+/* CTA Buttons — Champagne Gold Default Architecture */
 .btn-cta {
-  position: relative;
-  overflow: hidden;
   display: inline-flex;
   align-items: center;
   gap: 0.75rem;
@@ -1600,26 +1444,6 @@ body[data-page='home'] .rrmc-carousel-nav-item button {
   opacity: 1;
   text-decoration: none;
   cursor: pointer;
-}
-
-.btn-cta::after {
-  content: '';
-  position: absolute;
-  inset: -40% auto -40% -60%;
-  width: 38%;
-  background: linear-gradient(110deg, transparent 0%, rgba(255, 255, 255, 0.42) 50%, transparent 100%);
-  transform: skewX(-20deg) translateX(-140%);
-  animation: rmdu-cta-sheen 9s ease-in-out infinite;
-  pointer-events: none;
-}
-
-@keyframes rmdu-cta-sheen {
-  0%, 78% {
-    transform: skewX(-20deg) translateX(-140%);
-  }
-  94%, 100% {
-    transform: skewX(-20deg) translateX(480%);
-  }
 }
 
 .btn-cta:hover {
@@ -2542,20 +2366,6 @@ body[data-page='home'] .rrmc-carousel-nav-item button {
 
   .preloader {
     display: none !important;
-  }
-
-  .intro-char {
-    opacity: 1 !important;
-    clip-path: none !important;
-  }
-
-  .hero-awaiting-flight .hero-subtitle,
-  .hero-awaiting-flight .hero-title,
-  .hero-awaiting-flight .hero-description,
-  .hero-awaiting-flight .hero-actions,
-  .hero-awaiting-flight .scroll-indicator {
-    visibility: visible !important;
-    opacity: 1 !important;
   }
 
   .reveal,
