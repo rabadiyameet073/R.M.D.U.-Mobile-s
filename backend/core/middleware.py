@@ -84,7 +84,7 @@ def cache_policy(
         return "no-store"
     if any(_matches_prefix(path, prefix) for prefix in _PRIVATE_PREFIXES):
         return "private, no-store"
-    if _matches_prefix(path, "/health"):
+    if _matches_prefix(path, "/health") or _matches_prefix(path, f"{settings.api_prefix}/health"):
         return "no-store"
     if any(_matches_prefix(path, prefix) for prefix in _PUBLIC_CACHE_PREFIXES):
         if authenticated:

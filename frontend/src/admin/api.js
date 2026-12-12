@@ -16,14 +16,10 @@
  * unapplied SQL file.
  */
 
-const DEFAULT_BASE = 'http://127.0.0.1:8000/api/v1';
+const DEFAULT_BASE = import.meta.env.PROD ? '/api/v1' : 'http://127.0.0.1:8000/api/v1';
 const TOKEN_STORAGE = 'rmdu.admin.token';
 const OPERATOR_STORAGE = 'rmdu.admin.operator';
 const KEY_STORAGE = 'rmdu.admin.key';
-
-if (import.meta.env.PROD && !import.meta.env.VITE_API_BASE_URL) {
-  console.error('[RMDU Admin API] VITE_API_BASE_URL was not set at build time; admin API calls will fail.');
-}
 
 export const API_BASE = (import.meta.env.VITE_API_BASE_URL || DEFAULT_BASE).replace(/\/+$/, '');
 

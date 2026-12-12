@@ -134,3 +134,5 @@ def test_cache_policy_caches_public_reads_and_never_private_or_errors():
     assert cache_policy("/api/v1/ai/advisor/chat", method="POST", status_code=200) == "private, no-store"
     assert cache_policy("/api/v1/retail/cards/abc", method="GET", status_code=200) == "no-store"
     assert cache_policy("/health", method="GET", status_code=200) == "no-store"
+    assert cache_policy("/api/v1/health", method="GET", status_code=200) == "no-store"
+    assert cache_policy("/api/v1/health/ready", method="GET", status_code=200) == "no-store"

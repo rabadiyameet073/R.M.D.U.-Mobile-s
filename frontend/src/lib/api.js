@@ -11,13 +11,7 @@
 
 import { getAccessToken } from './supabaseClient';
 
-const DEFAULT_BASE = 'http://127.0.0.1:8000/api/v1';
-
-if (import.meta.env.PROD && !import.meta.env.VITE_API_BASE_URL) {
-  // A production build without this variable would call the visitor's own
-  // machine. Say so loudly in the console instead of failing silently.
-  console.error('[RMDU API] VITE_API_BASE_URL was not set at build time; API calls will fail.');
-}
+const DEFAULT_BASE = import.meta.env.PROD ? '/api/v1' : 'http://127.0.0.1:8000/api/v1';
 
 export const API_BASE = (import.meta.env.VITE_API_BASE_URL || DEFAULT_BASE).replace(/\/+$/, '');
 

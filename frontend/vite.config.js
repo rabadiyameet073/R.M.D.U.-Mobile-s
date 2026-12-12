@@ -45,12 +45,20 @@ function cacheHeaders(rules) {
  * `crossorigin`: <img> requests use the credentialed pool, not the CORS one.
  */
 function photoServerPreconnect(mode) {
-  const url = loadEnv(mode, process.cwd(), 'VITE_').VITE_SUPABASE_URL
+  const raw = (loadEnv(mode, process.cwd(), 'VITE_').VITE_SUPABASE_URL || '').trim()
+  let origin = ''
+  if (raw) {
+    try {
+      origin = new URL(raw).origin
+    } catch {
+      origin = ''
+    }
+  }
   return {
     name: 'rmdu-photo-server-preconnect',
     transformIndexHtml: () =>
-      url
-        ? [{ tag: 'link', attrs: { rel: 'preconnect', href: new URL(url).origin }, injectTo: 'head-prepend' }]
+      origin
+        ? [{ tag: 'link', attrs: { rel: 'preconnect', href: origin }, injectTo: 'head-prepend' }]
         : [],
   }
 }

@@ -222,6 +222,15 @@ class OriginGuardMiddleware:
         self.app = app
         self._allowed = set(settings.cors_origins_list)
 
+    @staticmethod
+    def _is_same_origin(scope: dict, origin: str) -> bool:
+        host = (_header(scope, b"host") or "").strip().lower()
+        if not host:
+            return False
+        proto_header = (_header(scope, b"x-forwarded-proto") or "").split(",")[0].strip().lower()
+        scheme = proto_header if proto_header in ("http", "https") else (scope.get("scheme") or "http").lower()
+        return origin.strip().lower() == f"{scheme}://{host}"
+
     async def __call__(self, scope, receive, send) -> None:
         if (
             scope["type"] != "http"
@@ -237,7 +246,7 @@ class OriginGuardMiddleware:
             await self.app(scope, receive, send)
             return
 
-        if origin in self._allowed:
+        if origin in self._allowed or self._is_same_origin(scope, origin):
             await self.app(scope, receive, send)
             return
 

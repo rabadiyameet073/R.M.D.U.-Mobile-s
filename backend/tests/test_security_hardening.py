@@ -173,3 +173,43 @@ def test_vercel_entrypoint_exports_fastapi_app():
     from main import app as main_app
 
     assert vercel_app is main_app
+
+
+async def test_origin_guard_allows_same_origin_and_blocks_cross_origin(monkeypatch):
+    from core.security import OriginGuardMiddleware
+
+    called = []
+
+    async def ok_app(scope, receive, send):
+        called.append(scope["path"])
+        await send({"type": "http.response.start", "status": 200, "headers": []})
+        await send({"type": "http.response.body", "body": b"ok"})
+
+    monkeypatch.setattr(settings, "cors_origins", "https://rmdu-mobiles.vercel.app")
+    guard = OriginGuardMiddleware(ok_app)
+
+    async def run(headers):
+        sent = []
+
+        async def send(msg):
+            sent.append(msg)
+
+        scope = {"type": "http", "method": "POST", "path": "/api/v1/recommendations", "scheme": "https", "headers": headers}
+        await guard(scope, lambda: None, send)
+        return sent
+
+    # Same-origin request on a Vercel preview domain passes without CORS list match.
+    preview_sent = await run([
+        (b"host", b"rmdu-mobiles-git-feature.vercel.app"),
+        (b"x-forwarded-proto", b"https"),
+        (b"origin", b"https://rmdu-mobiles-git-feature.vercel.app"),
+    ])
+    assert preview_sent[0]["status"] == 200
+
+    # Cross-origin request from an untrusted site is rejected with 403.
+    blocked_sent = await run([
+        (b"host", b"rmdu-mobiles.vercel.app"),
+        (b"x-forwarded-proto", b"https"),
+        (b"origin", b"https://evil.example.com"),
+    ])
+    assert blocked_sent[0]["status"] == 403
