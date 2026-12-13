@@ -18,8 +18,8 @@ No per-feature, per-screen, or experimental offshoot branches are created unless
 4. **Conflict Resolution Discipline**:
    - Never leave or commit merge conflict markers (`<<<<<<<`, `=======`, `>>>>>>>`).
    - If conflicts arise, resolve them deliberately, re-run all verification gates, and commit the resolution using exact paths per Rule 01.
-5. **Human Release Authority**:
-   - Remote pushes are performed exclusively by the human engineer (Rule 03).
+5. **Verified Release Discipline**:
+   - Remote pushes happen on `main` only after verification gates pass cleanly.
 
 ---
 

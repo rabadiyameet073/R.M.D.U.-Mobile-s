@@ -62,14 +62,13 @@ Validation checklists, automated audit scripts, and AI agent operating directive
 ### 5. [`state of agent/`](file:///d:/rmdu%20mobiles/instruction/state%20of%20agent/)
 The live resume-from-anywhere workspace state for AI agents and developers.
 - **[AGENTS.md](file:///d:/rmdu%20mobiles/instruction/state%20of%20agent/AGENTS.md)**: Master entrypoint defining the Rules vs Skills separation, self-containment law, and session continuity contracts for RMDU Mobiles.
-- **[TRACKER_GUIDE.md](file:///d:/rmdu%20mobiles/instruction/state%20of%20agent/TRACKER_GUIDE.md)**: Operational guide for `tasks.json`, status flows, push accounting (human-only remote pushes), and task completion.
+- **[TRACKER_GUIDE.md](file:///d:/rmdu%20mobiles/instruction/state%20of%20agent/TRACKER_GUIDE.md)**: Operational guide for `tasks.json`, status flows, push accounting, and task completion.
 - **[pending-component-work.md](file:///d:/rmdu%20mobiles/instruction/state%20of%20agent/pending-component-work.md)**: Inventory of UI primitives, smartphone domain components, comparison matrix primitives, and replacement debt.
 - **[tasks.json](file:///d:/rmdu%20mobiles/instruction/state%20of%20agent/tasks.json)**: Machine-readable task tracker with session state (`branch: main`, `updated_by: Meet Rabadiya`), summary counts, and completed/in-progress tasks.
-- **[`rules/`](file:///d:/rmdu%20mobiles/instruction/state%20of%20agent/rules/)** (8 Inviolable Constraints):
+- **[`rules/`](file:///d:/rmdu%20mobiles/instruction/state%20of%20agent/rules/)** (7 Inviolable Constraints):
   - [00-pixel-perfect.md](file:///d:/rmdu%20mobiles/instruction/state%20of%20agent/rules/00-pixel-perfect.md): Zero-pixel deviation tolerance and computed style comparison.
   - [01-git-hygiene.md](file:///d:/rmdu%20mobiles/instruction/state%20of%20agent/rules/01-git-hygiene.md): Exact paths only (`git add <path>`); no wildcard staging.
   - [02-gates.md](file:///d:/rmdu%20mobiles/instruction/state%20of%20agent/rules/02-gates.md): Verification gates (Vite production build, tests, token purity, selector-level utility proof).
-  - [03-never-push.md](file:///d:/rmdu%20mobiles/instruction/state%20of%20agent/rules/03-never-push.md): Agents never push to remote; human pushes exclusively after browser audit.
   - [04-task-discipline.md](file:///d:/rmdu%20mobiles/instruction/state%20of%20agent/rules/04-task-discipline.md): Every prompt opens/closes a tracked task; no silent context.
   - [05-branch-hygiene.md](file:///d:/rmdu%20mobiles/instruction/state%20of%20agent/rules/05-branch-hygiene.md): Single shared branch `main`; zero force-push.
   - [06-claim-integrity.md](file:///d:/rmdu%20mobiles/instruction/state%20of%20agent/rules/06-claim-integrity.md): Atomic repeat-safe claims, zero-rows-means-denied, server-time expiry, no invented availability, guaranteed releases.

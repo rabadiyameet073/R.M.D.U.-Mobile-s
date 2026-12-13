@@ -43,14 +43,13 @@ A task may only transition to `done` when:
 
 ---
 
-## Push Accounting (Human-Only Pushes)
+## Push Accounting
 
-- **Agents NEVER push to remote repositories (Rule 03).**
-- Every completed task is committed locally with `pushed: false`.
-- When the human developer executes `git push` and reports "pushed till <commit>", the agent:
-  1. Sets `pushed: true` on every task whose `log` commit is an ancestor of or equal to that commit.
-  2. Clears the pushed hashes from `session.unpushed[]`.
-  3. Commits the tracker update locally with exact paths.
+- Every completed task is committed with `pushed: false` until pushed to `origin/main`.
+- Once commits are pushed to `origin/main` (after all verification gates pass):
+  1. Set `pushed: true` on every task whose `log` commit is an ancestor of or equal to the pushed commit.
+  2. Clear the pushed hashes from `session.unpushed[]`.
+  3. Commit the tracker update with exact paths.
 
 ---
 
