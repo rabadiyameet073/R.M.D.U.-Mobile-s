@@ -32,9 +32,10 @@ export function buildSidebarLinks(categories = [], { includeHome = false } = {})
   ];
 }
 
-export function Preloader({ containerRef, logoRef, barRef, logoImg }) {
+export function Preloader({ containerRef, curtainRef, logoRef, barRef, logoImg }) {
   return (
     <div className="preloader" id="preloader" ref={containerRef}>
+      <div className="preloader-curtain" ref={curtainRef} aria-hidden="true" />
       <img
         src={logoImg}
         alt="RMDU"

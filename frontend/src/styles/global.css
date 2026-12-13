@@ -166,15 +166,26 @@ video {
   position: fixed;
   inset: 0;
   z-index: 10000;
-  background: var(--bg-primary);
+  background: transparent;
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 1.5rem;
+  gap: 1.65rem;
+}
+
+.preloader-curtain {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  background: radial-gradient(circle at 50% 45%, #14120f 0%, var(--bg-primary) 72%);
+  pointer-events: none;
+  will-change: opacity;
 }
 
 .preloader-logo-img {
+  position: relative;
+  z-index: 1;
   width: auto;
   height: auto;
   max-width: clamp(120px, 20vw, 200px);
@@ -184,12 +195,14 @@ video {
 }
 
 .preloader-bar {
-  width: 120px;
+  position: relative;
+  z-index: 1;
+  width: 136px;
   height: 1px;
-  background: var(--border);
+  background: rgba(201, 169, 110, 0.22);
   border-radius: 0;
   overflow: hidden;
-  position: relative;
+  will-change: transform, opacity;
 }
 
 .preloader-bar::after {
@@ -200,7 +213,7 @@ video {
   width: 100%;
   height: 100%;
   background: var(--accent);
-  animation: preloader-slide 1.6s ease-in-out infinite;
+  animation: preloader-slide 2.2s cubic-bezier(0.4, 0, 0.2, 1) infinite;
 }
 
 @keyframes preloader-slide {
