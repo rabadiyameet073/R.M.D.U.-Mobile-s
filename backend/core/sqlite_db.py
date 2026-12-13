@@ -896,15 +896,18 @@ class SqliteStorage:
         if table == "devices":
             dev_id = row.get("id")
 
-            # Brands relation
+            # Brands relation (supports both `brands(...)` and `brand:brands(...)`)
             if "brands" in columns_spec:
                 brand_id = row.get("brand_id")
                 if brand_id:
                     b_cur = conn.execute("SELECT id, name, logo_url, country, website_url FROM brands WHERE id = ?", (brand_id,))
                     b_row = b_cur.fetchone()
-                    row["brands"] = dict(b_row) if b_row else None
+                    brand_obj = dict(b_row) if b_row else None
                 else:
-                    row["brands"] = None
+                    brand_obj = None
+                row["brands"] = brand_obj
+                if "brand:brands" in columns_spec:
+                    row["brand"] = brand_obj
 
             # Device Specs
             if "device_specs" in columns_spec:

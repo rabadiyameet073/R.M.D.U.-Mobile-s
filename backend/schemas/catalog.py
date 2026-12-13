@@ -268,3 +268,36 @@ class ReviewModerationRequest(APIModel):
 class HelpfulVoteResponse(APIModel):
     id: str
     helpful_votes: int
+
+
+class FacetOption(APIModel):
+    value: Any
+    label: str
+    count: int = 0
+
+
+class PriceRangeBounds(APIModel):
+    min: float = 0
+    max: float = 0
+
+
+class FeatureCounts(APIModel):
+    five_g: int = 0
+    nfc: int = 0
+    featured: int = 0
+
+
+class DeviceFacetsOut(APIModel):
+    total: int = 0
+    price_range: PriceRangeBounds = Field(default_factory=PriceRangeBounds)
+    ram: List[FacetOption] = Field(default_factory=list)
+    storage: List[FacetOption] = Field(default_factory=list)
+    battery: List[FacetOption] = Field(default_factory=list)
+    charging: List[FacetOption] = Field(default_factory=list)
+    refresh_rate: List[FacetOption] = Field(default_factory=list)
+    camera: List[FacetOption] = Field(default_factory=list)
+    score: List[FacetOption] = Field(default_factory=list)
+    processor_brands: List[FacetOption] = Field(default_factory=list)
+    processor_families: List[FacetOption] = Field(default_factory=list)
+    os_families: List[FacetOption] = Field(default_factory=list)
+    features: FeatureCounts = Field(default_factory=FeatureCounts)

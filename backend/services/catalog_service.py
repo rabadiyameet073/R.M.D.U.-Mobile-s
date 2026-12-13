@@ -153,6 +153,39 @@ async def resolve_brand(identifier: str) -> Optional[dict]:
     return None
 
 
+async def resolve_brands(identifiers: Iterable[str]) -> List[dict]:
+    """Resolve multiple active brands (UUID, name, or slug) in one query."""
+    tokens = [str(item).strip() for item in identifiers if str(item).strip()]
+    if not tokens:
+        return []
+    result = await db.select(
+        "brands",
+        columns=BRAND_COLUMNS,
+        filters={"is_active": "is.true"},
+        order="name.asc",
+        limit=500,
+    )
+    matched: List[dict] = []
+    seen_ids = set()
+    for token in tokens:
+        lowered = token.lower()
+        wanted = safe_slugify(token)
+        for row in result.rows:
+            rid = row.get("id")
+            if rid in seen_ids:
+                continue
+            rname = (row.get("name") or "").strip()
+            if (
+                rid == token
+                or rname.lower() == lowered
+                or (wanted and safe_slugify(rname) == wanted)
+            ):
+                seen_ids.add(rid)
+                matched.append(row)
+                break
+    return matched
+
+
 def device_select(
     *,
     detail: bool = False,
@@ -588,3 +621,356 @@ async def batch_cards_by_ids(ids: List[str]) -> List[Optional[dict]]:
     """Return cards aligned with the incoming id order."""
     mapping = await cards_by_ids(ids)
     return [mapping.get(device_id) for device_id in ids]
+
+
+async def category_device_ids(category: str, *, active_only: bool = True) -> List[str]:
+    """Resolve active device ids belonging to one category slug or UUID."""
+    filters = dict(identifier_filters(category))
+    if active_only:
+        filters["is_active"] = "is.true"
+    row = await db.select_one(
+        "categories",
+        columns="id,name,slug",
+        filters=filters,
+    )
+    if not row:
+        raise APIError(404, "category_not_found", f"No category matches '{category}'.")
+    view = await db.select(
+        "vw_category_device_ranks",
+        columns="device_id",
+        filters={"category_id": f"eq.{row['id']}"},
+        limit=1000,
+    )
+    return [item["device_id"] for item in view.rows]
+
+
+def _threshold_facets(values: List[float], thresholds: List[Tuple[int, str]]) -> List[dict]:
+    if not values:
+        return []
+    out: List[dict] = []
+    for minimum, label in thresholds:
+        count = sum(1 for val in values if val >= minimum)
+        if count > 0:
+            out.append({"value": minimum, "label": label, "count": count})
+    return out
+
+
+def _normalize_os_family(raw_os: Optional[str]) -> Optional[str]:
+    text = (raw_os or "").strip()
+    if not text:
+        return None
+    lower = text.lower()
+    if "ios" in lower:
+        return "iOS"
+    if "android" in lower:
+        return "Android"
+    return text.split()[0]
+
+
+def _classify_processor_family(
+    processor_name: Optional[str], processor_brand: Optional[str]
+) -> Optional[Tuple[str, str]]:
+    """Map raw chip specs to a customer-friendly chipset family `(value, label)`."""
+    name = (processor_name or "").strip()
+    brand = (processor_brand or "").strip()
+    combined = f"{name} {brand}".lower()
+    if not combined.strip():
+        return None
+    if "snapdragon" in combined:
+        return ("Snapdragon", "Snapdragon")
+    if "dimensity" in combined:
+        return ("Dimensity", "MediaTek Dimensity")
+    if "helio" in combined:
+        return ("Helio", "MediaTek Helio")
+    if "tensor" in combined:
+        return ("Tensor", "Google Tensor")
+    if "exynos" in combined:
+        return ("Exynos", "Samsung Exynos")
+    if "unisoc" in combined or "tiger" in combined:
+        return ("Unisoc", "Unisoc")
+    if "bionic" in combined or "apple" in combined:
+        return ("Apple", "Apple Silicon")
+    if "mediatek" in combined:
+        return ("MediaTek", "MediaTek")
+    if "qualcomm" in combined:
+        return ("Qualcomm", "Qualcomm")
+    fallback = brand or name.split()[0]
+    return (fallback, fallback)
+
+
+async def compute_device_facets() -> dict:
+    """Compute real hardware/score filter facets from active catalog devices."""
+    result = await db.select(
+        "devices",
+        columns=(
+            "id,price,is_featured,"
+            "device_specs(ram_gb,storage_gb,battery_mah,charging_watt,"
+            "refresh_rate_hz,camera_primary_mp,five_g,nfc,processor_name,processor_brand,os),"
+            "device_scores(overall_score)"
+        ),
+        filters={"is_active": "is.true"},
+        limit=1000,
+    )
+    rows = result.rows
+    prices: List[float] = []
+    rams: List[float] = []
+    storages: List[float] = []
+    batteries: List[float] = []
+    chargings: List[float] = []
+    refreshes: List[float] = []
+    cameras: List[float] = []
+    scores: List[float] = []
+    proc_counts: Dict[str, int] = {}
+    family_counts: Dict[Tuple[str, str], int] = {}
+    os_counts: Dict[str, int] = {}
+    five_g_count = 0
+    nfc_count = 0
+    featured_count = 0
+
+    for row in rows:
+        price = as_float(row.get("price"))
+        if price is not None:
+            prices.append(price)
+        if row.get("is_featured"):
+            featured_count += 1
+
+        specs = _singular(row.get("device_specs"))
+        score_row = _singular(row.get("device_scores"))
+
+        if specs.get("ram_gb") is not None:
+            rams.append(float(specs["ram_gb"]))
+        if specs.get("storage_gb") is not None:
+            storages.append(float(specs["storage_gb"]))
+        if specs.get("battery_mah") is not None:
+            batteries.append(float(specs["battery_mah"]))
+        if specs.get("charging_watt") is not None:
+            chargings.append(float(specs["charging_watt"]))
+        if specs.get("refresh_rate_hz") is not None:
+            refreshes.append(float(specs["refresh_rate_hz"]))
+        cam = as_float(specs.get("camera_primary_mp"))
+        if cam is not None:
+            cameras.append(cam)
+        if specs.get("five_g"):
+            five_g_count += 1
+        if specs.get("nfc"):
+            nfc_count += 1
+
+        proc = (specs.get("processor_brand") or "").strip()
+        if proc:
+            proc_counts[proc] = proc_counts.get(proc, 0) + 1
+
+        family = _classify_processor_family(specs.get("processor_name"), proc)
+        if family:
+            family_counts[family] = family_counts.get(family, 0) + 1
+
+        os_fam = _normalize_os_family(specs.get("os"))
+        if os_fam:
+            os_counts[os_fam] = os_counts.get(os_fam, 0) + 1
+
+        overall = as_float(score_row.get("overall_score"))
+        if overall is not None and overall > 0:
+            scores.append(overall)
+
+    proc_options = [
+        {"value": name, "label": name, "count": count}
+        for name, count in sorted(proc_counts.items(), key=lambda item: (-item[1], item[0].lower()))
+    ]
+    family_options = [
+        {"value": fam[0], "label": fam[1], "count": count}
+        for fam, count in sorted(family_counts.items(), key=lambda item: (-item[1], item[0][1].lower()))
+    ]
+    os_options = [
+        {"value": name, "label": name, "count": count}
+        for name, count in sorted(os_counts.items(), key=lambda item: (-item[1], item[0].lower()))
+    ]
+
+    return {
+        "total": len(rows),
+        "price_range": {
+            "min": min(prices) if prices else 0,
+            "max": max(prices) if prices else 0,
+        },
+        "ram": _threshold_facets(
+            rams,
+            [(4, "4 GB & above"), (6, "6 GB & above"), (8, "8 GB & above"), (12, "12 GB & above"), (16, "16 GB & above")],
+        ),
+        "storage": _threshold_facets(
+            storages,
+            [(64, "64 GB & above"), (128, "128 GB & above"), (256, "256 GB & above"), (512, "512 GB & above"), (1024, "1 TB & above")],
+        ),
+        "battery": _threshold_facets(
+            batteries,
+            [(4000, "4,000 mAh & above"), (4500, "4,500 mAh & above"), (5000, "5,000 mAh & above"), (5500, "5,500 mAh & above"), (6000, "6,000 mAh & above")],
+        ),
+        "charging": _threshold_facets(
+            chargings,
+            [(25, "25W+ Fast Charge"), (45, "45W+ Fast Charge"), (65, "65W+ Hyper Charge"), (80, "80W+ Ultra Charge"), (100, "100W+ Flash Charge")],
+        ),
+        "refresh_rate": _threshold_facets(
+            refreshes,
+            [(90, "90 Hz & above"), (120, "120 Hz & above"), (144, "144 Hz & above")],
+        ),
+        "camera": _threshold_facets(
+            cameras,
+            [(48, "48 MP & above"), (50, "50 MP & above"), (108, "108 MP & above"), (200, "200 MP & above")],
+        ),
+        "score": _threshold_facets(
+            scores,
+            [(70, "70+ / 100 Solid"), (80, "80+ / 100 Very Good"), (85, "85+ / 100 Flagship"), (90, "90+ / 100 Benchmark Best")],
+        ),
+        "processor_brands": proc_options,
+        "processor_families": family_options,
+        "os_families": os_options,
+        "features": {
+            "five_g": five_g_count,
+            "nfc": nfc_count,
+            "featured": featured_count,
+        },
+    }
+
+
+async def load_search_index() -> List[dict]:
+    """Cached searchable corpus across names, brands, processors, and key specs."""
+    async def _load() -> List[dict]:
+        result = await db.select(
+            "devices",
+            columns=(
+                "id,name,slug,model_number,"
+                "brands(name),"
+                "device_specs("
+                "processor_name,processor_brand,display_type,storage_type,os,ui_layer,"
+                "ip_rating,ram_gb,storage_gb,battery_mah,charging_watt,refresh_rate_hz,"
+                "camera_primary_mp,camera_features,five_g,nfc"
+                ")"
+            ),
+            filters={"is_active": "is.true"},
+            limit=1000,
+        )
+        entries: List[dict] = []
+        for row in result.rows:
+            brand = _singular(row.get("brands"))
+            specs = _singular(row.get("device_specs"))
+            proc_name = (specs.get("processor_name") or "").strip()
+            proc_brand = (specs.get("processor_brand") or "").strip()
+            family = _classify_processor_family(proc_name, proc_brand)
+            tokens: List[str] = [
+                str(row.get("name") or ""),
+                str(row.get("slug") or "").replace("-", " "),
+                str(row.get("model_number") or ""),
+                str(brand.get("name") or ""),
+                proc_name,
+                proc_brand,
+                family[0] if family else "",
+                family[1] if family else "",
+                str(specs.get("display_type") or ""),
+                str(specs.get("storage_type") or ""),
+                str(specs.get("os") or ""),
+                str(specs.get("ui_layer") or ""),
+                str(specs.get("ip_rating") or ""),
+            ]
+            if specs.get("ram_gb") is not None:
+                tokens.extend([f"{specs['ram_gb']}gb", f"{specs['ram_gb']} gb", f"{specs['ram_gb']}gb ram"])
+            if specs.get("storage_gb") is not None:
+                sg = int(specs["storage_gb"])
+                tokens.extend([f"{sg}gb", f"{sg} gb"])
+                if sg >= 1024:
+                    tokens.extend(["1tb", "1 tb"])
+            if specs.get("battery_mah") is not None:
+                tokens.extend([f"{specs['battery_mah']}mah", f"{specs['battery_mah']} mah"])
+            if specs.get("charging_watt") is not None:
+                tokens.extend([f"{specs['charging_watt']}w", f"{specs['charging_watt']} w"])
+            if specs.get("refresh_rate_hz") is not None:
+                tokens.extend([f"{specs['refresh_rate_hz']}hz", f"{specs['refresh_rate_hz']} hz"])
+            cam = as_float(specs.get("camera_primary_mp"))
+            if cam is not None:
+                cam_str = str(int(cam)) if cam.is_integer() else str(cam)
+                tokens.extend([f"{cam_str}mp", f"{cam_str} mp"])
+            if specs.get("five_g"):
+                tokens.append("5g")
+            if specs.get("nfc"):
+                tokens.append("nfc")
+            cam_feats = specs.get("camera_features")
+            if isinstance(cam_feats, list):
+                tokens.extend(str(item) for item in cam_feats if item)
+
+            search_blob = " ".join(part.strip() for part in tokens if part and part.strip()).lower()
+            proc_blob = " ".join(
+                part.strip()
+                for part in (proc_name, proc_brand, family[0] if family else "", family[1] if family else "")
+                if part and part.strip()
+            ).lower()
+            name_blob = f"{row.get('name') or ''} {str(row.get('slug') or '').replace('-', ' ')}".lower()
+            if row.get("id"):
+                entries.append(
+                    {
+                        "id": row["id"],
+                        "name_blob": name_blob,
+                        "search_blob": search_blob,
+                        "proc_blob": proc_blob,
+                    }
+                )
+        return entries
+
+    return await cache.get_or_set(
+        "devices:search_index",
+        _load,
+        ttl=settings.cache_ttl_catalog_seconds,
+        tags=("devices", "brands", "categories"),
+    )
+
+
+async def resolve_search_device_ids(term: str) -> List[str]:
+    """Match every query word against active device names, brands, processors, and specs."""
+    words = [word for word in term.strip().lower().split() if word]
+    if not words:
+        return []
+    entries = await load_search_index()
+    name_first: List[str] = []
+    spec_matches: List[str] = []
+    for entry in entries:
+        if not all(word in entry["search_blob"] for word in words):
+            continue
+        if all(word in entry["name_blob"] for word in words):
+            name_first.append(entry["id"])
+        else:
+            spec_matches.append(entry["id"])
+    return name_first + spec_matches
+
+
+async def resolve_processor_device_ids(tokens: Iterable[str]) -> List[str]:
+    """Match devices whose processor name, vendor, or family matches any given token."""
+    cleaned = [tok.strip().lower() for tok in tokens if tok and tok.strip()]
+    if not cleaned:
+        return []
+    entries = await load_search_index()
+    return [
+        entry["id"]
+        for entry in entries
+        if any(tok in entry["proc_blob"] for tok in cleaned)
+    ]
+
+
+async def resolve_processor_brands(tokens: Iterable[str]) -> List[str]:
+    """Resolve processor brand tokens case-insensitively to canonical stored names."""
+    cleaned = [tok.strip() for tok in tokens if tok and tok.strip()]
+    if not cleaned:
+        return []
+    facets = await cache.get_or_set(
+        "devices:facets",
+        compute_device_facets,
+        ttl=settings.cache_ttl_catalog_seconds,
+        tags=("devices", "brands", "categories"),
+    )
+    by_lower = {
+        str(opt["value"]).lower(): str(opt["value"])
+        for opt in (facets.get("processor_brands") or [])
+        if opt.get("value")
+    }
+    resolved: List[str] = []
+    seen = set()
+    for tok in cleaned:
+        canonical = by_lower.get(tok.lower())
+        if canonical and canonical not in seen:
+            seen.add(canonical)
+            resolved.append(canonical)
+    return resolved

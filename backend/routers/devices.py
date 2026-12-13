@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 from datetime import datetime, timezone
 from typing import List, Literal, Optional
 
@@ -25,6 +26,7 @@ from core.utils import (
 from schemas.catalog import (
     DeviceCard,
     DeviceDetail,
+    DeviceFacetsOut,
     DeviceSuggestion,
     HelpfulVoteResponse,
     ReviewCreateRequest,
@@ -35,10 +37,16 @@ from schemas.catalog import (
 from schemas.common import Page
 from services.audit import log_action
 from services.catalog_service import (
+    category_device_ids,
+    compute_device_facets,
     device_select,
     get_device,
     get_device_row,
     resolve_brand,
+    resolve_brands,
+    resolve_processor_brands,
+    resolve_processor_device_ids,
+    resolve_search_device_ids,
     shape_device,
     universal_ussd_codes,
 )
@@ -63,35 +71,25 @@ SORT_MAP = {
 }
 
 
-async def _device_ids_in_category(category: str) -> List[str]:
-    row = await db.select_one(
-        "categories",
-        columns="id,name,slug",
-        filters=identifier_filters(category),
-    )
-    if not row:
-        raise APIError(404, "category_not_found", f"No category matches '{category}'.")
-    view = await db.select(
-        "vw_category_device_ranks",
-        columns="device_id",
-        filters={"category_id": f"eq.{row['id']}"},
-        limit=1000,
-    )
-    return [item["device_id"] for item in view.rows]
-
-
 @router.get("", response_model=Page[DeviceCard], summary="List and filter devices")
 async def list_devices(
-    q: Optional[str] = Query(default=None, max_length=80, description="Free-text name search"),
-    brand: Optional[str] = Query(default=None, description="Brand slug or UUID"),
-    category: Optional[str] = Query(default=None, description="Category slug or UUID"),
+    q: Optional[str] = Query(default=None, max_length=80, description="Free-text name, brand, processor, or spec search"),
+    brand: Optional[str] = Query(default=None, description="Brand slug/UUID or comma-separated list"),
+    category: Optional[str] = Query(default=None, description="Category slug/UUID or comma-separated list"),
     min_price: Optional[float] = Query(default=None, ge=0),
     max_price: Optional[float] = Query(default=None, ge=0),
     five_g: Optional[bool] = Query(default=None),
     nfc: Optional[bool] = Query(default=None, description="Tap-to-pay / NFC hardware"),
     min_ram_gb: Optional[int] = Query(default=None, ge=1, le=32),
+    min_storage_gb: Optional[int] = Query(default=None, ge=1, le=8192),
     min_battery_mah: Optional[int] = Query(default=None, ge=1000, le=20000),
+    min_charging_watt: Optional[int] = Query(default=None, ge=1, le=500),
     min_refresh_rate: Optional[int] = Query(default=None, ge=30, le=360),
+    min_camera_mp: Optional[float] = Query(default=None, ge=1, le=500),
+    min_score: Optional[float] = Query(default=None, ge=0, le=100),
+    processor: Optional[str] = Query(default=None, max_length=160, description="Processor chipset/family filter, comma-separated"),
+    processor_brand: Optional[str] = Query(default=None, max_length=120),
+    os_family: Optional[str] = Query(default=None, max_length=40),
     featured: Optional[bool] = Query(default=None),
     sort: SortKey = Query(default="relevance"),
     page: int = Query(default=1, ge=1),
@@ -110,8 +108,15 @@ async def list_devices(
             "five_g": five_g,
             "nfc": nfc,
             "min_ram_gb": min_ram_gb,
+            "min_storage_gb": min_storage_gb,
             "min_battery_mah": min_battery_mah,
+            "min_charging_watt": min_charging_watt,
             "min_refresh_rate": min_refresh_rate,
+            "min_camera_mp": f"{min_camera_mp:.2f}" if min_camera_mp is not None else None,
+            "min_score": f"{min_score:.2f}" if min_score is not None else None,
+            "processor": processor.strip().lower() if processor else None,
+            "processor_brand": processor_brand.strip().lower() if processor_brand else None,
+            "os_family": os_family.strip().lower() if os_family else None,
             "featured": featured,
             "sort": sort,
             "page": page,
@@ -124,22 +129,57 @@ async def list_devices(
         inner_specs = False
         inner_brand = False
         inner_scores = False
+        id_sets: List[set] = []
 
         if term:
-            filters["or"] = f"(name.ilike.*{term}*,slug.ilike.*{term}*)"
-        if brand:
-            # `brands` has no slug column, so a name has to be resolved to its id
-            # first; filtering on a column that does not exist fails the query.
-            resolved = await resolve_brand(brand)
-            if not resolved:
+            matched_ids = await resolve_search_device_ids(term)
+            if not matched_ids:
                 return {"items": [], "meta": pagination_meta(page, page_size, 0)}
-            filters["brands.id"] = f"eq.{resolved['id']}"
+            id_sets.append(set(matched_ids))
+        if brand:
+            brand_tokens = [tok.strip() for tok in brand.split(",") if tok.strip()]
+            if len(brand_tokens) <= 1:
+                resolved = await resolve_brand(brand_tokens[0]) if brand_tokens else None
+                resolved_list = [resolved] if resolved else []
+            else:
+                resolved_list = await resolve_brands(brand_tokens)
+            brand_ids = [row["id"] for row in resolved_list if row.get("id")]
+            if not brand_ids:
+                return {"items": [], "meta": pagination_meta(page, page_size, 0)}
+            filters["brand_id"] = f"eq.{brand_ids[0]}" if len(brand_ids) == 1 else in_filter(brand_ids)
             inner_brand = True
         if category:
-            device_ids = await _device_ids_in_category(category)
+            cat_tokens = [tok.strip() for tok in category.split(",") if tok.strip()]
+            if len(cat_tokens) == 1:
+                device_ids = await category_device_ids(cat_tokens[0])
+            else:
+                id_results = await asyncio.gather(
+                    *(category_device_ids(tok) for tok in cat_tokens),
+                    return_exceptions=True,
+                )
+                seen_ids: dict = {}
+                for res_ids in id_results:
+                    if isinstance(res_ids, list):
+                        for did in res_ids:
+                            seen_ids[did] = None
+                device_ids = list(seen_ids.keys())
             if not device_ids:
                 return {"items": [], "meta": pagination_meta(page, page_size, 0)}
-            filters["id"] = in_filter(device_ids)
+            id_sets.append(set(device_ids))
+        if processor and processor.strip():
+            chip_tokens = [clean_search_term(tok, max_length=60) for tok in processor.split(",")]
+            chip_tokens = [tok for tok in chip_tokens if tok]
+            if not chip_tokens:
+                return {"items": [], "meta": pagination_meta(page, page_size, 0)}
+            proc_ids = await resolve_processor_device_ids(chip_tokens)
+            if not proc_ids:
+                return {"items": [], "meta": pagination_meta(page, page_size, 0)}
+            id_sets.append(set(proc_ids))
+        if id_sets:
+            allowed_ids = sorted(set.intersection(*id_sets))
+            if not allowed_ids:
+                return {"items": [], "meta": pagination_meta(page, page_size, 0)}
+            filters["id"] = in_filter(allowed_ids)
         if min_price is not None or max_price is not None:
             price_filters = []
             if min_price is not None:
@@ -156,16 +196,49 @@ async def list_devices(
         if min_ram_gb is not None:
             filters["device_specs.ram_gb"] = f"gte.{min_ram_gb}"
             inner_specs = True
+        if min_storage_gb is not None:
+            filters["device_specs.storage_gb"] = f"gte.{min_storage_gb}"
+            inner_specs = True
         if min_battery_mah is not None:
             filters["device_specs.battery_mah"] = f"gte.{min_battery_mah}"
+            inner_specs = True
+        if min_charging_watt is not None:
+            filters["device_specs.charging_watt"] = f"gte.{min_charging_watt}"
             inner_specs = True
         if min_refresh_rate is not None:
             filters["device_specs.refresh_rate_hz"] = f"gte.{min_refresh_rate}"
             inner_specs = True
+        if min_camera_mp is not None:
+            filters["device_specs.camera_primary_mp"] = f"gte.{min_camera_mp}"
+            inner_specs = True
+        if processor_brand and processor_brand.strip():
+            proc_tokens = [clean_search_term(tok, max_length=60) for tok in processor_brand.split(",")]
+            proc_tokens = [tok for tok in proc_tokens if tok]
+            if not proc_tokens:
+                return {"items": [], "meta": pagination_meta(page, page_size, 0)}
+            canonical_procs = await resolve_processor_brands(proc_tokens)
+            if canonical_procs:
+                filters["device_specs.processor_brand"] = (
+                    f"eq.{canonical_procs[0]}"
+                    if len(canonical_procs) == 1
+                    else in_filter(canonical_procs)
+                )
+                inner_specs = True
+            elif len(proc_tokens) == 1:
+                filters["device_specs.processor_brand"] = f"ilike.*{proc_tokens[0]}*"
+                inner_specs = True
+            else:
+                return {"items": [], "meta": pagination_meta(page, page_size, 0)}
+        if os_family:
+            clean_os = clean_search_term(os_family, max_length=40)
+            if clean_os:
+                filters["device_specs.os"] = f"ilike.*{clean_os}*"
+                inner_specs = True
+        if min_score is not None:
+            filters["device_scores.overall_score"] = f"gte.{min_score}"
+            inner_scores = True
         if featured is not None:
             filters["is_featured"] = f"is.{str(featured).lower()}"
-        if sort in ("score_desc", "featured"):
-            inner_scores = True
 
         result = await db.select(
             "devices",
@@ -224,10 +297,10 @@ async def featured_devices(
 @router.get(
     "/suggest",
     response_model=List[DeviceSuggestion],
-    summary="Typeahead search (name and slug prefix match)",
+    summary="Typeahead search across names, brands, processors, and key specs",
 )
 async def suggest_devices(
-    q: str = Query(min_length=1, max_length=80, description="Partial device name"),
+    q: str = Query(min_length=1, max_length=80, description="Partial device name, brand, or spec"),
     limit: int = Query(default=6, ge=1, le=10),
 ) -> List[dict]:
     """Cheap dropdown search that never hydrates specs, scores or reviews.
@@ -242,16 +315,21 @@ async def suggest_devices(
     key = cache.build_key("devices:suggest", {"q": term.lower(), "limit": limit})
 
     async def _load() -> List[dict]:
+        matched_ids = await resolve_search_device_ids(term)
+        if not matched_ids:
+            return []
+        ordered_ids = matched_ids[:limit]
         result = await db.select(
             "devices",
             columns="id,name,slug,price,currency,image_url,brand:brands(name)",
-            filters={"is_active": "is.true", "or": f"(name.ilike.*{term}*,slug.ilike.*{term}*)"},
-            order="name.asc",
-            limit=limit,
+            filters={"is_active": "is.true", "id": in_filter(ordered_ids)},
+            limit=len(ordered_ids),
         )
+        rank = {device_id: idx for idx, device_id in enumerate(ordered_ids)}
+        rows = sorted(result.rows, key=lambda row: rank.get(row.get("id"), len(ordered_ids)))
         suggestions: List[dict] = []
-        for row in result.rows:
-            brand = row.get("brand")
+        for row in rows:
+            brand = row.get("brand") or row.get("brands")
             if isinstance(brand, list):
                 brand = brand[0] if brand else {}
             suggestions.append(
@@ -272,6 +350,17 @@ async def suggest_devices(
         _load,
         ttl=settings.cache_ttl_catalog_seconds,
         tags=("devices", "brands"),
+    )
+
+
+@router.get("/facets", response_model=DeviceFacetsOut, summary="Available hardware filter facets")
+async def device_facets() -> dict:
+    """Active hardware, OS, processor and score options present in the catalog."""
+    return await cache.get_or_set(
+        "devices:facets",
+        compute_device_facets,
+        ttl=settings.cache_ttl_catalog_seconds,
+        tags=("devices", "brands", "categories"),
     )
 
 
