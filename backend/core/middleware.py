@@ -86,6 +86,11 @@ def cache_policy(
         return "private, no-store"
     if _matches_prefix(path, "/health") or _matches_prefix(path, f"{settings.api_prefix}/health"):
         return "no-store"
+    if path == f"{settings.api_prefix}/compare":
+        if authenticated:
+            return "private, no-store"
+        if method.upper() in ("GET", "HEAD") and (status_code is None or status_code == 200):
+            return PUBLIC_EDGE_CACHE
     if any(_matches_prefix(path, prefix) for prefix in _PUBLIC_CACHE_PREFIXES):
         if authenticated:
             return "private, no-store"

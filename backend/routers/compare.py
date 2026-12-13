@@ -26,6 +26,44 @@ router = APIRouter(prefix="/compare", tags=["compare"])
 Priority = Literal["gaming", "camera", "battery", "value", "all-rounder"]
 
 
+def _parse_device_identifiers(devices: Optional[str], phones: Optional[str]) -> list[str]:
+    raw = (devices or phones or "").strip()
+    if not raw:
+        return []
+    seen: list[str] = []
+    for part in raw.split(","):
+        cleaned = part.strip()
+        if cleaned and cleaned not in seen:
+            seen.append(cleaned)
+    return seen
+
+
+@router.get(
+    "",
+    response_model=ComparisonResponse,
+    summary="Compare 2-4 devices by slug or UUID query parameters",
+)
+async def compare_by_query(
+    devices: Optional[str] = Query(
+        default=None, description="Comma-separated 2-4 device slugs or UUIDs"
+    ),
+    phones: Optional[str] = Query(
+        default=None, description="Alias for devices (comma-separated slugs or UUIDs)"
+    ),
+    priority: Priority = Query(default="all-rounder"),
+) -> dict:
+    identifiers = _parse_device_identifiers(devices, phones)
+    if len(identifiers) < 2 or len(identifiers) > 4:
+        raise APIError(
+            422,
+            "invalid_compare_devices",
+            "Provide between 2 and 4 distinct devices to compare.",
+        )
+    return await compare_devices(
+        identifiers, priority=priority, user_id=None, save_session=False
+    )
+
+
 @router.post(
     "",
     response_model=ComparisonResponse,

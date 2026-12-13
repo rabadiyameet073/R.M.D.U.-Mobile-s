@@ -127,11 +127,16 @@ DEFAULT_SETTINGS: Dict[str, Any] = {
             },
         ],
         "links": [
+            {"label": "Overview", "href": "/"},
+            {"label": "The Problem", "href": "/#problem"},
+            {"label": "Explore Range", "href": "/#categories"},
+            {"label": "Why RMDU", "href": "/#trust"},
+            {"label": "Offers & Deals", "href": "/#offers"},
+            {"label": "Our Standards", "href": "/#standards"},
             {"label": "Search Catalog", "href": "/search"},
-            {"label": "About Us", "href": "/#trust"},
+            {"label": "Account", "href": "/account"},
             {"label": "Contact", "href": "mailto:contact@rmdumobile.com"},
             {"label": "Business Enquiries", "href": "mailto:business@rmdumobile.com"},
-            {"label": "Offers", "href": "/#offers"},
         ],
         # [{"network": "youtube" | "instagram" | "linkedin" | "x", "href": "https://…"}].
         # Empty until real profile URLs exist; an entry without href is not shown.

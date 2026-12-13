@@ -35,6 +35,9 @@ class ComparisonValue(APIModel):
     display: str = "—"
     is_winner: bool = False
     is_present: bool = False
+    status: Literal["leading", "tied", "neutral", "trailing", "missing", "equal"] = "neutral"
+    delta_display: Optional[str] = None
+    ratio: Optional[float] = None
 
 
 class ComparisonRow(APIModel):
@@ -43,7 +46,9 @@ class ComparisonRow(APIModel):
     group: str
     unit: Optional[str] = None
     higher_is_better: Optional[bool] = None
+    has_diff: bool = False
     winner_device_id: Optional[str] = None
+    winner_device_ids: List[str] = Field(default_factory=list)
     values: List[ComparisonValue] = Field(default_factory=list)
 
 

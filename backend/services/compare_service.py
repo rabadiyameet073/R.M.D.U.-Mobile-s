@@ -45,7 +45,7 @@ ROW_DEFS: List[Tuple[str, str, str, str, Optional[str], Optional[bool], str]] = 
     ("ram_gb", "RAM", "memory", "specs", "GB", True, "gb"),
     ("storage_gb", "Storage", "memory", "specs", "GB", True, "gb"),
     ("storage_type", "Storage type", "memory", "specs", None, None, "text"),
-    ("display_size_inch", "Screen size", "display", "specs", "in", True, "inch"),
+    ("display_size_inch", "Screen size", "display", "specs", "in", None, "inch"),
     ("display_resolution", "Resolution", "display", "specs", None, None, "text"),
     ("display_type", "Panel", "display", "specs", None, None, "text"),
     ("refresh_rate_hz", "Refresh rate", "display", "specs", "Hz", True, "hz"),
@@ -99,11 +99,16 @@ def _raw_value(definition, card: dict, scores: dict, specs: dict) -> Any:
     return specs.get(key)
 
 
-def format_value(fmt: str, value: Any) -> str:
+def _currency_symbol(currency: str) -> str:
+    cur = str(currency or "INR").upper()
+    return "$" if cur == "USD" else "€" if cur == "EUR" else "£" if cur == "GBP" else "₹"
+
+
+def format_value(fmt: str, value: Any, *, currency: str = "INR") -> str:
     if value is None or value == "" or value == []:
         return "—"
     if fmt == "money":
-        return f"₹{float(value):,.0f}"
+        return f"{_currency_symbol(currency)}{float(value):,.0f}"
     if fmt == "score":
         return f"{float(value):.2f}/100"
     if fmt == "int":
@@ -139,9 +144,38 @@ def format_value(fmt: str, value: Any) -> str:
     return str(value)
 
 
-def _numeric(value: Any) -> Optional[float]:
+def _format_delta(diff: float, fmt: str, *, higher_is_better: bool, currency: str = "INR") -> str:
+    prefix = "-" if not higher_is_better else "+"
+    magnitude = abs(diff)
+    if fmt == "money":
+        return f"{prefix}{_currency_symbol(currency)}{magnitude:,.0f}"
+    if fmt in ("score", "inch"):
+        unit = '"' if fmt == "inch" else " pts"
+        return f"{prefix}{magnitude:.2f}".rstrip("0").rstrip(".") + unit
+    if fmt == "int":
+        return f"{prefix}{magnitude:,.0f}"
+    unit_map = {
+        "gb": " GB",
+        "mp": " MP",
+        "mah": " mAh",
+        "watt": " W",
+        "hz": " Hz",
+        "nits": " nits",
+        "gram": " g",
+        "years": " yrs",
+    }
+    num = f"{magnitude:,.0f}" if magnitude >= 100 and magnitude.is_integer() else f"{magnitude:g}"
+    return f"{prefix}{num}{unit_map.get(fmt, '')}"
+
+
+def _format_gap(diff: float, fmt: str, *, higher_is_better: bool, currency: str = "INR") -> str:
+    """Signed difference vs leader from the trailing device's perspective."""
+    return _format_delta(diff, fmt, higher_is_better=not higher_is_better, currency=currency)
+
+
+def _numeric(value: Any, *, fmt: str = "") -> Optional[float]:
     if isinstance(value, bool):
-        return None
+        return (1.0 if value else 0.0) if fmt == "bool" else None
     if isinstance(value, (int, float)):
         return float(value)
     return as_float(value)
@@ -153,35 +187,95 @@ def build_rows(cards: List[dict]) -> List[dict]:
         key, label, group, _, unit, higher_is_better, fmt = definition
         values: List[dict] = []
         numeric_pairs: List[Tuple[str, float]] = []
+        currencies = set()
 
         for card in cards:
             raw = _raw_value(
                 definition, card, card.get("scores") or {}, card.get("specs") or {}
             )
             present = raw is not None and raw != "" and raw != []
-            numeric = _numeric(raw)
+            currency = str(card.get("currency") or "INR").upper()
+            if key == "price" and present:
+                currencies.add(currency)
+            numeric = _numeric(raw, fmt=fmt)
             if present and numeric is not None and higher_is_better is not None:
                 numeric_pairs.append((card["id"], numeric))
             values.append(
                 {
                     "device_id": card["id"],
                     "value": raw,
-                    "display": format_value(fmt, raw),
+                    "display": format_value(fmt, raw, currency=currency),
                     "is_present": present,
                     "is_winner": False,
+                    "status": "missing" if not present else "neutral",
+                    "delta_display": None,
+                    "ratio": None,
                 }
             )
 
+        distinct_displays = {entry["display"] for entry in values}
+        has_diff = len(distinct_displays) > 1
+        comparable = not (key == "price" and len(currencies) > 1)
+
         winner_device_id: Optional[str] = None
-        if len(numeric_pairs) >= 2 and len({value for _, value in numeric_pairs}) > 1:
-            best = (
-                max(numeric_pairs, key=lambda pair: pair[1])
-                if higher_is_better
-                else min(numeric_pairs, key=lambda pair: pair[1])
+        winner_device_ids: List[str] = []
+
+        if not has_diff:
+            for entry in values:
+                if entry["is_present"]:
+                    entry["status"] = "equal"
+        elif comparable and len(numeric_pairs) >= 2 and len({val for _, val in numeric_pairs}) > 1:
+            num_map = {dev_id: val for dev_id, val in numeric_pairs}
+            all_nums = [val for _, val in numeric_pairs]
+            max_raw = max(all_nums)
+            min_raw = min(all_nums)
+            best_val = max_raw if higher_is_better else min_raw
+            worst_val = min_raw if higher_is_better else max_raw
+
+            winners = [dev_id for dev_id, val in numeric_pairs if val == best_val]
+            losers = [dev_id for dev_id, val in numeric_pairs if val == worst_val and dev_id not in winners]
+            winner_device_ids = winners
+            winner_device_id = winners[0] if len(winners) == 1 else None
+
+            others = [val for val in all_nums if val != best_val]
+            runner_up_val = (max(others) if higher_is_better else min(others)) if others else None
+            comparable_currency = next(iter(currencies), "INR")
+            win_delta = (
+                _format_delta(
+                    abs(best_val - runner_up_val),
+                    fmt,
+                    higher_is_better=bool(higher_is_better),
+                    currency=comparable_currency,
+                )
+                if len(winners) == 1 and runner_up_val is not None and fmt != "bool"
+                else None
             )
-            winner_device_id = best[0]
-            for value in values:
-                value["is_winner"] = value["device_id"] == winner_device_id
+
+            for entry in values:
+                if not entry["is_present"]:
+                    continue
+                did = entry["device_id"]
+                num_val = num_map.get(did)
+                if did in winners:
+                    entry["is_winner"] = True
+                    entry["status"] = "leading" if len(winners) == 1 else "tied"
+                    if entry["status"] == "leading" and win_delta:
+                        entry["delta_display"] = win_delta
+                elif did in losers:
+                    entry["status"] = "trailing"
+                    if fmt != "bool" and num_val is not None:
+                        entry["delta_display"] = _format_gap(
+                            abs(num_val - best_val),
+                            fmt,
+                            higher_is_better=bool(higher_is_better),
+                            currency=comparable_currency,
+                        )
+
+                if num_val is not None and max_raw > 0:
+                    if higher_is_better:
+                        entry["ratio"] = round(max(0.08, min(1.0, num_val / max_raw)), 4)
+                    elif num_val > 0 and min_raw > 0:
+                        entry["ratio"] = round(max(0.12, min(1.0, min_raw / num_val)), 4)
 
         rows.append(
             {
@@ -190,7 +284,9 @@ def build_rows(cards: List[dict]) -> List[dict]:
                 "group": group,
                 "unit": unit,
                 "higher_is_better": higher_is_better,
+                "has_diff": has_diff,
                 "winner_device_id": winner_device_id,
+                "winner_device_ids": winner_device_ids,
                 "values": values,
             }
         )

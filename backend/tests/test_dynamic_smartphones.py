@@ -220,7 +220,14 @@ def test_rules_compare_session_and_retail_card_roundtrip(client, admin_headers):
 
     reopened = client.get(f"{API}/compare/{session_id}")
     assert reopened.status_code == 200, reopened.text
-    assert [item["id"] for item in reopened.json()["devices"]] == [d1["id"], d2["id"]]
+    reopened_body = reopened.json()
+    assert [item["id"] for item in reopened_body["devices"]] == [d1["id"], d2["id"]]
+    price_row = next(row for row in reopened_body["rows"] if row["key"] == "price")
+    assert price_row["has_diff"] is True
+    assert price_row["winner_device_ids"] == [d1["id"]]
+    price_cells = {c["device_id"]: c for c in price_row["values"]}
+    assert price_cells[d1["id"]]["status"] == "leading"
+    assert price_cells[d2["id"]]["status"] == "trailing"
 
     # 3. Retail card lookup increments view_count and returns the hydrated device.
     import asyncio
@@ -241,3 +248,407 @@ def test_rules_compare_session_and_retail_card_roundtrip(client, admin_headers):
     card = card_res.json()
     assert card["view_count"] == 3
     assert card["device"]["id"] == d1["id"]
+
+
+def test_brands_and_devices_filter_by_category_and_brand(client, admin_headers):
+    """Category brand list returns only brands inside that category with logos & counts."""
+    _category(client, admin_headers, "Gaming Guru", "gaming-guru", 1)
+    _category(client, admin_headers, "Camera Champ", "camera-champ", 2)
+
+    apple = client.post(
+        f"{API}/admin/brands",
+        headers=admin_headers,
+        json={"name": "Apple", "logo_url": "https://cdn.example/apple.png"},
+    ).json()
+    realme = client.post(
+        f"{API}/admin/brands",
+        headers=admin_headers,
+        json={"name": "Realme", "logo_url": "https://cdn.example/realme.png"},
+    ).json()
+    other = client.post(
+        f"{API}/admin/brands",
+        headers=admin_headers,
+        json={"name": "Nokia", "logo_url": "https://cdn.example/nokia.png"},
+    ).json()
+
+    d_apple = client.post(
+        f"{API}/admin/devices",
+        headers=admin_headers,
+        json={
+            "name": "iPhone Pro Gaming",
+            "brand_id": apple["id"],
+            "price": 85000,
+            "is_active": True,
+            "categories": [{"category_slug": "gaming-guru", "rank": 1}],
+        },
+    ).json()
+    d_realme = client.post(
+        f"{API}/admin/devices",
+        headers=admin_headers,
+        json={
+            "name": "Realme GT Neo",
+            "brand_id": realme["id"],
+            "price": 28000,
+            "is_active": True,
+            "categories": [{"category_slug": "gaming-guru", "rank": 2}],
+        },
+    ).json()
+    client.post(
+        f"{API}/admin/devices",
+        headers=admin_headers,
+        json={
+            "name": "Nokia Camera Only",
+            "brand_id": other["id"],
+            "price": 24000,
+            "is_active": True,
+            "categories": [{"category_slug": "camera-champ", "rank": 1}],
+        },
+    )
+
+    scoped = client.get(f"{API}/brands?category=gaming-guru")
+    assert scoped.status_code == 200, scoped.text
+    rows = scoped.json()
+    assert [(r["name"], r["logo_url"], r["device_count"]) for r in rows] == [
+        ("Apple", "https://cdn.example/apple.png", 1),
+        ("Realme", "https://cdn.example/realme.png", 1),
+    ]
+
+    filtered = client.get(
+        f"{API}/devices?category=gaming-guru&brand={realme['id']}&min_price=20001&max_price=30000"
+    )
+    assert filtered.status_code == 200, filtered.text
+    items = filtered.json()["items"]
+    assert [item["id"] for item in items] == [d_realme["id"]]
+
+    assert client.get(f"{API}/brands?category=no-such-category").status_code == 404
+    assert d_apple["id"] != d_realme["id"]
+
+
+def test_device_facets_and_multi_ecommerce_filters(client, admin_headers):
+    """Search filter facets reflect real DB rows and multi-criteria queries filter cleanly."""
+    _category(client, admin_headers, "Gaming Guru", "gaming-guru", 1)
+    _category(client, admin_headers, "Camera Champ", "camera-champ", 2)
+
+    apple = client.post(
+        f"{API}/admin/brands",
+        headers=admin_headers,
+        json={"name": "Apple", "logo_url": "https://cdn.example/apple.png"},
+    ).json()
+    oneplus = client.post(
+        f"{API}/admin/brands",
+        headers=admin_headers,
+        json={"name": "OnePlus", "logo_url": "https://cdn.example/oneplus.png"},
+    ).json()
+    vivo = client.post(
+        f"{API}/admin/brands",
+        headers=admin_headers,
+        json={"name": "Vivo", "logo_url": "https://cdn.example/vivo.png"},
+    ).json()
+
+    d1 = client.post(
+        f"{API}/admin/devices",
+        headers=admin_headers,
+        json={
+            "name": "iPhone Pro Flagship",
+            "brand_id": apple["id"],
+            "price": 119900,
+            "is_active": True,
+            "is_featured": True,
+            "specs": {
+                "processor_name": "Apple A18 Pro",
+                "processor_brand": "Apple",
+                "ram_gb": 8,
+                "storage_gb": 256,
+                "battery_mah": 4685,
+                "charging_watt": 30,
+                "refresh_rate_hz": 120,
+                "camera_primary_mp": 48,
+                "five_g": True,
+                "nfc": True,
+                "os": "iOS 18",
+            },
+            "scores": {
+                "performance_score": 95,
+                "camera_score": 92,
+                "battery_score": 84,
+                "display_score": 94,
+                "value_score": 78,
+                "build_score": 96,
+                "software_score": 95,
+            },
+            "categories": [{"category_slug": "camera-champ", "rank": 1}],
+        },
+    ).json()
+    d2 = client.post(
+        f"{API}/admin/devices",
+        headers=admin_headers,
+        json={
+            "name": "OnePlus Turbo Gaming",
+            "brand_id": oneplus["id"],
+            "price": 44999,
+            "is_active": True,
+            "is_featured": False,
+            "specs": {
+                "processor_name": "Snapdragon 8 Elite",
+                "processor_brand": "Qualcomm",
+                "ram_gb": 16,
+                "storage_gb": 512,
+                "battery_mah": 6000,
+                "charging_watt": 100,
+                "refresh_rate_hz": 144,
+                "camera_primary_mp": 50,
+                "five_g": True,
+                "nfc": True,
+                "os": "Android 15",
+            },
+            "scores": {
+                "performance_score": 94,
+                "camera_score": 80,
+                "battery_score": 95,
+                "display_score": 90,
+                "value_score": 92,
+                "build_score": 86,
+                "software_score": 88,
+            },
+            "categories": [{"category_slug": "gaming-guru", "rank": 1}],
+        },
+    ).json()
+    d3 = client.post(
+        f"{API}/admin/devices",
+        headers=admin_headers,
+        json={
+            "name": "Vivo Value 5G",
+            "brand_id": vivo["id"],
+            "price": 19999,
+            "is_active": True,
+            "specs": {
+                "processor_name": "Dimensity 7200",
+                "processor_brand": "MediaTek",
+                "ram_gb": 8,
+                "storage_gb": 128,
+                "battery_mah": 5000,
+                "charging_watt": 45,
+                "refresh_rate_hz": 120,
+                "camera_primary_mp": 50,
+                "five_g": True,
+                "nfc": False,
+                "os": "Android 14",
+            },
+            "scores": {
+                "performance_score": 74,
+                "camera_score": 72,
+                "battery_score": 78,
+                "display_score": 76,
+                "value_score": 82,
+                "build_score": 70,
+                "software_score": 72,
+            },
+            "categories": [],
+        },
+    ).json()
+
+    facets_res = client.get(f"{API}/devices/facets")
+    assert facets_res.status_code == 200, facets_res.text
+    facets = facets_res.json()
+    assert facets["total"] == 3
+    assert facets["price_range"] == {"min": 19999.0, "max": 119900.0}
+    assert facets["features"] == {"five_g": 3, "nfc": 2, "featured": 1}
+    assert {item["value"] for item in facets["os_families"]} == {"Android", "iOS"}
+    assert {item["value"] for item in facets["processor_brands"]} == {"Apple", "Qualcomm", "MediaTek"}
+    assert any(item["value"] == 16 and item["count"] == 1 for item in facets["ram"])
+    assert any(item["value"] == 100 and item["count"] == 1 for item in facets["charging"])
+
+    multi_brand = client.get(f"{API}/devices?brand={apple['id']},{oneplus['id']}&nfc=true")
+    assert multi_brand.status_code == 200, multi_brand.text
+    assert {item["id"] for item in multi_brand.json()["items"]} == {d1["id"], d2["id"]}
+
+    multi_cat = client.get(f"{API}/devices?category=gaming-guru,camera-champ")
+    assert multi_cat.status_code == 200, multi_cat.text
+    assert {item["id"] for item in multi_cat.json()["items"]} == {d1["id"], d2["id"]}
+
+    spec_filtered = client.get(
+        f"{API}/devices?min_ram_gb=12&min_storage_gb=512&min_charging_watt=80&min_score=85&os_family=Android&processor_brand=Qualcomm"
+    )
+    assert spec_filtered.status_code == 200, spec_filtered.text
+    assert [item["id"] for item in spec_filtered.json()["items"]] == [d2["id"]]
+
+    # Lowercase multi-value processor_brand works cleanly without cache poisoning.
+    proc_ci = client.get(f"{API}/devices?processor_brand=qualcomm,apple")
+    assert proc_ci.status_code == 200, proc_ci.text
+    assert {item["id"] for item in proc_ci.json()["items"]} == {d1["id"], d2["id"]}
+
+    # Dedicated customer-friendly processor family facets & multi-select filter (e.g. Snapdragon).
+    assert any(opt["value"] == "Snapdragon" and opt["count"] == 1 for opt in facets["processor_families"])
+    assert any(opt["value"] == "Dimensity" and opt["count"] == 1 for opt in facets["processor_families"])
+    snap_only = client.get(f"{API}/devices?processor=Snapdragon")
+    assert snap_only.status_code == 200, snap_only.text
+    assert [item["id"] for item in snap_only.json()["items"]] == [d2["id"]]
+
+    multi_proc = client.get(f"{API}/devices?processor=Dimensity,Apple")
+    assert multi_proc.status_code == 200, multi_proc.text
+    assert {item["id"] for item in multi_proc.json()["items"]} == {d1["id"], d3["id"]}
+
+    empty_proc = client.get(f"{API}/devices?processor=,")
+    assert empty_proc.status_code == 200, empty_proc.text
+    assert empty_proc.json()["items"] == []
+
+    # Full-catalog search (`?q=`) matches processor name, multi-word spec combos, and combined filters.
+    q_snap = client.get(f"{API}/devices?q=Snapdragon")
+    assert q_snap.status_code == 200, q_snap.text
+    assert [item["id"] for item in q_snap.json()["items"]] == [d2["id"]]
+
+    q_combo = client.get(f"{API}/devices?q=OnePlus 16GB Snapdragon 100W")
+    assert q_combo.status_code == 200, q_combo.text
+    assert [item["id"] for item in q_combo.json()["items"]] == [d2["id"]]
+
+    q_intersect = client.get(f"{API}/devices?q=5G&category=gaming-guru,camera-champ&processor=Snapdragon")
+    assert q_intersect.status_code == 200, q_intersect.text
+    assert [item["id"] for item in q_intersect.json()["items"]] == [d2["id"]]
+
+    sugg_proc = client.get(f"{API}/devices/suggest?q=Dimensity")
+    assert sugg_proc.status_code == 200, sugg_proc.text
+    assert [(item["slug"], item["brand_name"]) for item in sugg_proc.json()] == [
+        ("vivo-value-5g", "Vivo")
+    ]
+
+    # Unscored phones still survive sort=featured and sort=score_desc queries.
+    d_unscored = client.post(
+        f"{API}/admin/devices",
+        headers=admin_headers,
+        json={"name": "Unscored Entry Phone", "brand_id": vivo["id"], "price": 12999, "is_active": True},
+    ).json()
+    feat_list = client.get(f"{API}/devices?sort=featured&page_size=20")
+    assert feat_list.status_code == 200, feat_list.text
+    assert d_unscored["id"] in {item["id"] for item in feat_list.json()["items"]}
+
+
+def test_compare_tied_winners_booleans_and_mixed_currency(client, admin_headers):
+    """Comparison rows mark ties properly, rank booleans, and guard mixed-currency prices."""
+    client.put(
+        f"{API}/admin/rules",
+        headers=admin_headers,
+        json={
+            "priority": "all-rounder",
+            "weight_perf": 0.25,
+            "weight_camera": 0.20,
+            "weight_battery": 0.20,
+            "weight_display": 0.15,
+            "weight_value": 0.10,
+            "weight_build": 0.05,
+            "weight_software": 0.05,
+        },
+    )
+    a = client.post(
+        f"{API}/admin/devices",
+        headers=admin_headers,
+        json={
+            "name": "Tie Phone A",
+            "brand_name": "Alpha",
+            "price": 10999,
+            "currency": "INR",
+            "is_active": True,
+            "specs": {"five_g": True, "battery_mah": 5000},
+            "scores": {
+                "performance_score": 50,
+                "camera_score": 56,
+                "battery_score": 60,
+                "display_score": 55,
+                "value_score": 70,
+                "build_score": 50,
+                "software_score": 50,
+            },
+        },
+    ).json()
+    b = client.post(
+        f"{API}/admin/devices",
+        headers=admin_headers,
+        json={
+            "name": "Legacy Phone B",
+            "brand_name": "Beta",
+            "price": 499,
+            "currency": "USD",
+            "is_active": True,
+            "specs": {"five_g": False, "battery_mah": 3000},
+            "scores": {
+                "performance_score": 38,
+                "camera_score": 47,
+                "battery_score": 45,
+                "display_score": 45,
+                "value_score": 40,
+                "build_score": 50,
+                "software_score": 50,
+            },
+        },
+    ).json()
+    c = client.post(
+        f"{API}/admin/devices",
+        headers=admin_headers,
+        json={
+            "name": "Tie Phone C",
+            "brand_name": "Gamma",
+            "price": 12999,
+            "currency": "INR",
+            "is_active": True,
+            "specs": {"five_g": True, "battery_mah": 6000},
+            "scores": {
+                "performance_score": 62,
+                "camera_score": 56,
+                "battery_score": 67,
+                "display_score": 60,
+                "value_score": 70,
+                "build_score": 50,
+                "software_score": 50,
+            },
+        },
+    ).json()
+
+    res = client.post(
+        f"{API}/compare",
+        json={"devices": [a["id"], b["id"], c["id"]], "priority": "all-rounder", "save_session": False},
+    )
+    assert res.status_code == 200, res.text
+    rows = {row["key"]: row for row in res.json()["rows"]}
+
+    # Mixed currencies must NOT crown $499 as numerically cheaper than ₹10,999.
+    price_row = rows["price"]
+    assert price_row["has_diff"] is True
+    assert price_row["winner_device_ids"] == []
+    assert all(cell["status"] == "neutral" for cell in price_row["values"])
+    assert any(cell["device_id"] == b["id"] and cell["display"] == "$499" for cell in price_row["values"])
+
+    # Camera tied at 56 between A and C -> both tied (#1), B trailing at 47.
+    cam_cells = {cell["device_id"]: cell for cell in rows["camera_score"]["values"]}
+    assert set(rows["camera_score"]["winner_device_ids"]) == {a["id"], c["id"]}
+    assert cam_cells[a["id"]]["status"] == "tied"
+    assert cam_cells[c["id"]]["status"] == "tied"
+    assert cam_cells[b["id"]]["status"] == "trailing"
+
+    # Battery led uniquely by C (6000 mAh vs 5000 vs 3000) -> delta "+1,000 mAh", gap "-3,000 mAh".
+    bat_cells = {cell["device_id"]: cell for cell in rows["battery_mah"]["values"]}
+    assert bat_cells[c["id"]]["status"] == "leading"
+    assert bat_cells[c["id"]]["delta_display"] == "+1,000 mAh"
+    assert bat_cells[a["id"]]["status"] == "neutral"
+    assert bat_cells[b["id"]]["status"] == "trailing"
+    assert bat_cells[b["id"]]["delta_display"] == "-3,000 mAh"
+
+    # Public query-parameter GET /compare returns deterministic matrix using slugs without storing UUID session.
+    query_res = client.get(
+        f"{API}/compare?devices={a['slug']},{b['slug']},{c['slug']}&priority=all-rounder"
+    )
+    assert query_res.status_code == 200, query_res.text
+    query_body = query_res.json()
+    assert query_body["session_id"] is None
+    assert [item["slug"] for item in query_body["devices"]] == [a["slug"], b["slug"], c["slug"]]
+
+    # Invalid query-parameter count returns 422 cleanly.
+    assert client.get(f"{API}/compare?devices={a['slug']}").status_code == 422
+
+    # 5G boolean ties A & C cleanly above B ("No").
+    fg_cells = {cell["device_id"]: cell for cell in rows["five_g"]["values"]}
+    assert fg_cells[a["id"]]["status"] == "tied"
+    assert fg_cells[c["id"]]["status"] == "tied"
+    assert fg_cells[b["id"]]["status"] == "trailing"
+
+    # Equal build_score across all 3 rows marks has_diff=False cleanly.
+    assert rows["build_score"]["has_diff"] is False
+    assert all(cell["status"] == "equal" for cell in rows["build_score"]["values"])

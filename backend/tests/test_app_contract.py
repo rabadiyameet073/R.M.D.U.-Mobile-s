@@ -118,6 +118,7 @@ def test_cache_policy_caches_public_reads_and_never_private_or_errors():
         "/api/v1/brands",
         "/api/v1/devices",
         "/api/v1/devices/pixel-8a",
+        "/api/v1/compare",
         "/api/v1/meta",
     ):
         assert cache_policy(path, method="GET", status_code=200) == PUBLIC_EDGE_CACHE
@@ -127,6 +128,10 @@ def test_cache_policy_caches_public_reads_and_never_private_or_errors():
         assert cache_policy(path, method="GET", status_code=500) is None
         assert cache_policy(path, method="POST", status_code=200) is None
         assert cache_policy(path, method="GET", authenticated=True, status_code=200) == "private, no-store"
+
+    # Saved comparison sessions and history must never be shared across visitors via CDN.
+    assert cache_policy("/api/v1/compare/history", method="GET", status_code=200) is None
+    assert cache_policy("/api/v1/compare/43167dfc-c125-499d-a94b-cc6c0e67e0c4", method="GET", status_code=200) is None
 
     # Private, capability, and health paths stay uncached.
     assert cache_policy("/api/v1/admin/devices", method="GET", status_code=200) == "private, no-store"

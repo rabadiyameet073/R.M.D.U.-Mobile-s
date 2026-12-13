@@ -85,3 +85,22 @@ def test_media_defaults_include_collection_and_category_fallbacks():
         {"id": "1", "name": "Gaming Guru", "slug": "gaming-guru", "hero_video_url": ""}
     )
     assert blanked["hero_video_url"] == ""
+
+
+def test_default_footer_links_are_curated_non_category_sections():
+    links = DEFAULT_SETTINGS["footer"]["links"]
+    assert len(links) >= 5
+    category_slugs = {"budget-killer", "gaming-guru", "camera-champ", "battery-boss", "goat"}
+    param_required_prefixes = {"compare", "device", "card"}
+    hrefs = [entry["href"] for entry in links]
+    assert len(hrefs) == len(set(hrefs))
+    for entry in links:
+        assert entry["label"].strip()
+        href = entry["href"].strip()
+        assert href.startswith("/") or href.startswith("mailto:")
+        if href.startswith("/") and not href.startswith("/#"):
+            parts = [part.lower() for part in href.strip("/").split("/") if part]
+            if parts:
+                assert parts[0] not in category_slugs
+                if parts[0] in param_required_prefixes:
+                    assert len(parts) >= 2
