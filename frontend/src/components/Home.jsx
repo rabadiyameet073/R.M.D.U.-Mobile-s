@@ -39,6 +39,7 @@ export default function Home() {
   const preloaderCurtainRef = useRef(null);
   const preloaderLogoRef = useRef(null);
   const preloaderBarRef = useRef(null);
+  const preloaderOrbitRef = useRef(null);
   const headerRef = useRef(null);
   const navLogoImgRef = useRef(null);
   const cursorDotRef = useRef(null);
@@ -135,6 +136,7 @@ export default function Home() {
     const preloaderCurtain = preloaderCurtainRef.current;
     const preloaderLogo = preloaderLogoRef.current;
     const preloaderBar = preloaderBarRef.current;
+    const preloaderOrbit = preloaderOrbitRef.current;
     const header = headerRef.current;
     const navLogoImg = navLogoImgRef.current;
 
@@ -193,6 +195,9 @@ export default function Home() {
         gsap.set(header, { opacity: 0 });
         gsap.set(heroRevealTargets, { opacity: 0 });
         gsap.set(preloaderLogo, { scale: 0.88, y: 10, opacity: 0, force3D: true });
+        if (preloaderOrbit) {
+          gsap.set(preloaderOrbit, { scale: 0.84, opacity: 0, force3D: true });
+        }
         gsap.set(preloaderBar, {
           scaleX: 0,
           opacity: 0,
@@ -213,7 +218,21 @@ export default function Home() {
               duration: 0.70,
               ease: 'power3.out',
               force3D: true,
-            })
+            });
+          if (preloaderOrbit) {
+            activeIntroTL.to(
+              preloaderOrbit,
+              {
+                scale: 1,
+                opacity: 1,
+                duration: 0.78,
+                ease: 'power3.out',
+                force3D: true,
+              },
+              '<',
+            );
+          }
+          activeIntroTL
             .to(
               preloaderBar,
               {
@@ -252,7 +271,21 @@ export default function Home() {
                 duration: 0.28,
                 ease: 'power2.inOut',
                 force3D: true,
-              })
+              });
+            if (preloaderOrbit) {
+              activeFlyTL.to(
+                preloaderOrbit,
+                {
+                  opacity: 0,
+                  scale: 1.14,
+                  duration: 0.34,
+                  ease: 'power2.inOut',
+                  force3D: true,
+                },
+                '<',
+              );
+            }
+            activeFlyTL
               .to(
                 preloaderLogo,
                 {
@@ -804,6 +837,7 @@ export default function Home() {
         curtainRef={preloaderCurtainRef}
         logoRef={preloaderLogoRef}
         barRef={preloaderBarRef}
+        orbitRef={preloaderOrbitRef}
         logoImg={logoImg}
       />
 
@@ -987,7 +1021,11 @@ export default function Home() {
           </div>
         </section>
 
-        <FooterEditorialBand features={footerCopy.features} />
+        <FooterEditorialBand
+          features={footerCopy.features}
+          title={footerCopy.showcase_title}
+          subtitle={footerCopy.showcase_subtitle}
+        />
 
       </main>
 

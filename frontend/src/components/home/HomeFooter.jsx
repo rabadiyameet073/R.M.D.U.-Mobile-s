@@ -34,18 +34,51 @@ const SOCIAL_ICONS = {
 
 const asList = (value) => (Array.isArray(value) ? value : []);
 
-export function FooterEditorialBand({ features }) {
+const SHOWCASE_MEDIA_FALLBACKS = [
+  '/media/posters/goat.webp',
+  '/media/posters/camera.webp',
+  '/media/posters/bgv3.webp',
+];
+const SHOWCASE_HREF_FALLBACKS = ['/search?sort=score_desc', '/#categories', '/#trust'];
+
+export function FooterEditorialBand({ features, title, subtitle }) {
   const items = asList(features);
   if (!items.length) return null;
+  const heading = (typeof title === 'string' && title.trim()) || 'Explore Further';
+  const sub = (typeof subtitle === 'string' && subtitle.trim()) || 'Continue Your Research';
   return (
-    <section id="standards" className="footer-showcase-band" aria-label="RMDU Editorial Pillars">
-      <div className="footer-features">
-        {items.map((card) => (
-          <div className="footer-feature-card" key={card.title}>
-            <h3>{card.title}</h3>
-            <p>{card.body}</p>
-          </div>
-        ))}
+    <section id="standards" className="footer-showcase-band" aria-label={heading}>
+      <div className="footer-showcase-inner">
+        <header className="footer-showcase-header">
+          <h2 className="footer-showcase-title">{heading}</h2>
+          <p className="footer-showcase-subtitle">{sub}</p>
+        </header>
+
+        <div className="footer-features">
+          {items.map((card, index) => {
+            const mediaSrc = card.image || SHOWCASE_MEDIA_FALLBACKS[index % SHOWCASE_MEDIA_FALLBACKS.length];
+            const cardHref = card.href || SHOWCASE_HREF_FALLBACKS[index % SHOWCASE_HREF_FALLBACKS.length];
+            return (
+              <article className="footer-feature-card" key={card.title || index}>
+                {mediaSrc ? (
+                  <div className="footer-feature-media" aria-hidden="true">
+                    <img src={mediaSrc} alt="" loading="lazy" decoding="async" />
+                  </div>
+                ) : null}
+                <div className="footer-feature-body">
+                  {cardHref ? (
+                    <a className="footer-feature-link" href={cardHref} aria-label={card.title}>
+                      <h3>{card.title}</h3>
+                    </a>
+                  ) : (
+                    <h3>{card.title}</h3>
+                  )}
+                  <p>{card.body}</p>
+                </div>
+              </article>
+            );
+          })}
+        </div>
       </div>
     </section>
   );
@@ -116,7 +149,13 @@ export default function HomeFooter({
         style={footerStyle}
         onFocusCapture={handleFooterFocusCapture}
       >
-        {showFeatures ? <FooterEditorialBand features={footer.features} /> : null}
+        {showFeatures ? (
+          <FooterEditorialBand
+            features={footer.features}
+            title={footer.showcase_title}
+            subtitle={footer.showcase_subtitle}
+          />
+        ) : null}
 
         <div className="footer-logo-section">
           <a href="/" className="footer-logo-link" aria-label={`${site.name || ''} Home`}>

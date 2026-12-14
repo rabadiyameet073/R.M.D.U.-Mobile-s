@@ -516,6 +516,20 @@ function SectionFormEditor({ sectionKey, doc, onChange }) {
     const social = Array.isArray(doc.social) ? doc.social : [];
     return (
       <div className="adm-stack">
+        <Field label="Showcase heading">
+          <TextInput
+            value={doc.showcase_title || ''}
+            onChange={(v) => onChange({ ...doc, showcase_title: v })}
+            placeholder="Explore Further"
+          />
+        </Field>
+        <Field label="Showcase subtitle">
+          <TextInput
+            value={doc.showcase_subtitle || ''}
+            onChange={(v) => onChange({ ...doc, showcase_subtitle: v })}
+            placeholder="Continue Your Research"
+          />
+        </Field>
         <Field label="Footer note" span={2}>
           <TextInput value={doc.note || ''} onChange={(v) => onChange({ ...doc, note: v })} />
         </Field>
@@ -525,7 +539,9 @@ function SectionFormEditor({ sectionKey, doc, onChange }) {
           <Button
             variant="ghost"
             size="sm"
-            onClick={() => onChange({ ...doc, features: [...features, { title: '', body: '' }] })}
+            onClick={() =>
+              onChange({ ...doc, features: [...features, { title: '', body: '', image: '', href: '' }] })
+            }
           >
             Add pillar
           </Button>
@@ -553,6 +569,30 @@ function SectionFormEditor({ sectionKey, doc, onChange }) {
                     features: features.map((f, i) => (i === idx ? { ...f, body: v } : f)),
                   })
                 }
+              />
+            </Field>
+            <Field label="Image URL">
+              <TextInput
+                value={item.image || ''}
+                onChange={(v) =>
+                  onChange({
+                    ...doc,
+                    features: features.map((f, i) => (i === idx ? { ...f, image: v } : f)),
+                  })
+                }
+                placeholder="/media/posters/goat.webp"
+              />
+            </Field>
+            <Field label="Link Href">
+              <TextInput
+                value={item.href || ''}
+                onChange={(v) =>
+                  onChange({
+                    ...doc,
+                    features: features.map((f, i) => (i === idx ? { ...f, href: v } : f)),
+                  })
+                }
+                placeholder="/search?sort=score_desc"
               />
             </Field>
             <Button

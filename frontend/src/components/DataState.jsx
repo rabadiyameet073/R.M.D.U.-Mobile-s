@@ -8,18 +8,10 @@
  */
 
 import React from 'react';
+import RmduLoader from './common/RmduLoader';
 
 export function LoadingState({ label = 'Loading the live catalog…', rows = 3 }) {
-  return (
-    <div className="data-state" role="status" aria-live="polite">
-      <div className="data-state-skeleton" aria-hidden="true">
-        {Array.from({ length: rows }).map((_, index) => (
-          <span key={index} className="data-state-skeleton-bar" style={{ animationDelay: `${index * 0.12}s` }} />
-        ))}
-      </div>
-      <p className="data-state-label">{label}</p>
-    </div>
-  );
+  return <RmduLoader variant="inline" size="md" label={label} rows={rows} />;
 }
 
 export function ErrorState({ error, onRetry, label = 'This section could not load.' }) {

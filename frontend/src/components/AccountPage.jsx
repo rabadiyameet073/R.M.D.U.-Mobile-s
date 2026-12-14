@@ -9,7 +9,7 @@
 import React, { useEffect, useState } from 'react';
 import { Bell, LogIn, LogOut, Share2, Star, Trash2 } from 'lucide-react';
 
-import DataState, { EmptyState } from './DataState';
+import DataState, { EmptyState, LoadingState } from './DataState';
 import SiteNav from './SiteNav';
 import HomeFooter from './home/HomeFooter';
 import {
@@ -191,9 +191,7 @@ export default function AccountPage() {
             </p>
           </div>
         ) : authLoading ? (
-          <div className="data-state" role="status">
-            <p className="data-state-label">Checking your session…</p>
-          </div>
+          <LoadingState label="Checking your session…" rows={2} />
         ) : !signedIn ? (
           <div className="empty-state">
             <h2 className="empty-state-title">Sign in to sync your phone shortlist</h2>

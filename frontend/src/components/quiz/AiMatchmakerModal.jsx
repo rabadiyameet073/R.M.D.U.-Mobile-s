@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Sparkles, Check, X } from 'lucide-react';
+import RmduLoader from '../common/RmduLoader';
 import { formatPrice, deviceHref, apiPost } from '../../lib/api';
 import { iconFor } from '../../lib/icons';
 import { useCompare } from '../../lib/useCompare';
@@ -245,9 +246,8 @@ export default function AiMatchmakerModal({ isOpen, onClose }) {
         {step === 4 && (
           <div className="py-2 space-y-4">
             {result.status === 'loading' ? (
-              <div className="py-12 space-y-3 text-center" role="status" aria-live="polite">
-                <div className="w-8 h-8 mx-auto border-2 border-[#c9a96e] border-t-transparent rounded-full animate-spin" />
-                <p className="text-base text-white/80">Scoring the catalogue with your priorities…</p>
+              <div className="py-10">
+                <RmduLoader variant="inline" size="md" label="Scoring the catalog with your priorities…" rows={2} />
               </div>
             ) : result.status === 'error' ? (
               <div className="py-8 text-center space-y-2" role="alert">

@@ -13,6 +13,7 @@
 
 import React from 'react';
 import { categoryHref } from '../../lib/api';
+import RmduLoader from '../common/RmduLoader';
 
 /**
  * Shared essential links for the slide-out navigation drawer.
@@ -32,19 +33,21 @@ export function buildSidebarLinks(categories = [], { includeHome = false } = {})
   ];
 }
 
-export function Preloader({ containerRef, curtainRef, logoRef, barRef, logoImg }) {
+export function Preloader({ containerRef, curtainRef, logoRef, barRef, orbitRef, logoImg }) {
   return (
     <div className="preloader" id="preloader" ref={containerRef}>
       <div className="preloader-curtain" ref={curtainRef} aria-hidden="true" />
-      <img
-        src={logoImg}
-        alt="RMDU"
-        width="500"
-        height="500"
-        className="preloader-logo-img"
-        id="preloader-logo"
-        ref={logoRef}
-      />
+      <RmduLoader variant="crest" size="lg" orbitRef={orbitRef}>
+        <img
+          src={logoImg}
+          alt="RMDU"
+          width="500"
+          height="500"
+          className="preloader-logo-img"
+          id="preloader-logo"
+          ref={logoRef}
+        />
+      </RmduLoader>
       <div className="preloader-bar" id="preloader-bar" ref={barRef}></div>
     </div>
   );
@@ -218,8 +221,8 @@ export function HomeSidebar({ isMenuOpen, onToggle, links, note, idPrefix = '' }
         </div>
 
         <ul className="sidebar-menu">
-          {links.map((item) => (
-            <li key={`${item.href}-${item.label}`}>
+          {links.map((item, index) => (
+            <li key={`${item.href}-${item.label}`} style={{ '--item-index': index }}>
               <a href={item.href} onClick={onToggle}>
                 <span className="sidebar-item-label">{item.label}</span>
               </a>

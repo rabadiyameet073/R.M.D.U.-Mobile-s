@@ -13,6 +13,7 @@ import { Check, Cpu, RotateCcw, Search, SlidersHorizontal, X } from 'lucide-reac
 
 import { BrandLogoBadge } from './CatalogFilters';
 import CategoryIcon from './CategoryIcon';
+import RmduLoader from './RmduLoader';
 
 export const SORT_OPTIONS = [
   { value: 'relevance', label: 'Relevance', note: 'Balanced catalog match' },
@@ -274,7 +275,7 @@ function ThresholdGroup({
     return (
       <div className="filter-pane-group">
         <h4 className="filter-pane-heading">{title}</h4>
-        <p className="filter-pane-muted">Loading options…</p>
+        <RmduLoader variant="compact" size="sm" label="Loading options…" />
       </div>
     );
   }
@@ -502,7 +503,7 @@ export default function SearchFilterDrawer({
             ) : null}
 
             {brandsLoading && !brands.length ? (
-              <p className="filter-pane-muted">Loading companies…</p>
+              <RmduLoader variant="compact" size="sm" label="Loading companies…" />
             ) : visibleBrands.length ? (
               <div className="filter-option-list">
                 {visibleBrands.map((brand) => {
@@ -625,7 +626,7 @@ export default function SearchFilterDrawer({
               ) : null}
             </div>
             {categoriesLoading && !visibleCategories.length ? (
-              <p className="filter-pane-muted">Loading categories…</p>
+              <RmduLoader variant="compact" size="sm" label="Loading categories…" />
             ) : visibleCategories.length ? (
               <div className="filter-option-list">
                 {visibleCategories.map((cat) => {
@@ -742,7 +743,7 @@ export default function SearchFilterDrawer({
               ) : null}
             </div>
             {facetsLoading && !procs.length ? (
-              <p className="filter-pane-muted">Loading processor options…</p>
+              <RmduLoader variant="compact" size="sm" label="Loading processor options…" />
             ) : procs.length ? (
               <div className="filter-option-list">
                 {procs.map((proc) => (

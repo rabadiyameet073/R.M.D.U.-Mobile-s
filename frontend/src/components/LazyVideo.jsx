@@ -17,9 +17,10 @@
  * flash while the video stream attaches.
  */
 
-import React, { useEffect, useRef } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 
 import { posterUrlForVideo, priorityMediaReady, whenPriorityMediaReady } from '../lib/mediaPreloader';
+import RmduLoader from './common/RmduLoader';
 
 /** Start decoding two screens early on non-continuous pages. */
 const LOAD_MARGIN = '1200px 0px';
@@ -42,6 +43,7 @@ export default function LazyVideo({
 }) {
   const videoRef = useRef(null);
   const attachedRef = useRef(false);
+  const [isBuffering, setIsBuffering] = useState(false);
   const resolvedPoster = poster || posterUrlForVideo(src) || undefined;
 
   useEffect(() => {
@@ -49,6 +51,7 @@ export default function LazyVideo({
     if (!video || !src) return undefined;
 
     let unmounted = false;
+    let bufferTimer = null;
     const reduced = prefersReducedMotion();
 
     // Safari / mobile autoplay requires both properties and the DOM attribute.
@@ -68,12 +71,30 @@ export default function LazyVideo({
     // React StrictMode double-effects never cause a visible reload flash.
     attachedRef.current = video.getAttribute('src') === src;
 
+    const showBufferingAfterDelay = () => {
+      if (unmounted || reduced) return;
+      if (video.readyState >= 3) return;
+      window.clearTimeout(bufferTimer);
+      // Only reveal the orbital mark if buffering persists > 240ms so cached hits stay seamless.
+      bufferTimer = window.setTimeout(() => {
+        if (!unmounted && video.readyState < 3 && !document.hidden) {
+          setIsBuffering(true);
+        }
+      }, 240);
+    };
+
+    const clearBuffering = () => {
+      window.clearTimeout(bufferTimer);
+      if (!unmounted) setIsBuffering(false);
+    };
+
     const attach = () => {
       if (attachedRef.current) return;
       attachedRef.current = true;
       video.preload = reduced ? 'metadata' : 'auto';
       video.src = src;
       video.load();
+      showBufferingAfterDelay();
     };
 
     const safePlay = () => {
@@ -86,7 +107,14 @@ export default function LazyVideo({
     // Wait for first decoded frame before playing to prevent initial stall;
     // also guard loop wraps, transient pauses, and tab switches.
     const onCanPlay = () => {
+      clearBuffering();
       if (continuous || priority || inView) safePlay();
+    };
+    const onWaiting = () => {
+      if (continuous || priority || inView) showBufferingAfterDelay();
+    };
+    const onPlaying = () => {
+      clearBuffering();
     };
     const onEnded = () => {
       if (unmounted || reduced) return;
@@ -98,6 +126,7 @@ export default function LazyVideo({
       safePlay();
     };
     const onPause = () => {
+      clearBuffering();
       if (unmounted || reduced || document.hidden) return;
       if (continuous || inView) {
         // Defer one microtask so intentional pauses during unmount/route swap
@@ -115,6 +144,10 @@ export default function LazyVideo({
 
     video.addEventListener('canplay', onCanPlay);
     video.addEventListener('loadeddata', onCanPlay);
+    video.addEventListener('playing', onPlaying);
+    video.addEventListener('waiting', onWaiting);
+    video.addEventListener('seeking', onWaiting);
+    video.addEventListener('error', clearBuffering);
     video.addEventListener('ended', onEnded);
     video.addEventListener('pause', onPause);
     document.addEventListener('visibilitychange', onVisibilityChange);
@@ -157,6 +190,7 @@ export default function LazyVideo({
               attach();
               safePlay();
             } else if (!priority) {
+              clearBuffering();
               video.pause();
             }
           });
@@ -168,11 +202,16 @@ export default function LazyVideo({
 
     return () => {
       unmounted = true;
+      window.clearTimeout(bufferTimer);
       observer?.disconnect();
       screenObserver?.disconnect();
       video.removeEventListener('canplaythrough', priorityMediaReady);
       video.removeEventListener('canplay', onCanPlay);
       video.removeEventListener('loadeddata', onCanPlay);
+      video.removeEventListener('playing', onPlaying);
+      video.removeEventListener('waiting', onWaiting);
+      video.removeEventListener('seeking', onWaiting);
+      video.removeEventListener('error', clearBuffering);
       video.removeEventListener('ended', onEnded);
       video.removeEventListener('pause', onPause);
       document.removeEventListener('visibilitychange', onVisibilityChange);
@@ -182,18 +221,21 @@ export default function LazyVideo({
 
   /* Decorative background video behind content. */
   return (
-    <video
-      ref={videoRef}
-      className={className}
-      poster={resolvedPoster}
-      preload={priority ? 'auto' : 'none'}
-      autoPlay={priority || continuous}
-      loop
-      muted
-      playsInline
-      disablePictureInPicture
-      aria-hidden="true"
-      {...rest}
-    />
+    <>
+      <video
+        ref={videoRef}
+        className={className}
+        poster={resolvedPoster}
+        preload={priority ? 'auto' : 'none'}
+        autoPlay={priority || continuous}
+        loop
+        muted
+        playsInline
+        disablePictureInPicture
+        aria-hidden="true"
+        {...rest}
+      />
+      {isBuffering ? <RmduLoader variant="media" size="sm" decorative /> : null}
+    </>
   );
 }
