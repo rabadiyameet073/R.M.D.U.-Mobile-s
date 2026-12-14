@@ -100,11 +100,11 @@ export default function PhoneCard({ device, rank = null, secondaryScore = null, 
           >
             {pinned ? (
               <>
-                <Check size={11} className="inline-block mr-1" /> Pinned
+                <Check size={11} color="currentColor" className="inline-block mr-1" aria-hidden="true" /> Pinned
               </>
             ) : (
               <>
-                <Plus size={11} className="inline-block mr-1" /> Compare
+                <Plus size={11} color="currentColor" className="inline-block mr-1" aria-hidden="true" /> Compare
               </>
             )}
           </button>

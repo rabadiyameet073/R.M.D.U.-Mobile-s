@@ -37,11 +37,12 @@ export function ErrorState({ error, onRetry, label = 'This section could not loa
   );
 }
 
-export function EmptyState({ title = 'Nothing published here yet.', hint }) {
+export function EmptyState({ title = 'Nothing published here yet.', hint, action = null }) {
   return (
     <div className="data-state data-state--empty">
       <p className="data-state-title">{title}</p>
       {hint ? <p className="data-state-message">{hint}</p> : null}
+      {action ? <div className="data-state-action">{action}</div> : null}
     </div>
   );
 }
@@ -54,6 +55,6 @@ export function EmptyState({ title = 'Nothing published here yet.', hint }) {
 export default function DataState({ loading, error, empty, onRetry, children, ...rest }) {
   if (loading) return <LoadingState rows={rest.rows} label={rest.label} />;
   if (error) return <ErrorState error={error} onRetry={onRetry} label={rest.errorLabel} />;
-  if (empty) return <EmptyState title={rest.emptyTitle} hint={rest.emptyHint} />;
+  if (empty) return <EmptyState title={rest.emptyTitle} hint={rest.emptyHint} action={rest.emptyAction} />;
   return children;
 }

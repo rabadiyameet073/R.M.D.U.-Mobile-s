@@ -7,18 +7,20 @@
  * extra toolbar inputs, or device-count badges).
  *
  * Filtering and ranking remain 100% server-driven:
- * - Default ("All Prices"): `GET /site/categories/{slug}` (admin's exact rank order)
- * - Price tier selected: `GET /devices?category={slug}&min_price=...&max_price=...`
+ * - Default ("All Brands" + "All Prices"): `GET /site/categories/{slug}` (admin's exact rank order)
+ * - Brand and/or Price tier selected: `GET /devices?category={slug}&brand=...&min_price=...&max_price=...`
  */
 
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Check, Plus } from 'lucide-react';
 
-import DataState, { EmptyState } from '../DataState';
+import CatalogFilters from '../common/CatalogFilters';
+import DataState from '../DataState';
 import Pager from '../Pager';
 import { useApi } from '../../lib/useApi';
 import { deviceHref, formatPrice } from '../../lib/api';
 import { useCompare } from '../../lib/useCompare';
+import { useLuxuryGridMotion } from '../../lib/useLuxuryGridMotion';
 import { budgetTiers, useSiteSettings } from '../../lib/useSiteSettings';
 
 const PAGE_SIZE = 12;
@@ -35,11 +37,13 @@ export default function DynamicPhoneSection({
   const lockedCategory = Boolean(initialCategory && initialCategory !== 'all');
   const [activeCategory, setActiveCategory] = useState(initialCategory);
   const [activeTier, setActiveTier] = useState('all');
+  const [activeBrand, setActiveBrand] = useState('all');
   const [page, setPage] = useState(1);
 
   useEffect(() => {
     setActiveCategory(initialCategory || 'all');
     setActiveTier('all');
+    setActiveBrand('all');
     setPage(1);
   }, [initialCategory]);
 
@@ -50,9 +54,15 @@ export default function DynamicPhoneSection({
   );
   const tier = tierOptions.find((item) => item.id === activeTier) || tierOptions[0];
 
+  const { data: apiBrands, loading: brandsLoading } = useApi('/brands', {
+    params: activeCategory !== 'all' ? { category: activeCategory } : undefined,
+  });
+  const brands = Array.isArray(apiBrands) ? apiBrands : [];
+
   /* Default view honors admin manual ranking via `/site/categories/{slug}`.
-   * Selecting a price tier queries `/devices` server-side for that category. */
-  const rankedMode = activeCategory !== 'all' && activeTier === 'all';
+   * Selecting a brand or price tier queries `/devices` server-side for that category. */
+  const rankedMode =
+    activeCategory !== 'all' && activeTier === 'all' && activeBrand === 'all';
 
   const ranked = useApi(
     rankedMode ? `/site/categories/${encodeURIComponent(activeCategory)}` : null,
@@ -61,6 +71,7 @@ export default function DynamicPhoneSection({
   const filtered = useApi(rankedMode ? null : '/devices', {
     params: {
       category: activeCategory !== 'all' ? activeCategory : undefined,
+      brand: activeBrand !== 'all' ? activeBrand : undefined,
       min_price: tier?.min,
       max_price: tier?.max,
       sort: 'featured',
@@ -80,11 +91,30 @@ export default function DynamicPhoneSection({
     return data.items || [];
   }, [data, rankedMode]);
 
+  const gridRef = useRef(null);
   const meta = data?.meta || null;
   const resolvedName = categoryName || data?.name || (lockedCategory ? initialCategory : 'Curated Collection');
+  const hasFilters = activeTier !== 'all' || activeBrand !== 'all';
+  const gridSignature = useMemo(
+    () => (devices.length ? `${page}:${devices.map((d) => d.id || d.slug).join('|')}` : ''),
+    [devices, page],
+  );
+
+  useLuxuryGridMotion(gridRef, gridSignature);
 
   const handleTierChange = (tierId) => {
     setActiveTier(tierId);
+    setPage(1);
+  };
+
+  const handleBrandChange = (brandId) => {
+    setActiveBrand(brandId);
+    setPage(1);
+  };
+
+  const handleResetFilters = () => {
+    setActiveBrand('all');
+    setActiveTier('all');
     setPage(1);
   };
 
@@ -99,30 +129,20 @@ export default function DynamicPhoneSection({
           </div>
         ) : null}
 
-        {/* ── Single Category Collection Header + Right-Corner Price Filter ── */}
+        {/* ── Single Category Collection Header + Right-Corner Company & Price Filters ── */}
         <div className="collection-bar">
           <h2 className="collection-bar-title">{resolvedName}</h2>
 
-          <div className="collection-bar-filter">
-            <label htmlFor="price-filter" className="collection-filter-label">
-              Price
-            </label>
-            <div className="collection-select-wrap">
-              <select
-                id="price-filter"
-                className="collection-select"
-                aria-label="Filter by price range"
-                value={activeTier}
-                onChange={(e) => handleTierChange(e.target.value)}
-              >
-                {tierOptions.map((item) => (
-                  <option key={item.id} value={item.id}>
-                    {item.label}
-                  </option>
-                ))}
-              </select>
-            </div>
-          </div>
+          <CatalogFilters
+            brands={brands}
+            brandsLoading={brandsLoading}
+            brandValue={activeBrand}
+            onBrandChange={handleBrandChange}
+            tierOptions={tierOptions}
+            tierValue={activeTier}
+            onTierChange={handleTierChange}
+            idPrefix="collection"
+          />
         </div>
 
         {/* ── Devices Gallery ── */}
@@ -133,11 +153,22 @@ export default function DynamicPhoneSection({
           errorLabel="Could not load smartphone collection."
           label="Loading curated models…"
           empty={!loading && !error && devices.length === 0}
-          emptyTitle="No models in this price band"
-          emptyHint="Select All Prices to view the full ranked collection."
+          emptyTitle={hasFilters ? 'No models match these filters' : 'Nothing published here yet'}
+          emptyHint={
+            hasFilters
+              ? 'Reset Company or Price filters to inspect the full ranked collection.'
+              : 'Add smartphones in this category to populate the collection.'
+          }
+          emptyAction={
+            hasFilters ? (
+              <button type="button" className="lux-btn-retail" onClick={handleResetFilters}>
+                Reset Filters
+              </button>
+            ) : null
+          }
         >
           {devices.length > 0 ? (
-            <div className="dynamic-phones-grid">
+            <div ref={gridRef} className="dynamic-phones-grid">
               {devices.map((device, idx) => (
                 <LuxuryPhoneCard
                   key={device.id || device.slug}
@@ -147,12 +178,7 @@ export default function DynamicPhoneSection({
                 />
               ))}
             </div>
-          ) : (
-            <EmptyState
-              title="No models in this price band."
-              hint="Select All Prices above to inspect the full ranked selection."
-            />
-          )}
+          ) : null}
 
           {meta && meta.total_pages > 1 ? (
             <div className="dynamic-catalogue-pager">
@@ -245,11 +271,11 @@ function LuxuryPhoneCard({ device, rank, eager = false }) {
         >
           {pinned ? (
             <>
-              <Check size={11} className="inline-block mr-1" /> Pinned
+              <Check size={11} color="currentColor" className="inline-block mr-1" aria-hidden="true" /> Pinned
             </>
           ) : (
             <>
-              <Plus size={11} className="inline-block mr-1" /> Compare
+              <Plus size={11} color="currentColor" className="inline-block mr-1" aria-hidden="true" /> Compare
             </>
           )}
         </button>

@@ -7,29 +7,28 @@
  * than an empty screen.
  */
 
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { SlidersHorizontal } from 'lucide-react';
 
+import SearchFilterDrawer, {
+  countActiveFilters,
+  DEFAULT_SEARCH_FILTERS,
+  filtersToApiParams,
+  summarizeActiveFilters,
+} from './common/SearchFilterDrawer';
+import StorefrontCurtainShell from './common/StorefrontCurtainShell';
 import LazyVideo from './LazyVideo';
 import DataState, { EmptyState } from './DataState';
 import Pager from './Pager';
 import PhoneCard from './PhoneCard';
-import SiteNav from './SiteNav';
-import HomeFooter from './home/HomeFooter';
 import { searchHref } from '../lib/api';
 import { useDocumentHead } from '../lib/head';
 import { navigate } from '../lib/router';
 import { useApi } from '../lib/useApi';
-import { useSiteSettings } from '../lib/useSiteSettings';
+import { useLuxuryGridMotion } from '../lib/useLuxuryGridMotion';
+import { budgetTiers, useSiteSettings } from '../lib/useSiteSettings';
 
 const PAGE_SIZE = 12;
-
-const SORTS = [
-  ['relevance', 'Relevance'],
-  ['newest', 'Newest'],
-  ['price_asc', 'Price ↑'],
-  ['price_desc', 'Price ↓'],
-  ['score_desc', 'Top rated'],
-];
 
 /** Holds the line's height until the text arrives, so the form does not jump. */
 const KEEP_LINE = '\u00a0';
@@ -37,10 +36,23 @@ const KEEP_LINE = '\u00a0';
 export default function SearchPage({ initialQuery = '' }) {
   const [query, setQuery] = useState(initialQuery);
   const [draft, setDraft] = useState(initialQuery);
-  const [sort, setSort] = useState('relevance');
+  const [filters, setFilters] = useState(DEFAULT_SEARCH_FILTERS);
+  const [isFilterOpen, setIsFilterOpen] = useState(false);
   const [page, setPage] = useState(1);
   const { settings } = useSiteSettings();
   const searchCopy = settings.search || {};
+
+  const tierOptions = useMemo(
+    () => budgetTiers(settings, { withAll: true, allLabel: 'All Prices' }),
+    [settings],
+  );
+
+  const { data: apiBrands, loading: brandsLoading } = useApi('/brands');
+  const { data: apiCategories, loading: categoriesLoading } = useApi('/categories');
+  const { data: facets, loading: facetsLoading } = useApi('/devices/facets');
+
+  const brands = Array.isArray(apiBrands) ? apiBrands : [];
+  const categories = Array.isArray(apiCategories) ? apiCategories : [];
 
   /* The URL is the source of truth: back/forward and an in-page submit both
    * land here through this effect, so there is one code path for "run a new
@@ -51,17 +63,50 @@ export default function SearchPage({ initialQuery = '' }) {
     setPage(1);
   }, [initialQuery]);
 
+  const filterParams = useMemo(
+    () => filtersToApiParams(filters, tierOptions),
+    [filters, tierOptions],
+  );
+
   const { data, error, loading, refetch } = useApi('/devices', {
     params: {
       q: query || undefined,
-      sort,
+      ...filterParams,
       page,
       page_size: PAGE_SIZE,
     },
   });
 
+  const activeCount = useMemo(() => countActiveFilters(filters), [filters]);
+  const summaryParts = useMemo(
+    () => summarizeActiveFilters(filters, { brands, categories, facets, tierOptions }),
+    [filters, brands, categories, facets, tierOptions],
+  );
+
+  const hasFilters = activeCount > 0;
+  const resetFilters = () => {
+    setFilters(DEFAULT_SEARCH_FILTERS);
+    setPage(1);
+  };
+
+  const handleApplyFilters = useCallback((nextFilters) => {
+    setFilters(nextFilters);
+    setPage(1);
+  }, []);
+
+  const handleCloseFilters = useCallback(() => {
+    setIsFilterOpen(false);
+  }, []);
+
+  const gridRef = useRef(null);
   const items = data?.items || [];
   const meta = data?.meta;
+  const gridSignature = useMemo(
+    () => (items.length ? `${page}:${items.map((d) => d.id || d.slug).join('|')}` : ''),
+    [items, page],
+  );
+
+  useLuxuryGridMotion(gridRef, gridSignature);
 
   /* Result pages are generated from user input: a crawler that follows them can
    * index an unbounded number of near-duplicate documents, so they stay out of
@@ -81,9 +126,26 @@ export default function SearchPage({ initialQuery = '' }) {
   };
 
   return (
-    <div className="search-page">
-      <SiteNav action={{ label: 'Contact', href: '/', ariaLabel: 'Go to contact section on homepage' }} />
-
+    <StorefrontCurtainShell
+      className="search-page"
+      navAction={{ label: 'Contact', href: '/', ariaLabel: 'Go to contact section on homepage' }}
+      motionKey={`search:${query}`}
+      overlay={
+        <SearchFilterDrawer
+          isOpen={isFilterOpen}
+          onClose={handleCloseFilters}
+          applied={filters}
+          onApply={handleApplyFilters}
+          brands={brands}
+          brandsLoading={brandsLoading}
+          categories={categories}
+          categoriesLoading={categoriesLoading}
+          facets={facets}
+          facetsLoading={facetsLoading}
+          tierOptions={tierOptions}
+        />
+      }
+    >
       {/* ── Exact Cinematic Hero Section matching Home Page with Relative Search Title ── */}
       <section className="section hero-section search-hero-exact" id="hero" style={{ minHeight: '65vh' }}>
         <div className="hero-bg">
@@ -125,26 +187,34 @@ export default function SearchPage({ initialQuery = '' }) {
         <h1 className="sr-only">{query ? `Search results for ${query}` : 'Search the catalog'}</h1>
 
         <div className="search-meta">
-          <span>
-            {query
-              ? `Curated matches for "${query}"`
-              : 'Independent Smartphone Catalog'}
-          </span>
-          <span className="category-toolbar-group">
-            {SORTS.map(([value, label]) => (
-              <button
-                key={value}
-                type="button"
-                className={`category-toggle ${sort === value ? 'is-active' : ''}`}
-                onClick={() => {
-                  setSort(value);
-                  setPage(1);
-                }}
-              >
-                {label}
-              </button>
-            ))}
-          </span>
+          <div className="search-meta-head">
+            <div className="search-meta-summary">
+              <span>
+                {query
+                  ? `Curated matches for "${query}"`
+                  : 'Independent Smartphone Catalog'}
+              </span>
+              {summaryParts.length ? (
+                <p className="search-meta-active-line">{summaryParts.join(' · ')}</p>
+              ) : null}
+            </div>
+
+            <button
+              type="button"
+              className={`search-filter-trigger${activeCount > 0 ? ' has-filters' : ''}`}
+              aria-haspopup="dialog"
+              aria-expanded={isFilterOpen}
+              onClick={() => setIsFilterOpen(true)}
+            >
+              <SlidersHorizontal size={15} color="currentColor" aria-hidden="true" />
+              <span>Filters &amp; Sort</span>
+              {activeCount > 0 ? (
+                <span className="search-filter-badge" aria-label={`${activeCount} active filters`}>
+                  {activeCount}
+                </span>
+              ) : null}
+            </button>
+          </div>
         </div>
 
         <DataState
@@ -157,7 +227,7 @@ export default function SearchPage({ initialQuery = '' }) {
         >
           {items.length ? (
             <>
-              <div className="phone-grid">
+              <div ref={gridRef} className="phone-grid">
                 {items.map((device) => (
                   <PhoneCard key={device.id} device={{ ...device, brand_name: device.brand?.name }} />
                 ))}
@@ -167,17 +237,31 @@ export default function SearchPage({ initialQuery = '' }) {
             </>
           ) : (
             <EmptyState
-              title={query ? `No phone matches "${query}".` : 'The catalog is empty.'}
+              title={
+                hasFilters
+                  ? 'No phones match these filters.'
+                  : query
+                    ? `No phone matches "${query}".`
+                    : 'The catalog is empty.'
+              }
               hint={
-                query
-                  ? 'Try a shorter term, or browse a category from the home page.'
-                  : 'Publish devices in the admin console and they appear here immediately.'
+                hasFilters
+                  ? 'Clear or adjust your selected filters inside Filters & Sort to see more devices.'
+                  : query
+                    ? 'Try a shorter term, or browse a category from the home page.'
+                    : 'Publish devices in the admin console and they appear here immediately.'
+              }
+              action={
+                hasFilters ? (
+                  <button type="button" className="lux-btn-retail" onClick={resetFilters}>
+                    Reset Filters
+                  </button>
+                ) : null
               }
             />
           )}
         </DataState>
       </div>
-      <HomeFooter showFeatures={false} />
-    </div>
+    </StorefrontCurtainShell>
   );
 }

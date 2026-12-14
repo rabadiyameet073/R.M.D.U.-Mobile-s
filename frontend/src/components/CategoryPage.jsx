@@ -7,15 +7,13 @@
  * DynamicPhoneSection component.
  */
 
-import React, { Suspense, lazy, useEffect, useMemo, useState } from 'react';
-import { Sparkles } from 'lucide-react';
+import React, { useEffect, useMemo } from 'react';
 
 import LazyVideo from './LazyVideo';
-import SiteNav from './SiteNav';
 import DynamicPhoneSection from './sections/DynamicPhoneSection';
-import HomeFooter from './home/HomeFooter';
+import HeroActions from './common/HeroActions';
+import StorefrontCurtainShell from './common/StorefrontCurtainShell';
 
-const AiMatchmakerModal = lazy(() => import('./quiz/AiMatchmakerModal'));
 import { breadcrumbJsonLd, useDocumentHead } from '../lib/head';
 import { warmMediaAssets } from '../lib/mediaPreloader';
 import { useApi } from '../lib/useApi';
@@ -34,7 +32,6 @@ function hexToRgba(hex, alpha = 1) {
 }
 
 export default function CategoryPage({ slug }) {
-  const [isQuizOpen, setIsQuizOpen] = useState(false);
   const { data, error } = useApi(`/site/categories/${encodeURIComponent(slug)}`);
 
   const themeVars = useMemo(() => {
@@ -50,6 +47,7 @@ export default function CategoryPage({ slug }) {
   const notFound = error?.code === 'category_not_found';
   const highlights = data?.highlights || [];
   const path = `/${encodeURIComponent(slug)}`;
+  const hasEditorial = Boolean(data?.description || highlights.length);
 
   useEffect(() => {
     if (!data?.hero_video_url && !data?.cover_image_url) return;
@@ -78,9 +76,13 @@ export default function CategoryPage({ slug }) {
   });
 
   return (
-    <div className="category-page" style={themeVars}>
-      <SiteNav action={{ label: 'Contact', href: '/', ariaLabel: 'Go to contact section on homepage' }} />
-
+    <StorefrontCurtainShell
+      className="category-page"
+      style={themeVars}
+      navAction={{ label: 'Contact', href: '/', ariaLabel: 'Go to contact section on homepage' }}
+      motionKey={slug}
+      editorialKey={`${hasEditorial}:${notFound}`}
+    >
       {notFound ? (
         <section className="category-content-wrap category-content-wrap--standalone">
           <article className="category-content-card">
@@ -116,18 +118,11 @@ export default function CategoryPage({ slug }) {
             <div className="hero-content">
               <h1 className="hero-title hero-title--live">{data?.name || slug}</h1>
               <p className="hero-description">{data?.subtitle || data?.description}</p>
-              <div className="hero-actions">
-                <a href="#smartphones" className="btn-cta magnetic-btn">
-                  View Rankings <span className="arrow">→</span>
-                </a>
-                <button
-                  type="button"
-                  onClick={() => setIsQuizOpen(true)}
-                  className="btn-quiz-hero"
-                >
-                  <Sparkles size={14} className="inline-block mr-1.5" /> AI Recommendation Quiz
-                </button>
-              </div>
+              <HeroActions
+                primaryHref="#smartphones"
+                primaryLabel="View Rankings"
+                quizLabel="AI Recommendation Quiz"
+              />
             </div>
 
             <div className="scroll-indicator" aria-hidden="true">
@@ -136,7 +131,7 @@ export default function CategoryPage({ slug }) {
             </div>
           </section>
 
-          {data?.description || highlights.length ? (
+          {hasEditorial ? (
             <section className="category-content-wrap">
               {data?.description ? (
                 <article className="category-content-card">
@@ -158,7 +153,7 @@ export default function CategoryPage({ slug }) {
             </section>
           ) : null}
 
-          {/* ── Single Category Collection (Price filter top-right only) ── */}
+          {/* ── Single Category Collection (Price & Company filters top-right only) ── */}
           <DynamicPhoneSection
             initialCategory={slug}
             categoryName={data?.name}
@@ -166,12 +161,6 @@ export default function CategoryPage({ slug }) {
           />
         </>
       )}
-      <HomeFooter showFeatures={false} />
-      {isQuizOpen ? (
-        <Suspense fallback={null}>
-          <AiMatchmakerModal isOpen={isQuizOpen} onClose={() => setIsQuizOpen(false)} />
-        </Suspense>
-      ) : null}
-    </div>
+    </StorefrontCurtainShell>
   );
 }

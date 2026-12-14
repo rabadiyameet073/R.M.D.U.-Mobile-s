@@ -24,5 +24,13 @@ function guessIcon(key) {
 export default function CategoryIcon({ slug, name, icon, className = '', size = 18, strokeWidth = 1.75 }) {
   const stored = typeof icon === 'string' ? icon.trim().toLowerCase() : '';
   const Icon = ICONS_BY_NAME[stored] || guessIcon(`${slug || ''} ${name || ''} ${stored}`.toLowerCase());
-  return <Icon className={className} size={size} strokeWidth={strokeWidth} aria-hidden="true" />;
+  return (
+    <Icon
+      className={className}
+      size={size}
+      strokeWidth={strokeWidth}
+      color="currentColor"
+      aria-hidden="true"
+    />
+  );
 }
