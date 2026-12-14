@@ -1294,12 +1294,6 @@ body[data-page='home'] .rrmc-carousel-nav-item button {
   .problem-manifesto .section-label {
     font-size: 0.58rem;
   }
-
-  .btn-cta,
-  .btn-cta-outline {
-    padding: 0.8rem 1.5rem;
-    font-size: 0.68rem;
-  }
 }
 
 .radial-gradient {
@@ -1442,11 +1436,14 @@ body[data-page='home'] .rrmc-carousel-nav-item button {
 .btn-cta {
   display: inline-flex;
   align-items: center;
+  justify-content: center;
   gap: 0.75rem;
+  min-height: 46px;
   padding: 0.9rem 2.2rem;
   font-family: var(--ff-body);
   font-size: 0.72rem;
   font-weight: 500;
+  line-height: 1.2;
   letter-spacing: 0.2em;
   text-transform: uppercase;
   color: #080808;
@@ -1516,6 +1513,15 @@ body[data-page='home'] .rrmc-carousel-nav-item button {
 
 .btn-cta-outline:hover .arrow {
   transform: translateX(5px);
+}
+
+@media (max-width: 768px) {
+  .btn-cta,
+  .btn-cta-outline {
+    min-height: 44px;
+    padding: 0.78rem 1.5rem;
+    font-size: 0.68rem;
+  }
 }
 
 .category-cta {
@@ -1691,7 +1697,7 @@ body[data-page='home'] .rrmc-carousel-nav-item button {
 }
 
 /* Home curtain-reveal footer: fixed beneath `.main-content` (`z-index: 10`)
- * so scrolling past Section 5 glides the viewport up to unveil it smoothly. */
+ * so scrolling past the 3-column upper editorial band glides the curtain up cleanly. */
 .footer.footer--reveal {
   position: fixed;
   bottom: 0;
@@ -1699,13 +1705,33 @@ body[data-page='home'] .rrmc-carousel-nav-item button {
   width: 100%;
   height: auto;
   z-index: 1;
+  background: var(--bg-primary);
   justify-content: flex-end;
+  border-top: none;
+}
+
+/* Upper 3-column editorial pillars living at the bottom of `.main-content` */
+.footer-showcase-band {
+  width: 100%;
+  min-height: clamp(290px, 50vh, 500px);
+  display: flex;
+  align-items: center;
+  background: #141416;
   border-top: 1px solid rgba(255, 255, 255, 0.08);
 }
 
-@media (max-width: 900px), (max-height: 580px) {
+@media (max-width: 900px), (max-height: 620px) {
+  body {
+    scroll-snap-type: y proximity;
+  }
+
   .footer-spacer {
     display: none;
+  }
+
+  .footer-showcase-band {
+    min-height: auto;
+    scroll-snap-align: start;
   }
 
   .footer.footer--reveal {
@@ -1714,14 +1740,8 @@ body[data-page='home'] .rrmc-carousel-nav-item button {
     left: auto;
     min-height: auto;
     z-index: 10;
+    scroll-snap-align: end;
   }
-}
-
-/* Upper 3-column editorial pillars with vertical left hairline accents */
-.footer-showcase-band {
-  width: 100%;
-  background: var(--bg-graphite);
-  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
 }
 
 .footer-features {
@@ -1731,11 +1751,11 @@ body[data-page='home'] .rrmc-carousel-nav-item button {
   width: 100%;
   max-width: calc(var(--page-max) + (var(--page-gutter) * 2));
   margin: 0 auto;
-  padding: 2.2rem var(--page-gutter) 2rem;
+  padding: clamp(2.8rem, 6vh, 4.2rem) var(--page-gutter);
 }
 
 .footer-feature-card {
-  padding: 0.15rem 0 0.35rem 1.25rem;
+  padding: 0.25rem 0 0.45rem 1.35rem;
   border-left: 1px solid rgba(255, 255, 255, 0.16);
   transition: border-color 0.35s var(--ease-luxury);
 }
@@ -1748,26 +1768,25 @@ body[data-page='home'] .rrmc-carousel-nav-item button {
   font-family: var(--ff-heading);
   font-size: 1rem;
   font-weight: 400;
-  letter-spacing: 0.1em;
+  letter-spacing: 0.12em;
   text-transform: uppercase;
   color: var(--cream);
-  margin-bottom: 0.5rem;
+  margin-bottom: 0.55rem;
 }
 
 .footer-feature-card p {
   font-size: 0.9375rem;
   color: var(--text-secondary);
-  line-height: 1.55;
+  line-height: 1.58;
 }
 
-/* Centered compact crest divider */
+/* Centered crest at top of revealed footer */
 .footer-logo-section {
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  padding: 1.7rem var(--space-md) 1.45rem;
-  border-bottom: 1px solid rgba(255, 255, 255, 0.07);
+  padding: 2.2rem var(--space-md) 1.6rem;
 }
 
 .footer-logo-link {
@@ -1776,15 +1795,15 @@ body[data-page='home'] .rrmc-carousel-nav-item button {
 
 .footer-logo-section .footer-logo {
   width: auto;
-  height: 44px;
+  height: 40px;
   object-fit: contain;
   filter: brightness(0.95);
-  margin-bottom: 0.5rem;
+  margin-bottom: 0.45rem;
 }
 
 .footer-logo-section .footer-tagline {
-  font-size: 0.8125rem;
-  letter-spacing: 0.12em;
+  font-size: 0.75rem;
+  letter-spacing: 0.16em;
   text-transform: uppercase;
   color: rgba(201, 169, 110, 0.85);
   font-weight: 400;
@@ -1792,19 +1811,22 @@ body[data-page='home'] .rrmc-carousel-nav-item button {
   padding: 0 1rem;
 }
 
-/* Main Footer Navigation Band — Left 5-Column Grid + Right Social Bar */
+/* Main Footer Navigation Band — Framed horizontally like Rolls-Royce */
 .footer-main-band {
   width: 100%;
   max-width: calc(var(--page-max) + (var(--page-gutter) * 2));
   margin: 0 auto;
-  padding: 2rem var(--page-gutter) 1.9rem;
+  padding: 0 var(--page-gutter);
 }
 
 .footer-main-row {
   display: flex;
-  align-items: flex-start;
+  align-items: center;
   justify-content: space-between;
-  gap: 2.5rem 3rem;
+  gap: 2.25rem 3rem;
+  padding: 1.75rem 0;
+  border-top: 1px solid rgba(255, 255, 255, 0.14);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.14);
 }
 
 .footer-link-rows {
@@ -1813,7 +1835,7 @@ body[data-page='home'] .rrmc-carousel-nav-item button {
   grid-template-columns: repeat(5, minmax(0, 1fr));
   justify-items: start;
   align-items: start;
-  gap: 1.1rem 1.8rem;
+  gap: 1.15rem 1.8rem;
   text-align: left;
 }
 
@@ -1832,23 +1854,40 @@ body[data-page='home'] .rrmc-carousel-nav-item button {
   text-underline-offset: 6px;
 }
 
-/* Social icons aligned cleanly on the right of the link columns */
+/* Quiet bottom legal strip (kept clear of bottom-right floating launcher) */
+.footer-bottom {
+  width: 100%;
+}
+
+.footer-bottom-inner {
+  width: 100%;
+  max-width: calc(var(--page-max) + (var(--page-gutter) * 2));
+  margin: 0 auto;
+  padding: 1.3rem var(--page-gutter) 1.6rem;
+  padding-right: clamp(11rem, 16vw, 13rem);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 0.85rem 2rem;
+  text-align: left;
+}
+
 .footer-social {
   display: flex;
   justify-content: flex-end;
   align-items: center;
-  gap: 1.3rem;
+  gap: 1.25rem;
   flex-shrink: 0;
-  padding-top: 1px;
 }
 
 .footer-social a {
   display: flex;
   align-items: center;
   justify-content: center;
-  width: 28px;
-  height: 28px;
-  color: rgba(255, 255, 255, 0.52);
+  width: 24px;
+  height: 24px;
+  color: rgba(255, 255, 255, 0.56);
   transition: color 0.28s var(--ease-luxury), transform 0.28s var(--ease-luxury);
 }
 
@@ -1862,30 +1901,21 @@ body[data-page='home'] .rrmc-carousel-nav-item button {
   fill: currentColor;
 }
 
-/* Quiet bottom legal strip aligned cleanly away from floating launcher */
-.footer-bottom {
+.footer-legal {
   width: 100%;
-  border-top: 1px solid rgba(255, 255, 255, 0.08);
-}
-
-.footer-bottom-inner {
-  width: 100%;
-  max-width: calc(var(--page-max) + (var(--page-gutter) * 2));
-  margin: 0 auto;
-  padding: 1.1rem var(--page-gutter) 1.35rem;
-  padding-right: clamp(11rem, 16vw, 13rem);
   display: flex;
   align-items: center;
   justify-content: space-between;
   flex-wrap: wrap;
-  gap: 0.45rem 2rem;
-  text-align: left;
+  gap: 0.45rem 1.75rem;
 }
 
 @media (max-width: 960px) {
   .footer-main-row {
     flex-direction: column;
-    gap: 1.8rem;
+    align-items: flex-start;
+    gap: 1.6rem;
+    padding: 1.4rem 0;
   }
 
   .footer-link-rows {
@@ -2160,8 +2190,28 @@ body[data-page='home'] .rrmc-carousel-nav-item button {
 }
 
 .category-content-card {
+  position: relative;
   border-left: 1px solid var(--category-accent-soft, var(--hairline));
   padding: 0 24px 8px;
+  transition: border-color 0.4s var(--ease-luxury);
+}
+
+.category-content-card::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: -1px;
+  width: 1px;
+  background: var(--category-accent, var(--accent));
+  transform: scaleY(0);
+  transform-origin: top center;
+  transition: transform 0.6s var(--ease-luxury);
+  pointer-events: none;
+}
+
+.category-content-card:hover::before {
+  transform: scaleY(1);
 }
 
 .category-content-card h2 {
@@ -2305,17 +2355,16 @@ body[data-page='home'] .rrmc-carousel-nav-item button {
   .footer-features {
     grid-template-columns: 1fr;
     gap: 1.6rem;
-    padding: 1.8rem var(--space-sm);
+    padding: 2rem var(--page-gutter);
   }
 
   .footer-feature-card {
-    padding: 0.1rem 0 0.2rem 1rem;
+    padding: 0.15rem 0 0.25rem 1rem;
   }
 
   .footer-link-rows {
     grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 0.95rem 1.2rem;
-    padding: 0;
   }
 
 }
@@ -2354,15 +2403,11 @@ body[data-page='home'] .rrmc-carousel-nav-item button {
   }
 
   .footer-feature-card {
-    padding: 0.1rem 0 0.2rem 0.9rem;
+    padding: 0.15rem 0 0.25rem 0.9rem;
   }
 
   .footer-logo-section {
-    padding: var(--space-md);
-  }
-
-  .footer-logo-section .footer-logo {
-    height: 45px;
+    padding: 1.8rem var(--space-sm) 1.3rem;
   }
 }
 
@@ -2382,7 +2427,8 @@ body[data-page='home'] .rrmc-carousel-nav-item button {
   }
 
   .reveal,
-  .hero-description {
+  .hero-description,
+  .footer-feature-card {
     opacity: 1 !important;
     transform: none !important;
     filter: none !important;

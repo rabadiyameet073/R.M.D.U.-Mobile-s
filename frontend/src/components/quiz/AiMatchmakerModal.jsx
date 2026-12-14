@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { createPortal } from 'react-dom';
 import { Sparkles, Check, X } from 'lucide-react';
 import { formatPrice, deviceHref, apiPost } from '../../lib/api';
 import { iconFor } from '../../lib/icons';
@@ -78,7 +79,7 @@ export default function AiMatchmakerModal({ isOpen, onClose }) {
 
   const [top, ...alternatives] = result.items;
 
-  return (
+  const modalNode = (
     <div
       className="tw-overlay fixed inset-0 z-[10000] flex items-center justify-center p-4 bg-black/85 backdrop-blur-xl animate-fadeIn"
       role="dialog"
@@ -319,6 +320,8 @@ export default function AiMatchmakerModal({ isOpen, onClose }) {
       </div>
     </div>
   );
+
+  return typeof document !== 'undefined' ? createPortal(modalNode, document.body) : modalNode;
 }
 
 function ResultCard({ item }) {

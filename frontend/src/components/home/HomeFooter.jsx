@@ -2,18 +2,13 @@
  * Site footer.
  *
  * Content comes from the `footer` and `site` settings (Admin → Site content):
- * feature cards, links, social profiles, note and copyright. Category links are
- * the live categories. Only the social *artwork* lives here, keyed by network
- * name; a profile is shown only when the admin has stored its URL.
- *
+ * feature pillars, editorial/section links, social profiles, note and copyright.
  * Pass `settings` when the page already has them (the home page gets them in
  * `/site/home`); otherwise the footer reads them itself.
  */
 
 import React, { useEffect, useRef, useState } from 'react';
 
-import { categoryHref } from '../../lib/api';
-import { useApi } from '../../lib/useApi';
 import { useSiteSettings } from '../../lib/useSiteSettings';
 import defaultLogo from '/media/logo.png';
 
@@ -39,10 +34,27 @@ const SOCIAL_ICONS = {
 
 const asList = (value) => (Array.isArray(value) ? value : []);
 
+export function FooterEditorialBand({ features }) {
+  const items = asList(features);
+  if (!items.length) return null;
+  return (
+    <section id="standards" className="footer-showcase-band" aria-label="RMDU Editorial Pillars">
+      <div className="footer-features">
+        {items.map((card) => (
+          <div className="footer-feature-card" key={card.title}>
+            <h3>{card.title}</h3>
+            <p>{card.body}</p>
+          </div>
+        ))}
+      </div>
+    </section>
+  );
+}
+
 export default function HomeFooter({
-  categories: propCategories,
+  categories: _categories,
   logoImg = defaultLogo,
-  showFeatures = true,
+  showFeatures = false,
   settings: propSettings,
   waitForParent = false,
   fixedReveal = false,
@@ -51,11 +63,6 @@ export default function HomeFooter({
   const [revealHeight, setRevealHeight] = useState(null);
 
   const hasPropSettings = Boolean(propSettings && Object.keys(propSettings).length);
-  const { data: apiCategories } = useApi(
-    waitForParent || (propCategories && propCategories.length) ? null : '/categories',
-  );
-  const categories = (propCategories && propCategories.length ? propCategories : apiCategories) || [];
-
   const fetched = useSiteSettings({ skip: waitForParent || hasPropSettings });
   const settings = hasPropSettings ? propSettings : fetched.settings;
   const site = settings.site || {};
@@ -83,10 +90,20 @@ export default function HomeFooter({
     const observer = new ResizeObserver(update);
     observer.observe(node);
     return () => observer.disconnect();
-  }, [fixedReveal, showFeatures, categories.length, social.length, asList(footer.features).length, asList(footer.links).length]);
+  }, [fixedReveal, showFeatures, social.length, asList(footer.links).length, Boolean(footer.note), Boolean(site.footer_tagline), Boolean(site.copyright)]);
 
   const spacerStyle = revealHeight ? { height: `${revealHeight}px` } : undefined;
   const footerStyle = fixedReveal && revealHeight ? { '--footer-height': `${revealHeight}px` } : undefined;
+
+  const handleFooterFocusCapture = () => {
+    if (!fixedReveal || !footerRef.current || typeof window === 'undefined') return;
+    if (window.getComputedStyle(footerRef.current).position !== 'fixed') return;
+    const maxScroll = document.documentElement.scrollHeight - window.innerHeight;
+    if (window.scrollY < maxScroll - 8) {
+      const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+      window.scrollTo({ top: maxScroll, behavior: reduced ? 'auto' : 'smooth' });
+    }
+  };
 
   return (
     <>
@@ -97,19 +114,9 @@ export default function HomeFooter({
         className={`footer${fixedReveal ? ' footer--reveal' : ''}`}
         id="footer"
         style={footerStyle}
+        onFocusCapture={handleFooterFocusCapture}
       >
-        {showFeatures && asList(footer.features).length > 0 && (
-          <div className="footer-showcase-band">
-            <div className="footer-features">
-              {asList(footer.features).map((card) => (
-                <div className="footer-feature-card" key={card.title}>
-                  <h3>{card.title}</h3>
-                  <p>{card.body}</p>
-                </div>
-              ))}
-            </div>
-          </div>
-        )}
+        {showFeatures ? <FooterEditorialBand features={footer.features} /> : null}
 
         <div className="footer-logo-section">
           <a href="/" className="footer-logo-link" aria-label={`${site.name || ''} Home`}>
@@ -129,11 +136,6 @@ export default function HomeFooter({
         <div className="footer-main-band">
           <div className="footer-main-row">
             <div className="footer-link-rows">
-              {categories.slice(0, 8).map((category) => (
-                <a key={category.id || category.slug} href={categoryHref(category)}>
-                  {category.name}
-                </a>
-              ))}
               {asList(footer.links).map((link) => (
                 <a key={`${link.label}-${link.href}`} href={link.href}>
                   {link.label}
@@ -166,12 +168,14 @@ export default function HomeFooter({
 
         <div className="footer-bottom">
           <div className="footer-bottom-inner">
-            {footer.note && <p className="footer-note">{footer.note}</p>}
-            {site.copyright ? (
-              <p className="footer-copy">
-                &copy; {new Date().getFullYear()} {site.copyright}
-              </p>
-            ) : null}
+            <div className="footer-legal">
+              {footer.note && <p className="footer-note">{footer.note}</p>}
+              {site.copyright ? (
+                <p className="footer-copy">
+                  &copy; {new Date().getFullYear()} {site.copyright}
+                </p>
+              ) : null}
+            </div>
           </div>
         </div>
       </footer>

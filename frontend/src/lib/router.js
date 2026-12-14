@@ -33,8 +33,11 @@ function decodeSegment(segment) {
   }
 }
 
-/** Parse a pathname into the route object the pages consume. */
-export function parseRoute(pathname = window.location.pathname) {
+/** Parse a pathname and query string into the route object the pages consume. */
+export function parseRoute(
+  pathname = window.location.pathname,
+  search = typeof window !== 'undefined' ? window.location.search : '',
+) {
   const segments = (pathname || '/')
     .split('/')
     .filter(Boolean)
@@ -62,7 +65,23 @@ export function parseRoute(pathname = window.location.pathname) {
   }
 
   if (lower === 'compare') {
-    return { kind: 'compare', pageKey: 'compare', sessionId: rest[0] || '' };
+    const params = new URLSearchParams(search || '');
+    const rawDevices = params.get('devices') || params.get('phones') || '';
+    const devices = rawDevices
+      .split(',')
+      .map((item) => item.trim())
+      .filter(Boolean);
+    const priority = (params.get('priority') || 'all-rounder').trim() || 'all-rounder';
+    const baseline = (params.get('base') || '').trim();
+    return {
+      kind: 'compare',
+      pageKey: 'compare',
+      sessionId: rest[0] || '',
+      devices,
+      priority,
+      baseline,
+      search: search || '',
+    };
   }
 
   if (lower === 'card') {
@@ -96,8 +115,16 @@ export function routePath(route) {
       }`;
     case 'account':
       return '/account';
-    case 'compare':
+    case 'compare': {
+      if (route.devices?.length) {
+        const search = new URLSearchParams();
+        search.set('devices', route.devices.join(','));
+        search.set('priority', route.priority || 'all-rounder');
+        if (route.baseline) search.set('base', route.baseline);
+        return `/compare?${search.toString()}`;
+      }
       return route.sessionId ? `/compare/${encodeURIComponent(route.sessionId)}` : '/compare';
+    }
     case 'card':
       return route.code ? `/card/${encodeURIComponent(route.code)}` : '/card';
     case 'search':
@@ -111,18 +138,41 @@ export function routePath(route) {
   }
 }
 
+export function scrollToHashElement(hash, behaviorOverride = null) {
+  if (!hash || !/^#[A-Za-z0-9_-]+$/.test(hash)) return false;
+  const target = document.getElementById(hash.slice(1));
+  if (!target) return false;
+  const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const behavior = behaviorOverride || (reduced ? 'auto' : 'smooth');
+  target.scrollIntoView({ behavior, block: 'start' });
+  return true;
+}
+
 /** Push (or replace) a new address and let the app re-render. */
 export function navigate(to, { replace = false } = {}) {
   const url = new URL(to, window.location.origin);
-  const next = `${url.pathname}${url.search}`;
-  const current = `${window.location.pathname}${window.location.search}`;
-  if (next === current) return;
+  const nextPathSearch = `${url.pathname}${url.search}`;
+  const safeHash = url.hash && !/^#!?\//.test(url.hash) ? url.hash : '';
+  const next = `${nextPathSearch}${safeHash}`;
+  const currentPathSearch = `${window.location.pathname}${window.location.search}`;
+  const sameRoute = nextPathSearch === currentPathSearch;
+
+  if (sameRoute) {
+    if (next !== `${currentPathSearch}${window.location.hash}`) {
+      if (replace) window.history.replaceState({}, '', next);
+      else window.history.pushState({}, '', next);
+    }
+    if (safeHash) {
+      scrollToHashElement(safeHash);
+    } else {
+      const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+      window.scrollTo({ top: 0, behavior: reduced ? 'auto' : 'smooth' });
+    }
+    return;
+  }
 
   if (replace) window.history.replaceState({}, '', next);
   else window.history.pushState({}, '', next);
-
-  // Drop any legacy hash so a rewritten address never carries both.
-  if (window.location.hash) window.history.replaceState({}, '', next);
 
   window.dispatchEvent(new Event(NAVIGATE_EVENT));
 }
@@ -188,7 +238,7 @@ export function installRouter() {
     if (!anchor || !isInternalHref(anchor)) return;
     const url = new URL(anchor.href, window.location.origin);
     event.preventDefault();
-    navigate(`${url.pathname}${url.search}`);
+    navigate(`${url.pathname}${url.search}${url.hash}`);
   });
 
   // React SPA equivalent of Next.js `<Link prefetch>`: warm the target route's
@@ -198,10 +248,12 @@ export function installRouter() {
     const anchor = event.target instanceof Element ? event.target.closest('a') : null;
     if (!anchor || !isInternalHref(anchor)) return;
     const url = new URL(anchor.href, window.location.origin);
-    if (url.pathname === window.location.pathname || prefetchedPaths.has(url.pathname)) return;
-    prefetchedPaths.add(url.pathname);
+    const dest = `${url.pathname}${url.search}`;
+    const current = `${window.location.pathname}${window.location.search}`;
+    if (dest === current || prefetchedPaths.has(dest)) return;
+    prefetchedPaths.add(dest);
     try {
-      routePrefetcher(parseRoute(url.pathname));
+      routePrefetcher(parseRoute(url.pathname, url.search));
     } catch {
       // Prefetching is best-effort only.
     }
@@ -210,12 +262,13 @@ export function installRouter() {
   document.addEventListener('focusin', onLinkIntent, { capture: true, passive: true });
 }
 
-/** Current route, re-rendered on pushState, back and forward. */
+/** Current route (plus current `#section` hash), updated on pushState, back and forward. */
 export function useRoute() {
-  const [route, setRoute] = useState(() => parseRoute());
+  const read = () => ({ ...parseRoute(), hash: window.location.hash || '' });
+  const [route, setRoute] = useState(read);
 
   useEffect(() => {
-    const onChange = () => setRoute(parseRoute());
+    const onChange = () => setRoute(read());
     window.addEventListener('popstate', onChange);
     window.addEventListener(NAVIGATE_EVENT, onChange);
     return () => {
@@ -227,10 +280,19 @@ export function useRoute() {
   return route;
 }
 
-/** Scroll to the top whenever the route changes (a new page starts at the top). */
+/** Scroll to the top whenever the route or `#section` anchor changes. */
 export function useScrollToTopOnRouteChange(route) {
-  const key = routePath(route);
+  const key = `${routePath(route)}${route?.hash || ''}`;
   useEffect(() => {
+    const hash = route?.hash || window.location.hash;
+    if (hash && /^#[A-Za-z0-9_-]+$/.test(hash)) {
+      if (scrollToHashElement(hash)) return undefined;
+      const timer = window.setTimeout(() => {
+        scrollToHashElement(hash);
+      }, 120);
+      return () => window.clearTimeout(timer);
+    }
     window.scrollTo({ top: 0, behavior: 'auto' });
+    return undefined;
   }, [key]);
 }

@@ -1,13 +1,13 @@
-import React, { Suspense, lazy, useEffect, useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import gsap from 'gsap';
 import { ScrollTrigger } from 'gsap/ScrollTrigger';
-import { Sparkles } from 'lucide-react';
 
 import logoImg from '/media/logo.png';
 import logo2Img from '/media/logo_2_bg_fornav.png';
 
 import LiveCategories from './sections/LiveCategories';
-import HomeFooter from './home/HomeFooter';
+import HomeFooter, { FooterEditorialBand } from './home/HomeFooter';
+import HeroActions from './common/HeroActions';
 import {
   buildSidebarLinks,
   CustomCursor,
@@ -19,9 +19,8 @@ import {
 import LazyVideo from './LazyVideo';
 import { categoryHref, searchHref } from '../lib/api';
 
-const AiMatchmakerModal = lazy(() => import('./quiz/AiMatchmakerModal'));
 import { useDocumentHead, websiteJsonLd } from '../lib/head';
-import { navigate } from '../lib/router';
+import { navigate, scrollToHashElement } from '../lib/router';
 import { useApi } from '../lib/useApi';
 import { iconFor } from '../lib/icons';
 import { warmMediaAssets } from '../lib/mediaPreloader';
@@ -56,7 +55,6 @@ export default function Home() {
   const [isMenuOpen, setIsMenuOpen] = useState(false);
   const [isSearchActive, setIsSearchActive] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
-  const [isQuizOpen, setIsQuizOpen] = useState(false);
 
   /* The home page renders only what `/site/home` returns: category tiles, their
    * members, featured devices and the hero/footer copy. Adding a row in SQL or
@@ -74,8 +72,20 @@ export default function Home() {
   const trust = siteSettings.trust || {};
   const offers = siteSettings.offers || {};
   const navCopy = siteSettings.nav || {};
+  const footerCopy = siteSettings.footer || {};
   const categories = home?.categories || [];
   const hasHomeData = Boolean(home);
+
+  /* Re-align `#section` deep-links after async home content expands the page height. */
+  useEffect(() => {
+    if (!hasHomeData) return undefined;
+    const hash = window.location.hash;
+    if (!hash || !/^#[A-Za-z0-9_-]+$/.test(hash)) return undefined;
+    const rafId = requestAnimationFrame(() => {
+      scrollToHashElement(hash, 'auto');
+    });
+    return () => cancelAnimationFrame(rafId);
+  }, [hasHomeData]);
 
   /* Progressively warm every storefront video's WebP poster and seed the
    * Service Worker cache in the background without racing active `<video>` tags. */
@@ -129,6 +139,7 @@ export default function Home() {
     const navLogoImg = navLogoImgRef.current;
 
     const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const hasSectionHash = /^#[A-Za-z0-9_-]+$/.test(window.location.hash || '');
     let introFallbackTimer = null;
     let introStartRafId = null;
     let activeIntroTL = null;
@@ -136,7 +147,8 @@ export default function Home() {
     let activeHeroTL = null;
     let isFlyStarting = false;
 
-    if (hasCompletedHomeIntro || reducedMotion) {
+    if (hasCompletedHomeIntro || reducedMotion || hasSectionHash) {
+      if (hasSectionHash) hasCompletedHomeIntro = true;
       if (preloader) {
         preloader.style.display = 'none';
         preloader.style.pointerEvents = 'none';
@@ -503,6 +515,11 @@ export default function Home() {
    * paragraphs (Section 2 "The Problem"), trust cards, CTAs, and footer cards
    * never stay stuck at `.reveal { opacity: 0 }`. */
   useEffect(() => {
+    const spacerEl = document.querySelector('.footer-spacer');
+    const visibleSpacer =
+      spacerEl && window.getComputedStyle(spacerEl).display !== 'none' ? spacerEl : null;
+    const showcaseTrigger = document.querySelector('.footer-showcase-band');
+
     if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
       document.querySelectorAll('.reveal, .footer-feature-card').forEach((el) => {
         el.style.opacity = '1';
@@ -510,6 +527,21 @@ export default function Home() {
         el.style.transform = 'none';
         el.style.filter = 'none';
       });
+      const reducedTrigger = visibleSpacer || showcaseTrigger || document.getElementById('footer');
+      if (reducedTrigger && typeof IntersectionObserver === 'function') {
+        const observer = new IntersectionObserver(
+          (entries) => {
+            const visible = entries.some((entry) => entry.isIntersecting);
+            sectionDotsRef.current?.classList.toggle('footer-active', visible);
+          },
+          { threshold: 0.05 },
+        );
+        observer.observe(reducedTrigger);
+        return () => {
+          observer.disconnect();
+          sectionDotsRef.current?.classList.remove('footer-active');
+        };
+      }
       return undefined;
     }
 
@@ -556,12 +588,11 @@ export default function Home() {
         });
       });
 
-      // Trigger footer card stagger from `.footer-spacer` when present so the
-      // cards glide in precisely as the page curtain unveils the fixed footer,
-      // and tuck the left section dots away while the footer is open.
+      // Trigger the 3 editorial pillars cleanly as the foreground curtain closes,
+      // and tuck the left section dots away while the footer spacer unveils `<footer>`.
       const footerFeatures = document.querySelectorAll('.footer-feature-card');
       const footerTrigger =
-        document.querySelector('.footer-spacer') || document.querySelector('.footer-features');
+        visibleSpacer || showcaseTrigger || document.querySelector('.footer-features');
       if (footerTrigger) {
         ScrollTrigger.create({
           trigger: footerTrigger,
@@ -570,7 +601,7 @@ export default function Home() {
           onLeaveBack: () => sectionDotsRef.current?.classList.remove('footer-active'),
         });
       }
-      if (footerFeatures.length && footerTrigger) {
+      if (footerFeatures.length && (showcaseTrigger || footerTrigger)) {
         gsap.fromTo(
           footerFeatures,
           { y: 20, opacity: 0 },
@@ -581,9 +612,9 @@ export default function Home() {
             stagger: 0.1,
             ease: 'power3.out',
             scrollTrigger: {
-              trigger: footerTrigger,
-              start: 'top 97%',
-              toggleActions: 'play none none reverse',
+              trigger: showcaseTrigger || footerTrigger,
+              start: 'top 92%',
+              toggleActions: 'play none none none',
             },
           },
         );
@@ -820,22 +851,11 @@ export default function Home() {
             <p className="hero-subtitle">{heroCopy.eyebrow}</p>
             <h1 className="hero-title hero-title--live">{heroCopy.title}</h1>
             <p className="hero-description">{heroCopy.subtitle}</p>
-            <div className="hero-actions">
-              {heroCopy.primary_cta?.label ? (
-                <a href={heroCopy.primary_cta.href || '#problem'} className="btn-cta magnetic-btn">
-                  {heroCopy.primary_cta.label} <span className="arrow">→</span>
-                </a>
-              ) : null}
-              {heroCopy.quiz_cta_label ? (
-                <button
-                  type="button"
-                  onClick={() => setIsQuizOpen(true)}
-                  className="btn-quiz-hero"
-                >
-                  <Sparkles size={14} className="inline-block mr-1.5" /> {heroCopy.quiz_cta_label}
-                </button>
-              ) : null}
-            </div>
+            <HeroActions
+              primaryHref={heroCopy.primary_cta?.href || '#problem'}
+              primaryLabel={heroCopy.primary_cta?.label}
+              quizLabel={heroCopy.quiz_cta_label}
+            />
           </div>
 
           <div className="scroll-indicator" aria-hidden="true">
@@ -967,6 +987,8 @@ export default function Home() {
           </div>
         </section>
 
+        <FooterEditorialBand features={footerCopy.features} />
+
       </main>
 
       <HomeFooter
@@ -974,13 +996,9 @@ export default function Home() {
         logoImg={logoImg}
         settings={siteSettings}
         waitForParent={homeLoading && !home}
+        showFeatures={false}
         fixedReveal
       />
-      {isQuizOpen ? (
-        <Suspense fallback={null}>
-          <AiMatchmakerModal isOpen={isQuizOpen} onClose={() => setIsQuizOpen(false)} />
-        </Suspense>
-      ) : null}
     </>
   );
 }
