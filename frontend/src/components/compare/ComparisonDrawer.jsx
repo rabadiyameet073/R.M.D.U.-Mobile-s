@@ -18,7 +18,7 @@ export default function ComparisonDrawer() {
     <>
       {notice && (
         <aside
-          className="tw-overlay fixed top-20 left-1/2 -translate-x-1/2 z-[9995] max-w-[calc(100vw-32px)] text-center bg-[#141415]/95 text-[#f4f1ea] border border-[#c9a96e]/40 px-5 py-3 backdrop-blur-xl text-base flex items-center justify-center gap-2.5"
+          className="compare-tray-notice tw-overlay fixed top-20 left-1/2 -translate-x-1/2 z-[9995] max-w-[calc(100vw-32px)] text-center bg-[#141415]/95 text-[#f4f1ea] border border-[#c9a96e]/40 px-5 py-3 backdrop-blur-xl text-base flex items-center justify-center gap-2.5"
           role="status"
           aria-live="polite"
         >
@@ -28,7 +28,7 @@ export default function ComparisonDrawer() {
 
       {pinned.length > 0 && (
         <div
-          className="tw-overlay fixed bottom-0 left-0 right-0 z-40 bg-[#141415]/95 border-t border-white/10 backdrop-blur-2xl px-4 py-3 sm:px-14 transition-all duration-300"
+          className="compare-tray-bar tw-overlay fixed bottom-0 left-0 right-0 z-40 bg-[#141415]/95 border-t border-white/10 backdrop-blur-2xl px-4 py-3 sm:px-14 transition-all duration-300"
           role="region"
           aria-label="Smartphone Comparison Tray"
         >
@@ -39,10 +39,11 @@ export default function ComparisonDrawer() {
                 Compare ({pinned.length}/4)
               </span>
               <div className="flex items-center gap-2">
-                {pinned.map((device) => (
+                {pinned.map((device, index) => (
                   <div
                     key={device.id || device.slug}
-                    className="flex items-center gap-2 border border-white/15 pr-2.5 shrink-0"
+                    className="compare-tray-pill flex items-center gap-2 border border-white/15 pr-2.5 shrink-0"
+                    style={{ '--pill-index': index }}
                   >
                     {device.image_url && (
                       <span className="shrink-0" style={{ background: 'var(--stage)' }}>

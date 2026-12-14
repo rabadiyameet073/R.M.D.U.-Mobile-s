@@ -113,11 +113,12 @@ export default function SiteNav({ action }) {
 
             {isDropdownOpen && (
               <div className="site-nav-dropdown-panel" role="menu">
-                {categories.map((cat) => (
+                {categories.map((cat, index) => (
                   <a
                     key={cat.id || cat.slug}
                     href={categoryHref(cat)}
                     className="site-nav-dropdown-link"
+                    style={{ '--item-index': index }}
                     role="menuitem"
                     onClick={() => setIsDropdownOpen(false)}
                   >
@@ -129,6 +130,7 @@ export default function SiteNav({ action }) {
                 <a
                   href="/search"
                   className="site-nav-dropdown-link site-nav-dropdown-search"
+                  style={{ '--item-index': categories.length }}
                   role="menuitem"
                   onClick={() => setIsDropdownOpen(false)}
                 >

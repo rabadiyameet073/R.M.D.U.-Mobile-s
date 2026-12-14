@@ -1,9 +1,10 @@
 /**
- * Shared GSAP scroll & filter stagger choreography for Category and Search grids.
+ * Shared GSAP scroll & filter stagger choreography for Category, Search, and
+ * Device showcase grids.
  *
  * Uses `gsap.context()` + `clearProps: 'transform,opacity,visibility'` so cards
- * enter smoothly without ever fighting CSS hover states, changing box sizes, or
- * getting stuck invisible when filters/pages change.
+ * arrive in a fluid wave without fighting CSS hover states, changing box
+ * sizes, or getting stuck invisible when filters/pages update.
  */
 
 import { useEffect } from 'react';
@@ -49,12 +50,13 @@ export function useLuxuryGridMotion(gridRef, signature) {
       if (visibleCards.length) {
         gsap.fromTo(
           visibleCards,
-          { autoAlpha: 0, y: 18 },
+          { autoAlpha: 0, y: 22, scale: 0.986 },
           {
             autoAlpha: 1,
             y: 0,
-            duration: 0.72,
-            stagger: { each: 0.055, from: 'start' },
+            scale: 1,
+            duration: 0.78,
+            stagger: { amount: 0.32, from: 'start' },
             ease: 'power3.out',
             force3D: true,
             clearProps: 'transform,opacity,visibility',
@@ -63,7 +65,7 @@ export function useLuxuryGridMotion(gridRef, signature) {
       }
 
       if (belowCards.length) {
-        gsap.set(belowCards, { autoAlpha: 0, y: 20 });
+        gsap.set(belowCards, { autoAlpha: 0, y: 24, scale: 0.986 });
         ScrollTrigger.batch(belowCards, {
           start: 'top 95%',
           once: true,
@@ -71,8 +73,9 @@ export function useLuxuryGridMotion(gridRef, signature) {
             gsap.to(batch, {
               autoAlpha: 1,
               y: 0,
-              duration: 0.72,
-              stagger: 0.06,
+              scale: 1,
+              duration: 0.78,
+              stagger: { each: 0.06, from: 'start' },
               ease: 'power3.out',
               force3D: true,
               clearProps: 'transform,opacity,visibility',

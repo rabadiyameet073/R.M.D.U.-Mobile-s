@@ -17,6 +17,7 @@ import { ScrollTrigger } from 'gsap/ScrollTrigger';
 
 import SiteNav from '../SiteNav';
 import HomeFooter, { FooterEditorialBand } from '../home/HomeFooter';
+import ScrollProgressLine from './ScrollProgressLine';
 import { useSiteSettings } from '../../lib/useSiteSettings';
 
 gsap.registerPlugin(ScrollTrigger);
@@ -222,12 +223,17 @@ export default function StorefrontCurtainShell({
 
   return (
     <div ref={shellRef} className={`storefront-shell ${className}`.trim()} style={style}>
+      <ScrollProgressLine />
       <div className="film-grain" aria-hidden="true" />
       <SiteNav action={navAction} />
 
       <main ref={mainRef} id="main-content" className="main-content storefront-main">
         {children}
-        <FooterEditorialBand features={footerFeatures} />
+        <FooterEditorialBand
+          features={footerFeatures}
+          title={footerCopy.showcase_title}
+          subtitle={footerCopy.showcase_subtitle}
+        />
       </main>
 
       <HomeFooter settings={siteSettings} showFeatures={false} fixedReveal />

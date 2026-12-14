@@ -7,7 +7,9 @@
  * price still renders a page instead of an empty shell.
  */
 
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import gsap from 'gsap';
+import { ScrollTrigger } from 'gsap/ScrollTrigger';
 import { Bell, Check, ExternalLink, Plus, ShoppingBag, Star, ThumbsUp } from 'lucide-react';
 
 import DataState, { EmptyState } from './DataState';
@@ -15,6 +17,7 @@ import Pager from './Pager';
 import PhoneCard from './PhoneCard';
 import SiteNav from './SiteNav';
 import CategoryIcon from './common/CategoryIcon';
+import ScrollProgressLine from './common/ScrollProgressLine';
 import HomeFooter from './home/HomeFooter';
 import { apiPost, categoryHref, formatPrice } from '../lib/api';
 import { breadcrumbJsonLd, absoluteUrl, useDocumentHead } from '../lib/head';
@@ -22,6 +25,9 @@ import { iconFor } from '../lib/icons';
 import { useApi } from '../lib/useApi';
 import { useAuth } from '../lib/useAuth';
 import { useCompare } from '../lib/useCompare';
+import { useLuxuryGridMotion } from '../lib/useLuxuryGridMotion';
+
+gsap.registerPlugin(ScrollTrigger);
 
 const SCORE_FIELDS = [
   ['overall_score', 'Overall'],
@@ -182,6 +188,78 @@ export default function DevicePage({ identifier }) {
     skip: !data?.id,
   });
 
+  const devicePageRef = useRef(null);
+  const similarGridRef = useRef(null);
+  const similarSignature = useMemo(
+    () => (similar.data?.length ? similar.data.map((item) => item.id || item.slug).join('|') : ''),
+    [similar.data],
+  );
+  useLuxuryGridMotion(similarGridRef, similarSignature);
+
+  useEffect(() => {
+    const scope = devicePageRef.current;
+    if (!scope || !data?.id) return undefined;
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return undefined;
+
+    const ctx = gsap.context(() => {
+      const heroImgCol = scope.querySelector('.device-hero > div:first-child');
+      const heroMetaItems = scope.querySelectorAll(
+        '.device-hero > div:nth-child(2) > .device-head-brand, .device-hero > div:nth-child(2) > .device-head-title, .device-hero > div:nth-child(2) > .device-head-price, .device-hero > div:nth-child(2) > .device-hero-actions, .device-hero > div:nth-child(2) > .device-scores',
+      );
+      if (heroImgCol) {
+        gsap.fromTo(
+          heroImgCol,
+          { autoAlpha: 0, scale: 0.985 },
+          {
+            autoAlpha: 1,
+            scale: 1,
+            duration: 0.72,
+            ease: 'power3.out',
+            force3D: true,
+            clearProps: 'transform,opacity,visibility',
+          },
+        );
+      }
+      if (heroMetaItems.length) {
+        gsap.fromTo(
+          heroMetaItems,
+          { autoAlpha: 0, y: 16 },
+          {
+            autoAlpha: 1,
+            y: 0,
+            duration: 0.68,
+            stagger: 0.06,
+            ease: 'power3.out',
+            force3D: true,
+            clearProps: 'transform,opacity,visibility',
+          },
+        );
+      }
+
+      scope.querySelectorAll('.device-panel').forEach((panel) => {
+        gsap.fromTo(
+          panel,
+          { autoAlpha: 0, y: 18 },
+          {
+            autoAlpha: 1,
+            y: 0,
+            duration: 0.68,
+            ease: 'power3.out',
+            force3D: true,
+            clearProps: 'transform,opacity,visibility',
+            scrollTrigger: {
+              trigger: panel,
+              start: 'top 93%',
+              toggleActions: 'play none none none',
+            },
+          },
+        );
+      });
+    }, devicePageRef);
+
+    return () => ctx.revert();
+  }, [data?.id]);
+
   const markBrokenUrl = (url) => {
     if (!url) return;
     setBrokenUrls((prev) => (prev[url] ? prev : { ...prev, [url]: true }));
@@ -221,7 +299,8 @@ export default function DevicePage({ identifier }) {
   });
 
   return (
-    <div className="device-page">
+    <div ref={devicePageRef} className="device-page">
+      <ScrollProgressLine />
       <SiteNav action={{ label: 'Search', href: '/search', ariaLabel: 'Search the catalog' }} />
 
       <div className="device-wrap">
@@ -245,7 +324,13 @@ export default function DevicePage({ identifier }) {
                   <div>
                     <div className={`device-gallery ${image ? 'is-photo' : ''}`}>
                       {image ? (
-                        <img src={image} alt={data.name} onError={() => markBrokenUrl(image)} />
+                        <img
+                          key={image}
+                          src={image}
+                          alt={data.name}
+                          className="device-gallery-img"
+                          onError={() => markBrokenUrl(image)}
+                        />
                       ) : (
                         <div className="lux-card-plaque" aria-hidden="true">
                           <span className="lux-card-plaque-line" />
@@ -513,7 +598,7 @@ export default function DevicePage({ identifier }) {
                 {similar.data?.length ? (
                   <section className="device-panel">
                     <h2 className="device-panel-title">Similar phones</h2>
-                    <div className="phone-grid">
+                    <div ref={similarGridRef} className="phone-grid">
                       {similar.data.map((item) => (
                         <PhoneCard key={item.id} device={{ ...item, brand_name: item.brand?.name }} />
                       ))}
