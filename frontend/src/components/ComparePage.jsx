@@ -2,20 +2,21 @@
  * Shareable server-side comparison page — `/compare?devices=slug1,slug2&priority=...`
  * (also maintains legacy `/compare/<sessionId>` links).
  *
- * Uses query parameters (`devices`, `priority`, `base`) so shared URLs display readable
- * smartphone names cleanly, require no database write, remain bookmarkable/visible
- * at all times below the toolbar, and evaluate Upgrades & Downgrades per parameter.
+ * Designed in Rolls-Royce architectural harmony: wrapped in `<StorefrontCurtainShell>`,
+ * centered bespoke hero header, unified command deck + single share control, non-sticky
+ * studio device plinths that scroll cleanly away, and a 48px name-only sticky header
+ * locking beneath the top navbar so specification values command the viewport.
  */
 
-import React, { useEffect, useMemo, useState } from 'react';
-import { Award, Check, EyeOff, Sparkles, Star } from 'lucide-react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { Check, EyeOff, Sparkles, Star } from 'lucide-react';
 
 import CompareCell from './compare/CompareCell';
+import CompareDevicePlinths from './compare/CompareDevicePlinths';
 import ShareLinkBar from './compare/ShareLinkBar';
 import DataState, { EmptyState } from './DataState';
-import SiteNav from './SiteNav';
-import HomeFooter from './home/HomeFooter';
-import { compareHref, deviceHref, formatPrice } from '../lib/api';
+import StorefrontCurtainShell from './common/StorefrontCurtainShell';
+import { compareHref } from '../lib/api';
 import { evaluateServerRow, summarizeDeviceLeads } from '../lib/compareUtils';
 import { useDocumentHead } from '../lib/head';
 import { useApi } from '../lib/useApi';
@@ -40,6 +41,8 @@ export default function ComparePage({
   const [baselineKey, setBaselineKey] = useState(initialBaseline || '');
   const [differencesOnly, setDifferencesOnly] = useState(false);
   const [highlightWinners, setHighlightWinners] = useState(true);
+  const [isStuck, setIsStuck] = useState(false);
+  const stickySentinelRef = useRef(null);
 
   useEffect(() => {
     setPriority(initialPriority || 'all-rounder');
@@ -90,7 +93,10 @@ export default function ComparePage({
   /* Keep browser URL query string in sync as user adjusts Priority or Reference Base. */
   useEffect(() => {
     if (typeof window === 'undefined') return;
-    if (canonicalSharePath.startsWith('/compare?') && `${window.location.pathname}${window.location.search}` !== canonicalSharePath) {
+    if (
+      canonicalSharePath.startsWith('/compare?') &&
+      `${window.location.pathname}${window.location.search}` !== canonicalSharePath
+    ) {
       window.history.replaceState({}, '', canonicalSharePath);
     }
   }, [canonicalSharePath]);
@@ -112,7 +118,10 @@ export default function ComparePage({
     error?.code === 'invalid_compare_devices';
 
   const allRows = data?.rows || [];
-  const scoreMap = Object.fromEntries((data?.scoreboard || []).map((s) => [s.device_id, s]));
+  const scoreMap = useMemo(
+    () => Object.fromEntries((data?.scoreboard || []).map((s) => [s.device_id, s])),
+    [data],
+  );
 
   const baselineActive = Boolean(
     baselineKey &&
@@ -132,239 +141,279 @@ export default function ComparePage({
     [allRows, devices, baselineKey],
   );
 
-  const visibleRows = useMemo(
-    () => (differencesOnly ? evaluatedRows.filter((row) => row.has_diff !== false) : evaluatedRows),
-    [evaluatedRows, differencesOnly],
-  );
+  const { diffCount, sameCount, groupedSections } = useMemo(() => {
+    let diffs = 0;
+    let sames = 0;
+    const buckets = new Map();
+    evaluatedRows.forEach((row) => {
+      if (row.has_diff !== false) diffs += 1;
+      else sames += 1;
+      if (differencesOnly && row.has_diff === false) return;
+      const groupName = row.group || 'Specifications';
+      if (!buckets.has(groupName)) buckets.set(groupName, []);
+      buckets.get(groupName).push(row);
+    });
+    return {
+      diffCount: diffs,
+      sameCount: sames,
+      groupedSections: Array.from(buckets.entries()).map(([name, rows]) => ({ name, rows })),
+    };
+  }, [evaluatedRows, differencesOnly]);
 
   const leadSummary = useMemo(
     () => summarizeDeviceLeads(evaluatedRows, devices, baselineKey),
     [evaluatedRows, devices, baselineKey],
   );
 
+  useEffect(() => {
+    const sentinel = stickySentinelRef.current;
+    if (!sentinel || typeof IntersectionObserver !== 'function') return undefined;
+    const observer = new IntersectionObserver(
+      ([entry]) => {
+        setIsStuck(!entry.isIntersecting);
+      },
+      { rootMargin: '-68px 0px 0px 0px', threshold: 0 },
+    );
+    observer.observe(sentinel);
+    return () => observer.disconnect();
+  }, [devices.length, data]);
+
+  const shellMotionKey = useMemo(
+    () => `compare:${effectiveDevices.join(',') || sessionId || 'empty'}`,
+    [effectiveDevices, sessionId],
+  );
+
   return (
-    <div className="device-page">
-      <SiteNav action={{ label: 'Search', href: '/search', ariaLabel: 'Search the catalog' }} />
-
-      <div className="device-wrap">
+    <StorefrontCurtainShell
+      className="compare-page"
+      navAction={{ label: 'Search', href: '/search', ariaLabel: 'Search the catalog' }}
+      motionKey={shellMotionKey}
+    >
+      <div className="compare-stage">
         {notFound ? (
-          <EmptyState
-            title="No comparison selected."
-            hint="Pin 2 to 4 phones from any category or search page, or pass ?devices=slug1,slug2 in the URL."
-          />
+          <div className="compare-wrap">
+            <EmptyState
+              title="No comparison selected."
+              hint="Pin 2 to 4 phones from any category or search page, or pass ?devices=slug1,slug2 in the URL."
+            />
+          </div>
         ) : (
-          <DataState
-            loading={loading && !data}
-            error={error}
-            onRetry={refetch}
-            errorLabel="Comparison could not load."
-            label="Scoring devices…"
-          >
-            {data ? (
-              <>
-                <header className="account-head">
-                  <div>
-                    <p className="device-head-brand">Live comparison scoreboard</p>
-                    <h1 className="device-head-title">{title}</h1>
-                    {data.verdict ? <p className="data-state-label">{data.verdict}</p> : null}
-                  </div>
-                  <div className="compare-matrix-controls">
-                    <select
-                      aria-label="Comparison priority"
-                      className="compare-priority-select"
-                      value={priority}
-                      onChange={(e) => setPriority(e.target.value)}
-                    >
-                      {PRIORITIES.map(([val, label]) => (
-                        <option key={val} value={val}>
-                          Priority: {label}
-                        </option>
+          <div className="compare-wrap">
+            <DataState
+              loading={loading && !data}
+              error={error}
+              onRetry={refetch}
+              errorLabel="Comparison could not load."
+              label="Scoring devices…"
+            >
+              {data ? (
+                <>
+                  {/* Centered Rolls-Royce Bespoke Editorial Hero */}
+                  <header className="compare-page-hero">
+                    <p className="compare-page-eyebrow">Bespoke Intelligence · Head-to-Head</p>
+                    <h1 className="compare-page-title">
+                      {devices.map((device, index) => (
+                        <React.Fragment key={device.id}>
+                          {index > 0 ? <span className="compare-hero-vs">vs</span> : null}
+                          <span>{device.name}</span>
+                        </React.Fragment>
                       ))}
-                    </select>
+                    </h1>
+                    <div className="compare-hero-rule" aria-hidden="true" />
+                    {data.verdict ? <p className="compare-page-verdict">{data.verdict}</p> : null}
+                    <p className="compare-page-counts">
+                      {differencesOnly
+                        ? `Showing ${diffCount} differing specifications · ${sameCount} identical hidden`
+                        : `${diffCount} differences · ${sameCount} matching specifications`}
+                    </p>
+                  </header>
 
-                    {devices.length >= 2 ? (
+                  {/* Unified Configurator Command Deck + Single Share Action */}
+                  <section className="compare-command-deck" aria-label="Comparison configuration and sharing">
+                    <div className="compare-command-controls">
                       <select
-                        aria-label="Compare upgrades against reference phone"
+                        aria-label="Comparison priority"
                         className="compare-priority-select"
-                        value={baselineKey}
-                        onChange={(e) => setBaselineKey(e.target.value)}
+                        value={priority}
+                        onChange={(e) => setPriority(e.target.value)}
                       >
-                        <option value="">Mode: Best vs Lowest</option>
-                        {devices.map((d) => {
-                          const key = d.slug || d.id;
-                          return (
-                            <option key={key} value={key}>
-                              Upgrades vs {d.name}
-                            </option>
-                          );
-                        })}
+                        {PRIORITIES.map(([val, label]) => (
+                          <option key={val} value={val}>
+                            Priority: {label}
+                          </option>
+                        ))}
                       </select>
-                    ) : null}
-                  </div>
-                </header>
 
-                {/* Always-visible readable share URL box directly below header */}
-                <ShareLinkBar pathOrUrl={canonicalSharePath} title={`${title} — RMDU Mobiles`} />
+                      {devices.length >= 2 ? (
+                        <select
+                          aria-label="Compare upgrades against reference phone"
+                          className="compare-priority-select compare-mode-select"
+                          value={baselineKey}
+                          onChange={(e) => setBaselineKey(e.target.value)}
+                        >
+                          <option value="">Mode: Best vs Lowest</option>
+                          {devices.map((d) => {
+                            const key = d.slug || d.id;
+                            return (
+                              <option key={key} value={key}>
+                                Upgrades vs {d.name}
+                              </option>
+                            );
+                          })}
+                        </select>
+                      ) : null}
 
-                <section className="compare-scoreboard">
-                  {devices.map((device) => {
-                    const entry = scoreMap[device.id];
-                    const isWinner = data.winner_device_id === device.id || entry?.is_winner;
-                    const leads = leadSummary[device.id] || { leads: 0, ties: 0, lags: 0, isBaseline: false };
-                    const slugOrId = device.slug || device.id;
-                    const isBase = leads.isBaseline;
-                    return (
-                      <article
-                        key={device.id}
-                        className={`compare-score-card ${isWinner ? 'is-winner' : ''} ${isBase ? 'is-baseline' : ''}`.trim()}
+                      <button
+                        type="button"
+                        aria-pressed={differencesOnly}
+                        onClick={() => setDifferencesOnly((prev) => !prev)}
+                        className={`compare-toolbar-btn ${differencesOnly ? 'is-active' : ''}`}
                       >
-                        <div className="flex items-center justify-between gap-2">
-                          {isWinner ? (
-                            <span className="compare-winner-tag">
-                              <Award size={12} color="currentColor" aria-hidden="true" /> Top pick for {priority}
-                            </span>
-                          ) : <span />}
+                        {differencesOnly ? (
+                          <Check size={13} color="currentColor" aria-hidden="true" />
+                        ) : (
+                          <EyeOff size={13} color="currentColor" aria-hidden="true" />
+                        )}
+                        <span>Only Differences</span>
+                      </button>
 
-                          <button
-                            type="button"
-                            aria-pressed={isBase}
-                            onClick={() => setBaselineKey(isBase ? '' : slugOrId)}
-                            className={`compare-base-btn ${isBase ? 'is-active' : ''}`}
-                          >
-                            {isBase ? 'Base ✓' : 'Set Base'}
-                          </button>
-                        </div>
+                      <button
+                        type="button"
+                        aria-pressed={highlightWinners}
+                        onClick={() => setHighlightWinners((prev) => !prev)}
+                        className={`compare-toolbar-btn ${highlightWinners ? 'is-active' : ''}`}
+                      >
+                        <Sparkles size={13} color="currentColor" aria-hidden="true" />
+                        <span>{baselineActive ? 'Show Upgrades' : 'Highlight Winners'}</span>
+                      </button>
+                    </div>
 
-                        <a href={deviceHref(device)} className="account-row-title">
-                          {device.name}
-                        </a>
-                        <p className="account-row-meta">{formatPrice(device.price, device.currency)}</p>
-                        {entry ? (
-                          <p className="compare-weighted-score">
-                            Weighted {Number(entry.weighted_score).toFixed(1)} / 100
-                          </p>
+                    <ShareLinkBar pathOrUrl={canonicalSharePath} title={`${title} — RMDU Mobiles`} />
+                  </section>
+
+                  {/* Non-sticky Studio Plinth Stage + Compact Sticky Name-Only Ledger */}
+                  <section
+                    className="compare-matrix-shell"
+                    style={{ '--compare-cols': Math.max(2, devices.length) }}
+                    aria-label="Specification comparison matrix"
+                  >
+                    <div className="compare-matrix-wrap">
+                      <div className="compare-table-inner">
+                        <CompareDevicePlinths
+                          devices={devices}
+                          summaryMap={leadSummary}
+                          scoreMap={scoreMap}
+                          winnerDeviceId={data.winner_device_id}
+                          priority={priority}
+                          baselineActive={baselineActive}
+                          onToggleBase={setBaselineKey}
+                          linkToDevice
+                        />
+
+                        <div
+                          ref={stickySentinelRef}
+                          className="compare-sticky-sentinel"
+                          aria-hidden="true"
+                        />
+
+                        {evaluatedRows.length ? (
+                          <table className="compare-matrix-table compare-matrix-table--page">
+                            <thead className={`compare-sticky-thead ${isStuck ? 'is-stuck' : ''}`}>
+                              <tr>
+                                <th className="compare-sticky-corner">Specification</th>
+                                {devices.map((device) => {
+                                  const slugOrId = device.slug || device.id;
+                                  const isBase = Boolean(leadSummary[device.id]?.isBaseline);
+                                  return (
+                                    <th key={device.id} className={isBase ? 'is-baseline' : ''}>
+                                      <div className="compare-thead-name-row">
+                                        <span className="compare-thead-name" title={device.name}>
+                                          {device.name}
+                                        </span>
+                                        {devices.length >= 2 ? (
+                                          <button
+                                            type="button"
+                                            aria-pressed={isBase}
+                                            onClick={() => setBaselineKey(isBase ? '' : slugOrId)}
+                                            className={`compare-thead-base-btn ${isBase ? 'is-active' : ''}`}
+                                            title={
+                                              isBase
+                                                ? 'Clear reference baseline'
+                                                : `Compare upgrades against ${device.name}`
+                                            }
+                                          >
+                                            <Star size={10} color="currentColor" aria-hidden="true" />
+                                            <span>{isBase ? 'Base' : 'Pin'}</span>
+                                          </button>
+                                        ) : null}
+                                      </div>
+                                    </th>
+                                  );
+                                })}
+                              </tr>
+                            </thead>
+                            <tbody>
+                              {differencesOnly && groupedSections.length === 0 ? (
+                                <tr>
+                                  <td colSpan={devices.length + 1} className="compare-empty-matrix">
+                                    All specifications match identically across these devices.
+                                  </td>
+                                </tr>
+                              ) : null}
+                              {groupedSections.map((group) => (
+                                <React.Fragment key={group.name}>
+                                  <tr className="compare-group-row">
+                                    <td colSpan={devices.length + 1} className="compare-group-cell">
+                                      {group.name}
+                                    </td>
+                                  </tr>
+                                  {group.rows.map((row) => (
+                                    <tr
+                                      key={row.key}
+                                      className={`compare-data-row ${
+                                        row.has_diff === false ? 'compare-row--equal' : ''
+                                      }`}
+                                    >
+                                      <td className="compare-spec-col">
+                                        <div className="compare-spec-label">
+                                          <span>{row.label}</span>
+                                          {row.has_diff === false ? (
+                                            <span className="compare-same-tag">Same</span>
+                                          ) : row.key === 'price' &&
+                                            row.has_diff &&
+                                            !(row.winner_device_ids || []).length ? (
+                                            <span className="compare-same-tag">Mixed FX</span>
+                                          ) : null}
+                                        </div>
+                                      </td>
+                                      {row.evaluatedCells.map((cell) => (
+                                        <CompareCell
+                                          key={cell.deviceId}
+                                          display={cell.display}
+                                          status={cell.status}
+                                          deltaDisplay={cell.deltaDisplay}
+                                          ratio={cell.ratio}
+                                          highlightWinners={highlightWinners}
+                                          baselineActive={baselineActive}
+                                          className="compare-data-cell"
+                                        />
+                                      ))}
+                                    </tr>
+                                  ))}
+                                </React.Fragment>
+                              ))}
+                            </tbody>
+                          </table>
                         ) : null}
-
-                        <div className="compare-summary-pills compare-summary-pills--left">
-                          {isBase ? (
-                            <span className="compare-summary-base">
-                              <Star size={10} color="currentColor" aria-hidden="true" />
-                              Reference Base
-                            </span>
-                          ) : baselineActive ? (
-                            <>
-                              {leads.leads > 0 ? (
-                                <span className="compare-summary-lead">
-                                  {leads.leads} {leads.leads === 1 ? 'Upgrade' : 'Upgrades'}
-                                </span>
-                              ) : null}
-                              {leads.lags > 0 ? (
-                                <span className="compare-summary-lag">
-                                  {leads.lags} {leads.lags === 1 ? 'Downgrade' : 'Downgrades'}
-                                </span>
-                              ) : null}
-                            </>
-                          ) : (
-                            <>
-                              {leads.leads > 0 ? (
-                                <span className="compare-summary-lead">{leads.leads} Spec Leads</span>
-                              ) : null}
-                              {leads.ties > 0 ? (
-                                <span className="compare-summary-tie">{leads.ties} Tied</span>
-                              ) : null}
-                            </>
-                          )}
-                        </div>
-                      </article>
-                    );
-                  })}
-                </section>
-
-                {evaluatedRows.length ? (
-                  <section className="device-panel">
-                    <div className="compare-matrix-head">
-                      <h2 className="device-panel-title" style={{ marginBottom: 0 }}>Specification matrix</h2>
-                      <div className="compare-matrix-controls">
-                        <button
-                          type="button"
-                          aria-pressed={differencesOnly}
-                          onClick={() => setDifferencesOnly((prev) => !prev)}
-                          className={`compare-toolbar-btn ${differencesOnly ? 'is-active' : ''}`}
-                        >
-                          {differencesOnly ? (
-                            <Check size={13} color="currentColor" aria-hidden="true" />
-                          ) : (
-                            <EyeOff size={13} color="currentColor" aria-hidden="true" />
-                          )}
-                          <span>Only Differences</span>
-                        </button>
-
-                        <button
-                          type="button"
-                          aria-pressed={highlightWinners}
-                          onClick={() => setHighlightWinners((prev) => !prev)}
-                          className={`compare-toolbar-btn ${highlightWinners ? 'is-active' : ''}`}
-                        >
-                          <Sparkles size={13} color="currentColor" aria-hidden="true" />
-                          <span>{baselineActive ? 'Show Upgrades' : 'Highlight Winners'}</span>
-                        </button>
                       </div>
                     </div>
-
-                    <div className="dynamic-phones-table-wrap">
-                      <table className="dynamic-phones-table">
-                        <thead>
-                          <tr>
-                            <th className="compare-sticky-col">Specification</th>
-                            {devices.map((device) => (
-                              <th key={device.id}>{device.name}</th>
-                            ))}
-                          </tr>
-                        </thead>
-                        <tbody>
-                          {differencesOnly && visibleRows.length === 0 ? (
-                            <tr>
-                              <td colSpan={devices.length + 1} style={{ textAlign: 'center', padding: '28px' }}>
-                                All specifications match identically across these devices.
-                              </td>
-                            </tr>
-                          ) : null}
-                          {visibleRows.map((row) => (
-                            <tr key={row.key} className={row.has_diff === false ? 'compare-row--equal' : ''}>
-                              <td className="compare-sticky-col">
-                                <div className="compare-spec-label">
-                                  <span>{row.label}</span>
-                                  {row.has_diff === false ? (
-                                    <span className="compare-same-tag">Same</span>
-                                  ) : row.key === 'price' && row.has_diff && !(row.winner_device_ids || []).length ? (
-                                    <span className="compare-same-tag">Mixed FX</span>
-                                  ) : null}
-                                </div>
-                              </td>
-                              {row.evaluatedCells.map((cell) => (
-                                <CompareCell
-                                  key={cell.deviceId}
-                                  display={cell.display}
-                                  status={cell.status}
-                                  deltaDisplay={cell.deltaDisplay}
-                                  ratio={cell.ratio}
-                                  highlightWinners={highlightWinners}
-                                  baselineActive={baselineActive}
-                                />
-                              ))}
-                            </tr>
-                          ))}
-                        </tbody>
-                      </table>
-                    </div>
                   </section>
-                ) : null}
-              </>
-            ) : null}
-          </DataState>
+                </>
+              ) : null}
+            </DataState>
+          </div>
         )}
       </div>
-      <HomeFooter showFeatures={false} />
-    </div>
+    </StorefrontCurtainShell>
   );
 }

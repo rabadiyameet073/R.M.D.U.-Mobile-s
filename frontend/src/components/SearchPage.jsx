@@ -33,10 +33,13 @@ const PAGE_SIZE = 12;
 /** Holds the line's height until the text arrives, so the form does not jump. */
 const KEEP_LINE = '\u00a0';
 
-export default function SearchPage({ initialQuery = '' }) {
+export default function SearchPage({ initialQuery = '', initialSort = 'relevance' }) {
   const [query, setQuery] = useState(initialQuery);
   const [draft, setDraft] = useState(initialQuery);
-  const [filters, setFilters] = useState(DEFAULT_SEARCH_FILTERS);
+  const [filters, setFilters] = useState(() => ({
+    ...DEFAULT_SEARCH_FILTERS,
+    sort: initialSort || DEFAULT_SEARCH_FILTERS.sort,
+  }));
   const [isFilterOpen, setIsFilterOpen] = useState(false);
   const [page, setPage] = useState(1);
   const { settings } = useSiteSettings();
@@ -60,8 +63,12 @@ export default function SearchPage({ initialQuery = '' }) {
   useEffect(() => {
     setQuery(initialQuery);
     setDraft(initialQuery);
+    setFilters((prev) => ({
+      ...prev,
+      sort: initialSort || DEFAULT_SEARCH_FILTERS.sort,
+    }));
     setPage(1);
-  }, [initialQuery]);
+  }, [initialQuery, initialSort]);
 
   const filterParams = useMemo(
     () => filtersToApiParams(filters, tierOptions),

@@ -1,13 +1,14 @@
 /**
- * Always-visible shareable query-parameter comparison link bar.
+ * Luxury shareable query-parameter comparison ribbon.
  *
- * Uses `copyTextReliably` (Clipboard API -> offscreen `execCommand('copy')`
- * fallback -> explicit select prompt) so Copy Link never silently fails in Brave
- * or strict browser security contexts.
+ * Exposes one reliable `[ Share ]` action (copying reliably across strict
+ * browsers like Brave, with optional native OS share sheet on touch devices)
+ * and one optional `[ Open in New Page ]` action inside overlays — avoiding
+ * duplicate share/copy clutter.
  */
 
 import React, { useEffect, useRef, useState } from 'react';
-import { Check, Copy, ExternalLink, Link2, Share2 } from 'lucide-react';
+import { Check, ExternalLink, Link2, Share2 } from 'lucide-react';
 
 import { copyTextReliably } from '../../lib/api';
 
@@ -15,9 +16,8 @@ export default function ShareLinkBar({
   pathOrUrl = '',
   title = 'RMDU Mobiles Comparison',
   openHref = '',
-  onBeforeNavigate = null,
 }) {
-  const [copyState, setCopyState] = useState('idle'); // 'idle' | 'copied' | 'manual'
+  const [shareState, setShareState] = useState('idle'); // 'idle' | 'copied' | 'shared' | 'manual'
   const inputRef = useRef(null);
 
   const fullUrl =
@@ -26,43 +26,63 @@ export default function ShareLinkBar({
       : pathOrUrl;
 
   useEffect(() => {
-    setCopyState('idle');
+    setShareState('idle');
   }, [fullUrl]);
 
   if (!fullUrl) return null;
 
-  const handleCopy = async () => {
+  const markStatus = (next) => {
+    setShareState(next);
+    if (next === 'copied' || next === 'shared') {
+      window.setTimeout(() => {
+        setShareState((prev) => (prev === next ? 'idle' : prev));
+      }, 2600);
+    }
+  };
+
+  const handleShare = async () => {
+    const isTouch =
+      typeof window !== 'undefined' &&
+      ('ontouchstart' in window || navigator.maxTouchPoints > 0);
+    if (
+      isTouch &&
+      typeof navigator !== 'undefined' &&
+      typeof navigator.share === 'function'
+    ) {
+      try {
+        await navigator.share({ title, url: fullUrl });
+        markStatus('shared');
+        return;
+      } catch (err) {
+        if (err?.name === 'AbortError') return;
+      }
+    }
+
     const ok = await copyTextReliably(fullUrl);
     if (ok) {
-      setCopyState('copied');
-      window.setTimeout(() => setCopyState((prev) => (prev === 'copied' ? 'idle' : prev)), 2600);
+      markStatus('copied');
     } else {
       inputRef.current?.focus();
       inputRef.current?.select();
-      setCopyState('manual');
+      markStatus('manual');
     }
   };
 
-  const handleNativeShare = async () => {
-    if (typeof navigator === 'undefined' || typeof navigator.share !== 'function') {
-      await handleCopy();
-      return;
-    }
-    try {
-      await navigator.share({ title, url: fullUrl });
-    } catch {
-      await handleCopy();
-    }
-  };
-
-  const canNativeShare = typeof navigator !== 'undefined' && typeof navigator.share === 'function';
+  const statusText =
+    shareState === 'copied'
+      ? 'Link Copied'
+      : shareState === 'shared'
+        ? 'Shared'
+        : shareState === 'manual'
+          ? 'Press Ctrl+C'
+          : 'Share';
 
   return (
     <div className="compare-share-strip" role="region" aria-label="Shareable comparison URL">
       <div className="compare-share-url-wrap">
         <span className="compare-share-label">
           <Link2 size={13} color="currentColor" aria-hidden="true" />
-          <span>Share link</span>
+          <span>Share Link</span>
         </span>
         <input
           ref={inputRef}
@@ -79,33 +99,27 @@ export default function ShareLinkBar({
       <div className="compare-share-actions">
         <button
           type="button"
-          className={`compare-toolbar-btn ${copyState === 'copied' ? 'is-active' : ''}`}
-          onClick={handleCopy}
+          className={`compare-toolbar-btn ${
+            shareState === 'copied' || shareState === 'shared' ? 'is-active' : ''
+          }`}
+          onClick={handleShare}
         >
-          {copyState === 'copied' ? (
+          {shareState === 'copied' || shareState === 'shared' ? (
             <Check size={13} color="currentColor" aria-hidden="true" />
           ) : (
-            <Copy size={13} color="currentColor" aria-hidden="true" />
-          )}
-          <span>
-            {copyState === 'copied' ? 'Copied' : copyState === 'manual' ? 'Press Ctrl+C' : 'Copy Link'}
-          </span>
-        </button>
-
-        {canNativeShare ? (
-          <button type="button" className="compare-toolbar-btn" onClick={handleNativeShare}>
             <Share2 size={13} color="currentColor" aria-hidden="true" />
-            <span>Share</span>
-          </button>
-        ) : null}
+          )}
+          <span>{statusText}</span>
+        </button>
 
         {openHref ? (
           <a
             href={openHref}
-            onClick={() => onBeforeNavigate?.()}
+            target="_blank"
+            rel="noopener noreferrer"
             className="compare-open-page-link"
           >
-            <span>Open full page</span>
+            <span>Open in New Page</span>
             <ExternalLink size={12} color="currentColor" aria-hidden="true" />
           </a>
         ) : null}

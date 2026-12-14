@@ -204,11 +204,12 @@ export function compareHref(target, { priority = 'all-rounder', baseline = '' } 
       .map((item) => (typeof item === 'string' ? item : item?.slug || item?.id))
       .filter(Boolean);
     if (slugs.length < 2) return '/compare';
-    const search = new URLSearchParams();
-    search.set('devices', slugs.join(','));
-    search.set('priority', priority || 'all-rounder');
-    if (baseline) search.set('base', baseline);
-    return `/compare?${search.toString()}`;
+    const parts = [
+      `devices=${slugs.map((s) => encodeURIComponent(s)).join(',')}`,
+      `priority=${encodeURIComponent(priority || 'all-rounder')}`,
+    ];
+    if (baseline) parts.push(`base=${encodeURIComponent(baseline)}`);
+    return `/compare?${parts.join('&')}`;
   }
   if (typeof target === 'string' && target) {
     return `/compare/${encodeURIComponent(target)}`;

@@ -5,6 +5,7 @@ import Home from './components/Home';
 import SiteNav from './components/SiteNav';
 import HomeFooter from './components/home/HomeFooter';
 import ComparisonDrawer from './components/compare/ComparisonDrawer';
+import RmduLoader from './components/common/RmduLoader';
 import { CompareProvider, useCompare } from './lib/useCompare';
 import { useDocumentHead } from './lib/head';
 import {
@@ -140,7 +141,7 @@ function App() {
     if (route.kind === 'search') {
       return (
         <Suspense fallback={<PageSplash />}>
-          <SearchPage initialQuery={route.query} />
+          <SearchPage initialQuery={route.query} initialSort={route.sort} />
         </Suspense>
       );
     }
@@ -175,7 +176,11 @@ function App() {
 
   return (
     <CompareProvider>
-      <ErrorBoundary resetKey={routeKey}>{renderPublicView()}</ErrorBoundary>
+      <ErrorBoundary resetKey={routeKey}>
+        <div key={routeKey} className="route-stage-enter">
+          {renderPublicView()}
+        </div>
+      </ErrorBoundary>
       {/* Overlays fail silently on their own; they must never take the page down. */}
       <ErrorBoundary silent resetKey={routeKey}>
         <CompareOverlays />
@@ -191,20 +196,12 @@ function App() {
 
 /** Shown while the console chunk downloads. */
 function ConsoleSplash() {
-  return (
-    <div className="data-state" role="status" aria-live="polite">
-      <p className="data-state-label">Loading the console…</p>
-    </div>
-  );
+  return <RmduLoader variant="splash" size="lg" label="Opening studio console…" />;
 }
 
 /** Shown while an account/compare/card chunk downloads. */
 function PageSplash() {
-  return (
-    <div className="data-state" role="status" aria-live="polite">
-      <p className="data-state-label">Loading…</p>
-    </div>
-  );
+  return <RmduLoader variant="splash" size="lg" label="Preparing view…" />;
 }
 
 /**

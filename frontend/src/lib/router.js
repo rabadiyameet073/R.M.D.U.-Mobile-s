@@ -89,7 +89,16 @@ export function parseRoute(
   }
 
   if (lower === 'search') {
-    return { kind: 'search', pageKey: 'search', query: rest.join('/') };
+    const params = new URLSearchParams(search || '');
+    const sort = (params.get('sort') || '').trim();
+    const validSorts = new Set(['relevance', 'score_desc', 'featured', 'price_asc', 'price_desc', 'newest']);
+    const queryFromParam = (params.get('q') || '').trim();
+    return {
+      kind: 'search',
+      pageKey: 'search',
+      query: rest.join('/') || queryFromParam,
+      sort: validSorts.has(sort) ? sort : 'relevance',
+    };
   }
 
   if (lower === 'device') {
@@ -117,18 +126,23 @@ export function routePath(route) {
       return '/account';
     case 'compare': {
       if (route.devices?.length) {
-        const search = new URLSearchParams();
-        search.set('devices', route.devices.join(','));
-        search.set('priority', route.priority || 'all-rounder');
-        if (route.baseline) search.set('base', route.baseline);
-        return `/compare?${search.toString()}`;
+        const parts = [
+          `devices=${route.devices.map((s) => encodeURIComponent(s)).join(',')}`,
+          `priority=${encodeURIComponent(route.priority || 'all-rounder')}`,
+        ];
+        if (route.baseline) parts.push(`base=${encodeURIComponent(route.baseline)}`);
+        return `/compare?${parts.join('&')}`;
       }
       return route.sessionId ? `/compare/${encodeURIComponent(route.sessionId)}` : '/compare';
     }
     case 'card':
       return route.code ? `/card/${encodeURIComponent(route.code)}` : '/card';
-    case 'search':
-      return route.query ? `/search/${encodeURIComponent(route.query)}` : '/search';
+    case 'search': {
+      const base = route.query ? `/search/${encodeURIComponent(route.query)}` : '/search';
+      return route.sort && route.sort !== 'relevance'
+        ? `${base}?sort=${encodeURIComponent(route.sort)}`
+        : base;
+    }
     case 'device':
       return `/device/${encodeURIComponent(route.identifier || '')}`;
     case 'category':
