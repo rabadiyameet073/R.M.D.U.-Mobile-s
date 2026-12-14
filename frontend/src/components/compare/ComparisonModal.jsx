@@ -1,103 +1,98 @@
-import React, { useEffect, useState } from 'react';
-import { Check, Share2, X } from 'lucide-react';
+import React, { useEffect, useMemo, useState } from 'react';
+import { createPortal } from 'react-dom';
+import { Award, Check, EyeOff, Share2, Sparkles, Star, X } from 'lucide-react';
+
+import CompareCell from './CompareCell';
+import ShareLinkBar from './ShareLinkBar';
 import { useCompare } from '../../lib/useCompare';
-import { apiPost, compareHref, formatPrice } from '../../lib/api';
-
-const SPEC_GROUPS = [
-  {
-    name: 'Hardware Scores (/100)',
-    rows: [
-      { key: 'overall_score', label: 'Overall Rating', path: 'scores.overall_score', higherIsBetter: true },
-      { key: 'performance_score', label: 'Performance', path: 'scores.performance_score', higherIsBetter: true },
-      { key: 'camera_score', label: 'Camera Quality', path: 'scores.camera_score', higherIsBetter: true },
-      { key: 'battery_score', label: 'Battery Endurance', path: 'scores.battery_score', higherIsBetter: true },
-      { key: 'display_score', label: 'Display Panel', path: 'scores.display_score', higherIsBetter: true },
-      { key: 'value_score', label: 'Value for Money', path: 'scores.value_score', higherIsBetter: true },
-    ],
-  },
-  {
-    name: 'Processor & Silicon',
-    rows: [
-      { key: 'processor_name', label: 'Chipset', path: 'specs.processor_name' },
-      { key: 'antutu_score', label: 'AnTuTu Benchmark', path: 'specs.antutu_score', higherIsBetter: true, format: (v) => v ? Number(v).toLocaleString('en-IN') : '—' },
-      { key: 'geekbench_multi', label: 'Geekbench Multi', path: 'specs.geekbench_multi', higherIsBetter: true, format: (v) => v ? Number(v).toLocaleString('en-IN') : '—' },
-      { key: 'ram_gb', label: 'RAM', path: 'specs.ram_gb', higherIsBetter: true, format: (v) => v ? `${v} GB` : '—' },
-      { key: 'storage_gb', label: 'Base Storage', path: 'specs.storage_gb', higherIsBetter: true, format: (v) => v ? `${v} GB` : '—' },
-      { key: 'storage_type', label: 'Storage Standard', path: 'specs.storage_type' },
-    ],
-  },
-  {
-    name: 'Display & Visuals',
-    rows: [
-      { key: 'display_size_inch', label: 'Screen Size', path: 'specs.display_size_inch', format: (v) => v ? `${v}"` : '—' },
-      { key: 'display_type', label: 'Panel Type', path: 'specs.display_type' },
-      { key: 'display_resolution', label: 'Resolution', path: 'specs.display_resolution' },
-      { key: 'refresh_rate_hz', label: 'Refresh Rate', path: 'specs.refresh_rate_hz', higherIsBetter: true, format: (v) => v ? `${v} Hz` : '—' },
-      { key: 'peak_brightness_nit', label: 'Peak Brightness', path: 'specs.peak_brightness_nit', higherIsBetter: true, format: (v) => v ? `${v} nits` : '—' },
-      { key: 'protection', label: 'Glass Protection', path: 'specs.protection' },
-    ],
-  },
-  {
-    name: 'Camera System',
-    rows: [
-      { key: 'camera_primary_mp', label: 'Primary Sensor', path: 'specs.camera_primary_mp', higherIsBetter: true, format: (v) => v ? `${v} MP` : '—' },
-      { key: 'camera_ultra_mp', label: 'Ultrawide', path: 'specs.camera_ultra_mp', format: (v) => v ? `${v} MP` : 'None' },
-      { key: 'camera_tele_mp', label: 'Telephoto', path: 'specs.camera_tele_mp', format: (v) => v ? `${v} MP` : 'None' },
-      { key: 'camera_front_mp', label: 'Front Camera', path: 'specs.camera_front_mp', format: (v) => v ? `${v} MP` : '—' },
-      { key: 'video_max_res', label: 'Max Video Quality', path: 'specs.video_max_res' },
-    ],
-  },
-  {
-    name: 'Battery & Fast Charging',
-    rows: [
-      { key: 'battery_mah', label: 'Battery Capacity', path: 'specs.battery_mah', higherIsBetter: true, format: (v) => v ? `${v} mAh` : '—' },
-      { key: 'charging_watt', label: 'Wired Fast Charge', path: 'specs.charging_watt', higherIsBetter: true, format: (v) => v ? `${v} W` : '—' },
-      { key: 'wireless_watt', label: 'Wireless Charging', path: 'specs.wireless_watt', format: (v) => v ? `${v} W` : 'No' },
-    ],
-  },
-  {
-    name: 'Build, OS & Ingress',
-    rows: [
-      { key: 'ip_rating', label: 'IP Resistance', path: 'specs.ip_rating' },
-      { key: 'weight_grams', label: 'Chassis Weight', path: 'specs.weight_grams', higherIsBetter: false, format: (v) => v ? `${v} g` : '—' },
-      { key: 'five_g', label: '5G Connectivity', path: 'specs.five_g', format: (v) => v ? 'Yes (Multi-band)' : 'No' },
-      { key: 'os', label: 'Operating System', path: 'specs.os' },
-      { key: 'guaranteed_updates', label: 'OS Commitments', path: 'specs.guaranteed_updates', higherIsBetter: true, format: (v) => v ? `${v} years` : '—' },
-    ],
-  },
-];
-
-function getNestedValue(obj, path) {
-  if (!obj || !path) return undefined;
-  return path.split('.').reduce((acc, part) => acc?.[part], obj);
-}
+import { apiPost, compareHref, copyTextReliably, formatPrice } from '../../lib/api';
+import { navigate } from '../../lib/router';
+import { evaluateComparisonRow, SPEC_GROUPS, summarizeDeviceLeads } from '../../lib/compareUtils';
 
 export default function ComparisonModal() {
   const { pinned, unpinDevice, isCompareModalOpen, closeCompareModal } = useCompare();
-  const [highlightDiffs, setHighlightDiffs] = useState(false);
+  const [differencesOnly, setDifferencesOnly] = useState(false);
+  const [highlightWinners, setHighlightWinners] = useState(true);
   const [priority, setPriority] = useState('all-rounder');
+  const [baselineKey, setBaselineKey] = useState('');
   const [sharing, setSharing] = useState(false);
+  const [scoreCopied, setScoreCopied] = useState(false);
   const [serverResult, setServerResult] = useState(null);
   const [shareError, setShareError] = useState(null);
 
   useEffect(() => {
     setServerResult(null);
     setShareError(null);
+    setScoreCopied(false);
   }, [pinned, priority]);
 
-  const saveAndShare = async () => {
+  useEffect(() => {
+    if (!baselineKey) return;
+    const stillPresent = pinned.some(
+      (d) => d.id === baselineKey || d.slug === baselineKey,
+    );
+    if (!stillPresent) setBaselineKey('');
+  }, [pinned, baselineKey]);
+
+  const shareHref = useMemo(
+    () => compareHref({ devices: pinned, priority, baseline: baselineKey }),
+    [pinned, priority, baselineKey],
+  );
+
+  const compareTitle = useMemo(
+    () => (pinned.length ? `${pinned.map((d) => d.name).join(' vs ')} — RMDU Mobiles` : 'RMDU Comparison'),
+    [pinned],
+  );
+
+  const evaluatedGroups = useMemo(
+    () =>
+      SPEC_GROUPS.map((group) => ({
+        name: group.name,
+        rows: group.rows.map((row) => evaluateComparisonRow(row, pinned, baselineKey)),
+      })),
+    [pinned, baselineKey],
+  );
+
+  const allRows = useMemo(
+    () => evaluatedGroups.flatMap((group) => group.rows),
+    [evaluatedGroups],
+  );
+
+  const { diffCount, sameCount, deviceSummary } = useMemo(() => {
+    let diffs = 0;
+    let sames = 0;
+    allRows.forEach((r) => {
+      if (r.hasDiff) diffs += 1;
+      else sames += 1;
+    });
+    return {
+      diffCount: diffs,
+      sameCount: sames,
+      deviceSummary: summarizeDeviceLeads(allRows, pinned, baselineKey),
+    };
+  }, [allRows, pinned, baselineKey]);
+
+  const baselineActive = Boolean(
+    baselineKey && pinned.some((d) => d.id === baselineKey || d.slug === baselineKey),
+  );
+
+  const scoreAndOpen = async () => {
     if (pinned.length < 2) return;
     setSharing(true);
     setShareError(null);
+    const fullUrl =
+      typeof window !== 'undefined' ? `${window.location.origin}${shareHref}` : shareHref;
+    const copiedOk = await copyTextReliably(fullUrl);
+    setScoreCopied(Boolean(copiedOk));
     try {
       const result = await apiPost('/compare', {
-        devices: pinned.map((d) => d.id || d.slug),
+        devices: pinned.map((d) => d.slug || d.id),
         priority,
-        save_session: true,
+        save_session: false,
       });
       setServerResult(result);
     } catch (err) {
-      setShareError(err.message || 'Could not score comparison.');
+      setShareError(err.message || 'Could not compute weighted score.');
     } finally {
       setSharing(false);
     }
@@ -121,20 +116,25 @@ export default function ComparisonModal() {
 
   if (!isCompareModalOpen) return null;
 
-  return (
+  const modalNode = (
     <div
       className="tw-overlay fixed inset-0 z-[10000] flex items-center justify-center p-3 sm:p-6 bg-black/85 backdrop-blur-xl animate-fadeIn"
       role="dialog"
       aria-modal="true"
       aria-label="Side-by-side device comparison"
     >
-      <div className="relative w-full max-w-6xl max-h-[92vh] bg-[#141415] border border-white/15 rounded-none shadow-2xl flex flex-col overflow-hidden">
+      <div className="compare-modal-sheet relative w-full max-w-6xl max-h-[92vh] bg-[#141415] border border-white/15 rounded-none shadow-2xl flex flex-col overflow-hidden">
         {/* Header bar */}
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 px-4 sm:px-6 py-4 border-b border-white/10 bg-[#141415]">
+        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 px-4 sm:px-6 py-4 border-b border-white/10 bg-[#141415]">
           <div>
             <h2 className="text-2xl font-light tracking-[0.02em] text-[#f4f1ea]">
               Compare side by side
             </h2>
+            <p className="text-xs text-white/55 mt-0.5">
+              {differencesOnly
+                ? `Showing ${diffCount} differing specs · ${sameCount} identical hidden`
+                : `${diffCount} differences · ${sameCount} matching across ${pinned.length} devices`}
+            </p>
           </div>
 
           <div className="flex items-center gap-2 flex-wrap">
@@ -142,7 +142,7 @@ export default function ComparisonModal() {
               aria-label="Scoring priority"
               value={priority}
               onChange={(e) => setPriority(e.target.value)}
-              className="min-h-[36px] px-3 text-sm rounded-none bg-transparent [color-scheme:dark] text-[#f4f1ea] border border-white/40"
+              className="min-h-[44px] sm:min-h-[38px] px-3 text-sm rounded-none bg-transparent [color-scheme:dark] text-[#f4f1ea] border border-white/40"
             >
               <option value="all-rounder" className="bg-[#0b0b0e] text-[#f4f1ea]">All-rounder</option>
               <option value="gaming" className="bg-[#0b0b0e] text-[#f4f1ea]">Gaming</option>
@@ -150,40 +150,82 @@ export default function ComparisonModal() {
               <option value="battery" className="bg-[#0b0b0e] text-[#f4f1ea]">Battery</option>
               <option value="value" className="bg-[#0b0b0e] text-[#f4f1ea]">Value</option>
             </select>
+
+            {pinned.length >= 2 ? (
+              <select
+                aria-label="Compare upgrades against reference phone"
+                value={baselineKey}
+                onChange={(e) => setBaselineKey(e.target.value)}
+                className="min-h-[44px] sm:min-h-[38px] px-3 text-sm rounded-none bg-transparent [color-scheme:dark] text-[#f4f1ea] border border-white/40 max-w-[230px]"
+              >
+                <option value="" className="bg-[#0b0b0e] text-[#f4f1ea]">Mode: Best vs Lowest</option>
+                {pinned.map((d) => {
+                  const key = d.slug || d.id;
+                  return (
+                    <option key={key} value={key} className="bg-[#0b0b0e] text-[#f4f1ea]">
+                      Upgrades vs {d.name}
+                    </option>
+                  );
+                })}
+              </select>
+            ) : null}
+
             <button
               type="button"
-              onClick={saveAndShare}
+              onClick={scoreAndOpen}
               disabled={sharing || pinned.length < 2}
-              className="[font-family:var(--ff-classic)] min-h-[36px] text-xs px-3 py-1.5 rounded-none border border-[#c9a96e] bg-[#c9a96e] text-[#080808] hover:bg-[#d4ba85] transition-colors duration-200 disabled:opacity-45 font-medium tracking-[0.12em] uppercase"
+              className="[font-family:var(--ff-classic)] min-h-[44px] sm:min-h-[38px] text-xs px-3 py-1.5 rounded-none border border-[#c9a96e] bg-[#c9a96e] text-[#080808] hover:bg-[#d4ba85] transition-colors duration-200 disabled:opacity-45 font-medium tracking-[0.12em] uppercase inline-flex items-center"
             >
-              <Share2 size={13} className="inline-block mr-1.5" />
+              <Share2 size={13} color="currentColor" className="inline-block mr-1.5" aria-hidden="true" />
               {sharing ? 'Scoring…' : 'Score & Share'}
             </button>
+
             <button
-              onClick={() => setHighlightDiffs(!highlightDiffs)}
-              className={`[font-family:var(--ff-classic)] min-h-[36px] text-xs px-3 py-1.5 rounded-none border transition-colors duration-200 tracking-[0.1em] uppercase ${
-                highlightDiffs
-                  ? 'bg-[#c9a96e] text-[#080808] border-[#c9a96e] font-medium'
-                  : 'bg-[#c9a96e]/15 text-[#f4f1ea] border-[#c9a96e]/40 hover:bg-[#c9a96e] hover:text-[#080808]'
-              }`}
+              type="button"
+              aria-pressed={differencesOnly}
+              onClick={() => setDifferencesOnly((prev) => !prev)}
+              className={`compare-toolbar-btn ${differencesOnly ? 'is-active' : ''}`}
             >
-              {highlightDiffs ? (
-                <>
-                  <Check size={13} className="inline-block mr-1.5" /> Differences Highlighted
-                </>
+              {differencesOnly ? (
+                <Check size={13} color="currentColor" aria-hidden="true" />
               ) : (
-                'Highlight Differences'
+                <EyeOff size={13} color="currentColor" aria-hidden="true" />
               )}
+              <span>Only Differences</span>
             </button>
+
             <button
+              type="button"
+              aria-pressed={highlightWinners}
+              onClick={() => setHighlightWinners((prev) => !prev)}
+              className={`compare-toolbar-btn ${highlightWinners ? 'is-active' : ''}`}
+            >
+              <Sparkles size={13} color="currentColor" aria-hidden="true" />
+              <span>{baselineActive ? 'Show Upgrades' : 'Highlight Winners'}</span>
+            </button>
+
+            <button
+              type="button"
               onClick={closeCompareModal}
-              className="w-8 h-8 rounded-full border border-white/20 bg-white/5 hover:bg-white/15 text-white flex items-center justify-center transition-colors"
+              className="w-11 h-11 sm:w-9 sm:h-9 rounded-full border border-white/20 bg-white/5 hover:bg-white/15 text-white flex items-center justify-center transition-colors"
               aria-label="Close comparison view"
             >
-              <X size={16} />
+              <X size={16} color="currentColor" aria-hidden="true" />
             </button>
           </div>
         </div>
+
+        {/* Always-visible query-parameter Share Link bar */}
+        {pinned.length >= 2 ? (
+          <div className="px-4 sm:px-6 py-2.5 border-b border-white/10 bg-[#0d0d10]">
+            <ShareLinkBar
+              pathOrUrl={shareHref}
+              openHref={shareHref}
+              title={compareTitle}
+              onBeforeNavigate={closeCompareModal}
+            />
+          </div>
+        ) : null}
 
         {/* Server-scored verdict banner */}
         {serverResult || shareError ? (
@@ -192,16 +234,20 @@ export default function ComparisonModal() {
               <span className="text-red-400">{shareError}</span>
             ) : (
               <>
-                <span className="text-white/90">{serverResult.verdict}</span>
-                {serverResult.session_id ? (
-                  <a
-                    href={compareHref(serverResult.session_id)}
-                    onClick={closeCompareModal}
-                    className="[font-family:var(--ff-classic)] px-3 py-1 rounded-none bg-[#c9a96e] text-[#080808] text-xs font-medium uppercase tracking-[0.12em] hover:bg-[#d4ba85] transition-colors duration-200"
-                  >
-                    Open shareable scoreboard →
-                  </a>
-                ) : null}
+                <span className="text-white/90">
+                  {serverResult.verdict}
+                  {scoreCopied ? ' · Link copied to clipboard.' : ''}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => {
+                    closeCompareModal();
+                    navigate(shareHref);
+                  }}
+                  className="[font-family:var(--ff-classic)] px-3 py-1.5 rounded-none bg-[#c9a96e] text-[#080808] text-xs font-medium uppercase tracking-[0.12em] hover:bg-[#d4ba85] transition-colors duration-200 cursor-pointer"
+                >
+                  Open shareable scoreboard →
+                </button>
               </>
             )}
           </div>
@@ -212,127 +258,164 @@ export default function ComparisonModal() {
           <table className="w-full border-collapse text-left text-sm">
             <thead>
               <tr className="border-b border-white/10">
-                <th className="p-4 w-1/4 min-w-[140px] text-base text-white/60 sticky top-0 bg-[#141415] z-10 font-normal">
+                <th className="p-4 w-1/4 min-w-[140px] text-base text-white/60 sticky top-0 left-0 bg-[#141415] z-20 font-normal">
                   Specification
                 </th>
-                {pinned.map((device) => (
-                  <th
-                    key={device.id || device.slug}
-                    className="p-4 w-1/4 min-w-[170px] text-center sticky top-0 bg-[#141415] z-10"
-                  >
-                    <div className="flex flex-col items-center gap-2">
-                      {device.image_url && (
-                        <span style={{ background: 'var(--stage)' }}>
-                          <img
-                            src={device.image_url}
-                            alt={device.name}
-                            className="w-32 h-32 object-contain mix-blend-multiply p-2"
-                            loading="lazy"
-                          />
-                        </span>
-                      )}
-                      <p className="font-normal text-[#f4f1ea] text-base line-clamp-1">
-                        {device.name}
-                      </p>
-                      <p className="text-base font-normal text-[#c9a96e]">
-                        {formatPrice(device.price, device.currency)}
-                      </p>
-                      <button
-                        onClick={() => unpinDevice(device.id || device.slug)}
-                        className="text-sm font-normal text-white/60 hover:text-white underline underline-offset-4 transition-colors"
-                      >
-                        Remove
-                      </button>
-                    </div>
-                  </th>
-                ))}
+                {pinned.map((device) => {
+                  const id = device.id || device.slug;
+                  const slugOrId = device.slug || device.id;
+                  const summary = deviceSummary[id] || { leads: 0, ties: 0, lags: 0, isBaseline: false };
+                  const isBase = summary.isBaseline;
+                  return (
+                    <th
+                      key={id}
+                      className="p-4 w-1/4 min-w-[180px] text-center sticky top-0 bg-[#141415] z-10 align-top"
+                    >
+                      <div className="flex flex-col items-center gap-2">
+                        {device.image_url && (
+                          <span style={{ background: 'var(--stage)' }}>
+                            <img
+                              src={device.image_url}
+                              alt={device.name}
+                              className="w-32 h-32 object-contain mix-blend-multiply p-2"
+                              loading="lazy"
+                            />
+                          </span>
+                        )}
+                        <p className="font-normal text-[#f4f1ea] text-base line-clamp-1">
+                          {device.name}
+                        </p>
+                        <p className="text-base font-normal text-[#c9a96e]">
+                          {formatPrice(device.price, device.currency)}
+                        </p>
+
+                        {pinned.length >= 2 ? (
+                          <div className="compare-summary-pills">
+                            {isBase ? (
+                              <span className="compare-summary-base">
+                                <Star size={10} color="currentColor" aria-hidden="true" />
+                                Reference Base
+                              </span>
+                            ) : baselineActive ? (
+                              <>
+                                {summary.leads > 0 ? (
+                                  <span className="compare-summary-lead">
+                                    {summary.leads} {summary.leads === 1 ? 'Upgrade' : 'Upgrades'}
+                                  </span>
+                                ) : null}
+                                {summary.lags > 0 ? (
+                                  <span className="compare-summary-lag">
+                                    {summary.lags} {summary.lags === 1 ? 'Downgrade' : 'Downgrades'}
+                                  </span>
+                                ) : null}
+                              </>
+                            ) : (
+                              <>
+                                {summary.leads > 0 ? (
+                                  <span className="compare-summary-lead">
+                                    <Award size={11} color="currentColor" aria-hidden="true" />
+                                    {summary.leads} {summary.leads === 1 ? 'Lead' : 'Leads'}
+                                  </span>
+                                ) : null}
+                                {summary.ties > 0 ? (
+                                  <span className="compare-summary-tie">{summary.ties} Tied</span>
+                                ) : null}
+                              </>
+                            )}
+                          </div>
+                        ) : null}
+
+                        <div className="flex items-center gap-3">
+                          {pinned.length >= 2 ? (
+                            <button
+                              type="button"
+                              aria-pressed={isBase}
+                              onClick={() => setBaselineKey(isBase ? '' : slugOrId)}
+                              className={`compare-base-btn ${isBase ? 'is-active' : ''}`}
+                            >
+                              {isBase ? 'Base ✓' : 'Set Base'}
+                            </button>
+                          ) : null}
+                          <button
+                            type="button"
+                            onClick={() => unpinDevice(id)}
+                            className="min-h-[44px] sm:min-h-[32px] px-2 text-xs font-normal text-white/60 hover:text-white underline underline-offset-4 transition-colors"
+                          >
+                            Remove
+                          </button>
+                        </div>
+                      </div>
+                    </th>
+                  );
+                })}
               </tr>
             </thead>
             <tbody>
-              {SPEC_GROUPS.map((group) => (
-                <React.Fragment key={group.name}>
-                  {/* Group header row */}
-                  <tr className="bg-white/[0.03] border-t border-b border-white/10">
-                    <td
-                      colSpan={pinned.length + 1}
-                      className="px-3 py-3 text-base font-medium text-white"
-                    >
-                      {group.name}
-                    </td>
-                  </tr>
+              {differencesOnly && diffCount === 0 ? (
+                <tr>
+                  <td colSpan={pinned.length + 1} className="p-8 text-center text-white/65 text-base">
+                    All {sameCount} specifications are identical across these phones.
+                  </td>
+                </tr>
+              ) : null}
+              {evaluatedGroups.map((group) => {
+                const visibleRows = differencesOnly
+                  ? group.rows.filter((r) => r.hasDiff)
+                  : group.rows;
+                if (!visibleRows.length) return null;
 
-                  {/* Spec rows */}
-                  {group.rows.map((row) => {
-                    const values = pinned.map((d) => getNestedValue(d, row.path));
-                    const uniqueValues = new Set(values.map((v) => JSON.stringify(v)));
-                    const hasDiff = uniqueValues.size > 1;
+                return (
+                  <React.Fragment key={group.name}>
+                    <tr className="bg-white/[0.03] border-t border-b border-white/10">
+                      <td
+                        colSpan={pinned.length + 1}
+                        className="px-3 py-3 text-base font-medium text-white"
+                      >
+                        {group.name}
+                      </td>
+                    </tr>
 
-                    // Numeric winner calculation
-                    let maxVal = null;
-                    let minVal = null;
-                    if (row.higherIsBetter !== undefined) {
-                      const numericValues = values
-                        .map((v) => Number(v))
-                        .filter((v) => Number.isFinite(v) && v > 0);
-                      if (numericValues.length > 0) {
-                        maxVal = Math.max(...numericValues);
-                        minVal = Math.min(...numericValues);
-                      }
-                    }
-
-                    return (
+                    {visibleRows.map((row) => (
                       <tr
                         key={row.key}
-                        className={`border-b border-white/5 transition-colors ${
-                          highlightDiffs && hasDiff
-                            ? 'bg-[#c9a96e]/[0.07]'
-                            : highlightDiffs
-                            ? 'opacity-40'
-                            : 'hover:bg-white/[0.02]'
+                        className={`border-b border-white/5 transition-colors hover:bg-white/[0.02] ${
+                          !row.hasDiff ? 'compare-row--equal' : ''
                         }`}
                       >
-                        <td className="p-3 text-base text-white/70">
-                          {row.label}
+                        <td className="p-3 text-base text-white/75 sticky left-0 z-[5] bg-[#141415]">
+                          <div className="compare-spec-label">
+                            <span>{row.label}</span>
+                            {!row.hasDiff ? (
+                              <span className="compare-same-tag">Same</span>
+                            ) : row.mixedCurrency ? (
+                              <span className="compare-same-tag">Mixed FX</span>
+                            ) : null}
+                          </div>
                         </td>
-                        {pinned.map((device, idx) => {
-                          const rawVal = values[idx];
-                          const formatted = row.format ? row.format(rawVal) : rawVal ?? '—';
-                          const isWinner =
-                            row.higherIsBetter === true &&
-                            Number(rawVal) === maxVal &&
-                            maxVal !== minVal;
-                          const isLowest =
-                            row.higherIsBetter === false &&
-                            Number(rawVal) === minVal &&
-                            maxVal !== minVal;
 
-                          return (
-                            <td
-                              key={device.id || device.slug}
-                              className="p-3 text-center text-base text-white/90"
-                            >
-                              <div className="flex flex-col items-center gap-1">
-                                <span className={isWinner ? 'font-medium text-[#c9a96e]' : ''}>
-                                  {formatted}
-                                </span>
-                                {(isWinner || isLowest) && (
-                                  <span className="text-[13px] text-[#c9a96e]">
-                                    Best
-                                  </span>
-                                )}
-                              </div>
-                            </td>
-                          );
-                        })}
+                        {row.cells.map((cell) => (
+                          <CompareCell
+                            key={cell.deviceId}
+                            display={cell.display}
+                            status={cell.status}
+                            deltaDisplay={cell.deltaDisplay}
+                            ratio={cell.ratio}
+                            highlightWinners={highlightWinners}
+                            baselineActive={baselineActive}
+                            className="p-3 text-center text-base"
+                          />
+                        ))}
                       </tr>
-                    );
-                  })}
-                </React.Fragment>
-              ))}
+                    ))}
+                  </React.Fragment>
+                );
+              })}
             </tbody>
           </table>
         </div>
       </div>
     </div>
   );
+
+  return typeof document !== 'undefined' ? createPortal(modalNode, document.body) : modalNode;
 }

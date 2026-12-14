@@ -45,7 +45,7 @@ function buildQuery(params) {
 }
 
 const PUBLIC_READ_RE =
-  /^\/(site(\/|$)|categories(\/|$)|brands(\/|$)|devices(\/|$)|meta$|recommendations\/(rules|quick)$)/;
+  /^\/(site(\/|$)|categories(\/|$)|brands(\/|$)|devices(\/|$)|meta$|recommendations\/(rules|quick)|compare$)/;
 
 /**
  * Catalog reads that are the same for every visitor. They may be stored in the
@@ -192,9 +192,60 @@ export function searchHref(query) {
   return trimmed ? `/search/${encodeURIComponent(trimmed)}` : '/search';
 }
 
-export function compareHref(sessionId) {
-  if (!sessionId) return '/';
-  return `/compare/${encodeURIComponent(sessionId)}`;
+export function compareHref(target, { priority = 'all-rounder', baseline = '' } = {}) {
+  if (target && typeof target === 'object' && !Array.isArray(target)) {
+    return compareHref(target.devices || target.items || target.sessionId, {
+      priority: target.priority || priority,
+      baseline: target.baseline || baseline,
+    });
+  }
+  if (Array.isArray(target)) {
+    const slugs = target
+      .map((item) => (typeof item === 'string' ? item : item?.slug || item?.id))
+      .filter(Boolean);
+    if (slugs.length < 2) return '/compare';
+    const search = new URLSearchParams();
+    search.set('devices', slugs.join(','));
+    search.set('priority', priority || 'all-rounder');
+    if (baseline) search.set('base', baseline);
+    return `/compare?${search.toString()}`;
+  }
+  if (typeof target === 'string' && target) {
+    return `/compare/${encodeURIComponent(target)}`;
+  }
+  return '/compare';
+}
+
+/** Reliable clipboard copy with offscreen textarea fallback for Brave/strict browsers. */
+export async function copyTextReliably(text) {
+  if (!text) return false;
+  if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
+    try {
+      await navigator.clipboard.writeText(text);
+      return true;
+    } catch {
+      /* Fall through to execCommand fallback below */
+    }
+  }
+  if (typeof document === 'undefined') return false;
+  const textarea = document.createElement('textarea');
+  textarea.value = text;
+  textarea.setAttribute('readonly', '');
+  textarea.style.position = 'fixed';
+  textarea.style.top = '-9999px';
+  textarea.style.left = '-9999px';
+  textarea.style.opacity = '0';
+  document.body.appendChild(textarea);
+  try {
+    textarea.focus();
+    textarea.select();
+    textarea.setSelectionRange(0, text.length);
+    return Boolean(document.execCommand?.('copy'));
+  } catch {
+    return false;
+  } finally {
+    document.body.removeChild(textarea);
+  }
 }
 
 export function cardHref(code) {

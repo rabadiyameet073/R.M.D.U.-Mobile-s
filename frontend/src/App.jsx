@@ -51,6 +51,16 @@ registerRoutePrefetcher((target) => {
     loadAccountPage();
   } else if (target.kind === 'compare') {
     loadComparePage();
+    if (target.devices?.length >= 2) {
+      prefetchApi('/compare', {
+        params: {
+          devices: target.devices.join(','),
+          priority: target.priority || 'all-rounder',
+        },
+      });
+    } else if (target.sessionId) {
+      prefetchApi(`/compare/${encodeURIComponent(target.sessionId)}`);
+    }
   } else if (target.kind === 'card') {
     loadCardPage();
   }
@@ -111,7 +121,12 @@ function App() {
     if (route.kind === 'compare') {
       return (
         <Suspense fallback={<PageSplash />}>
-          <ComparePage sessionId={route.sessionId} />
+          <ComparePage
+            sessionId={route.sessionId}
+            deviceIds={route.devices}
+            initialPriority={route.priority}
+            initialBaseline={route.baseline}
+          />
         </Suspense>
       );
     }
@@ -149,7 +164,14 @@ function App() {
     return <Home />;
   };
 
-  const routeKey = `${route.kind}:${route.slug || route.identifier || route.query || route.sessionId || route.code || ''}`;
+  const routeKey = `${route.kind}:${
+    route.slug ||
+    route.identifier ||
+    route.query ||
+    (route.devices?.length ? route.devices.join(',') : route.sessionId) ||
+    route.code ||
+    ''
+  }`;
 
   return (
     <CompareProvider>
