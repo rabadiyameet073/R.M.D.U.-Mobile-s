@@ -17,7 +17,7 @@ from core.ai_client import chat_json
 from core.config import settings
 from core.db import DataAccessError, db
 from core.deps import CurrentUser
-from core.utils import as_float, in_filter
+from core.utils import as_float, in_filter, price_in_inr
 from schemas.ai import (
     AdvisorChatRequest,
     AdvisorChatResponse,
@@ -561,7 +561,7 @@ async def chat_advisor(
         dev = item.get("device") or {}
         if not dev.get("is_active", True):
             continue
-        price = as_float(dev.get("price")) or 0.0
+        price = price_in_inr(dev.get("price"), dev.get("currency")) or 0.0
         if merged_filters.budget_min is not None and price < merged_filters.budget_min:
             continue
         if merged_filters.budget_max is not None and price > merged_filters.budget_max:
@@ -602,7 +602,7 @@ async def chat_advisor(
             dev = item.get("device") or {}
             if not dev.get("is_active", True):
                 continue
-            price = as_float(dev.get("price")) or 0.0
+            price = price_in_inr(dev.get("price"), dev.get("currency")) or 0.0
             if price <= stretch_max:
                 approved_candidates.append(
                     {

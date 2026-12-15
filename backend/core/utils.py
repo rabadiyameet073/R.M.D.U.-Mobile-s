@@ -132,6 +132,14 @@ def in_filter(values: Iterable[str]) -> str:
     return f"in.({','.join(quoted)})"
 
 
+INR_EXCHANGE_RATES = {
+    "INR": 1.0,
+    "USD": 85.0,
+    "EUR": 92.0,
+    "GBP": 108.0,
+}
+
+
 def as_float(value) -> Optional[float]:
     if value is None or value == "":
         return None
@@ -139,3 +147,13 @@ def as_float(value) -> Optional[float]:
         return float(value)
     except (TypeError, ValueError):
         return None
+
+
+def price_in_inr(price, currency: Optional[str] = "INR") -> Optional[float]:
+    """Convert stored listing price to approximate INR for cross-currency filtering & sorting."""
+    amount = as_float(price)
+    if amount is None:
+        return None
+    code = str(currency or "INR").strip().upper()
+    rate = INR_EXCHANGE_RATES.get(code, 1.0)
+    return round(amount * rate, 2)

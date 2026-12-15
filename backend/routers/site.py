@@ -7,7 +7,7 @@ SQL insert both surface here without any further wiring.
 
 from __future__ import annotations
 
-from typing import Literal
+from typing import Literal, Optional
 
 from fastapi import APIRouter, Query
 
@@ -47,11 +47,20 @@ async def site_settings() -> dict:
 async def site_category(
     identifier: str,
     ranking: Literal["manual", "auto"] = Query(default="manual"),
+    brand: Optional[str] = Query(default=None),
+    min_price: Optional[float] = Query(default=None, ge=0),
+    max_price: Optional[float] = Query(default=None, ge=0),
     page: int = Query(default=1, ge=1),
     page_size: int = Query(default=12, ge=1, le=MAX_SITE_PAGE),
 ) -> dict:
     return await site_controller.category_page(
-        identifier, page=page, page_size=page_size, ranking=ranking
+        identifier,
+        page=page,
+        page_size=page_size,
+        ranking=ranking,
+        brand=brand,
+        min_price=min_price,
+        max_price=max_price,
     )
 
 

@@ -16,7 +16,7 @@ from core.cache import cache
 from core.config import settings
 from core.db import DataAccessError, db
 from core.errors import APIError
-from core.utils import as_float, in_filter
+from core.utils import as_float, in_filter, price_in_inr
 from schemas.recommendation import RecommendationRequest
 from services.catalog_service import device_select, shape_device
 
@@ -131,7 +131,7 @@ def score_device(
     """Return (final_score, breakdown) for one device."""
     scores = device.get("scores") or {}
     specs = device.get("specs") or {}
-    price = as_float(device.get("price")) or 0.0
+    price = price_in_inr(device.get("price"), device.get("currency")) or 0.0
 
     contributions = []
     base = 0.0
@@ -189,7 +189,6 @@ def build_reason(
     ranked = sorted(contributions, key=lambda item: item["contribution"], reverse=True)
     strongest = [item for item in ranked[:2] if item["contribution"] > 0]
     specs = device.get("specs") or {}
-    price = as_float(device.get("price")) or 0.0
 
     if strongest:
         headline = " and ".join(
@@ -200,9 +199,10 @@ def build_reason(
         reason = f"Balanced pick for {HEADLINES.get(priority, 'everyday use')}."
 
     battery = as_float(specs.get("battery_mah"))
+    price_inr = price_in_inr(device.get("price"), device.get("currency")) or 0.0
     if battery and battery >= 5000:
         reason += f" {battery:.0f} mAh battery keeps it going through a full day."
-    if budget_max and price <= budget_max * 0.75:
+    if budget_max and price_inr <= budget_max * 0.75:
         reason += " Leaves healthy headroom inside your budget."
     return reason.strip()
 
@@ -210,7 +210,6 @@ def build_reason(
 def _candidate_filters(request: RecommendationRequest) -> Dict[str, object]:
     filters: Dict[str, object] = {
         "is_active": "is.true",
-        "price": [f"gte.{request.budget_min:.2f}", f"lte.{request.budget_max:.2f}"],
     }
     if request.require_five_g:
         filters["device_specs.five_g"] = "is.true"
@@ -257,6 +256,9 @@ async def recommend(
     scored = []
     for row in result.rows:
         device = shape_device(row)
+        price_inr = price_in_inr(device.get("price"), device.get("currency"))
+        if price_inr is None or price_inr < request.budget_min or price_inr > request.budget_max:
+            continue
         final, breakdown = score_device(
             device,
             weights,

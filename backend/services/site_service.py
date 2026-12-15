@@ -146,11 +146,11 @@ def category_card(row: dict) -> dict:
 
 
 async def _ranked_members(category_ids: List[str], per_category: int) -> Dict[str, List[dict]]:
-    """First `per_category` members of every category, in ranking order.
+    """First `per_category` members of every category, in auto score-based order.
 
-    One grouped read over the ranking view plus one hydration read. Grouping in
-    Python is what keeps this O(1) in the number of categories instead of one
-    pair of queries per tile.
+    Matches the storefront category default (`ranking=auto` sorted by category
+    benchmark score, tie-broken by overall_score) so Home tiles agree with `#1`
+    on each category page.
     """
     if not category_ids:
         return {}
@@ -158,22 +158,32 @@ async def _ranked_members(category_ids: List[str], per_category: int) -> Dict[st
         view = await db.select(
             "vw_category_device_ranks",
             columns=(
-                "category_id,device_id,manual_rank,auto_rank,rank_locked,"
+                "category_id,device_id,device_name,manual_rank,auto_rank,rank_locked,"
                 "category_score,overall_score"
             ),
             filters={"category_id": in_filter(category_ids)},
-            order="category_id.asc,manual_rank.asc",
+            order="category_id.asc,auto_rank.asc",
             limit=min(RANK_SCAN_LIMIT, max(len(category_ids) * 40, 80)),
         )
     except DataAccessError:
         # The view is optional for a tile: render the category without members.
         return {}
 
-    grouped: Dict[str, List[dict]] = {}
+    grouped_all: Dict[str, List[dict]] = {}
     for row in view.rows:
-        bucket = grouped.setdefault(row["category_id"], [])
-        if len(bucket) < per_category:
-            bucket.append(row)
+        grouped_all.setdefault(row["category_id"], []).append(row)
+
+    grouped: Dict[str, List[dict]] = {}
+    for cat_id, rows in grouped_all.items():
+        rows.sort(
+            key=lambda row: (
+                as_float(row.get("category_score")) is None,
+                -(as_float(row.get("category_score")) or 0.0),
+                -(as_float(row.get("overall_score")) or 0.0),
+                str(row.get("device_name") or "").lower(),
+            )
+        )
+        grouped[cat_id] = rows[:per_category]
 
     cards = await catalog_service.cards_by_ids(
         row["device_id"] for bucket in grouped.values() for row in bucket
@@ -182,13 +192,14 @@ async def _ranked_members(category_ids: List[str], per_category: int) -> Dict[st
     for category_id, rows in grouped.items():
         payload[category_id] = [
             {
-                "rank": row.get("manual_rank"),
-                "auto_rank": row.get("auto_rank"),
+                "rank": idx + 1,
+                "manual_rank": row.get("manual_rank"),
+                "auto_rank": idx + 1,
                 "rank_locked": row.get("rank_locked", False),
                 "category_score": as_float(row.get("category_score")),
                 "device": cards[row["device_id"]],
             }
-            for row in rows
+            for idx, row in enumerate(rows)
             if row["device_id"] in cards
         ]
     return payload
@@ -330,17 +341,34 @@ async def category_page(
     page: int,
     page_size: int,
     ranking: str = "manual",
+    brand: Optional[str] = None,
+    min_price: Optional[float] = None,
+    max_price: Optional[float] = None,
 ) -> dict:
     """A category header plus one page of its ranked members."""
     key = cache.build_key(
         "site:category",
-        {"id": identifier.strip().lower(), "p": page, "s": page_size, "r": ranking},
+        {
+            "id": identifier.strip().lower(),
+            "p": page,
+            "s": page_size,
+            "r": ranking,
+            "b": brand.strip().lower() if brand else None,
+            "min": f"{min_price:.2f}" if min_price is not None else None,
+            "max": f"{max_price:.2f}" if max_price is not None else None,
+        },
     )
 
     async def _load() -> dict:
         row = await resolve_category(identifier)
         items, meta = await catalog_service.ranked_category_devices(
-            row, page=page, page_size=page_size, ranking=ranking
+            row,
+            page=page,
+            page_size=page_size,
+            ranking=ranking,
+            brand=brand,
+            min_price=min_price,
+            max_price=max_price,
         )
         payload = category_card(row)
         payload.update(

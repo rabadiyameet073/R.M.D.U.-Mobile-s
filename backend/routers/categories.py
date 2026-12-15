@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from typing import List, Literal
+from typing import List, Literal, Optional
 
 from fastapi import APIRouter, Query
 
@@ -44,12 +44,21 @@ async def list_categories() -> List[dict]:
 async def category_detail(
     identifier: str,
     ranking: Literal["manual", "auto"] = Query(default="manual"),
+    brand: Optional[str] = Query(default=None),
+    min_price: Optional[float] = Query(default=None, ge=0),
+    max_price: Optional[float] = Query(default=None, ge=0),
     page: int = Query(default=1, ge=1),
     page_size: int = Query(default=12, ge=1, le=100),
 ) -> dict:
     category = await _resolve_category(identifier)
     items, meta = await ranked_category_devices(
-        category, page=page, page_size=page_size, ranking=ranking
+        category,
+        page=page,
+        page_size=page_size,
+        ranking=ranking,
+        brand=brand,
+        min_price=min_price,
+        max_price=max_price,
     )
     return {
         **category,

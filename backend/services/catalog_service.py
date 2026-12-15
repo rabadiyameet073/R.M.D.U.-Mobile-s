@@ -21,6 +21,7 @@ from core.utils import (
     in_filter,
     is_uuid,
     pagination_meta,
+    price_in_inr,
     safe_slugify,
 )
 from schemas.catalog import ReviewsSummary
@@ -582,9 +583,11 @@ async def ranked_category_devices(
     page: int,
     page_size: int,
     ranking: str = "manual",
+    brand: Optional[str] = None,
+    min_price: Optional[float] = None,
+    max_price: Optional[float] = None,
 ) -> Tuple[List[dict], dict]:
-    """Read the hybrid ranking view, then hydrate device cards in rank order."""
-    order = "auto_rank.asc" if ranking == "auto" else "manual_rank.asc"
+    """Read the hybrid ranking view, break ties deterministically, filter, and hydrate cards."""
     view = await db.select(
         "vw_category_device_ranks",
         columns=(
@@ -592,29 +595,102 @@ async def ranked_category_devices(
             "manual_rank,rank_locked,auto_rank,category_score,overall_score"
         ),
         filters={"category_id": f"eq.{category['id']}"},
-        order=f"{order},device_name.asc",
-        limit=page_size,
-        offset=(page - 1) * page_size,
-        count=True,
+        order="manual_rank.asc,device_name.asc" if ranking != "auto" else "auto_rank.asc,device_name.asc",
+        limit=1000,
     )
-    cards = await cards_by_ids(row["device_id"] for row in view.rows)
-    items: List[dict] = []
-    for row in view.rows:
+    rows = list(view.rows)
+
+    if brand and brand.strip():
+        tokens = [tok.strip() for tok in brand.split(",") if tok.strip()]
+        resolved_brands = await resolve_brands(tokens)
+        allowed_brand_names = {
+            str(b.get("name") or "").strip().lower()
+            for b in resolved_brands
+            if b.get("name")
+        }
+        if not allowed_brand_names:
+            return [], pagination_meta(page, page_size, 0)
+        rows = [
+            row
+            for row in rows
+            if str(row.get("brand_name") or "").strip().lower() in allowed_brand_names
+        ]
+
+    if ranking == "auto":
+        rows.sort(
+            key=lambda row: (
+                as_float(row.get("category_score")) is None,
+                -(as_float(row.get("category_score")) or 0.0),
+                -(as_float(row.get("overall_score")) or 0.0),
+                str(row.get("device_name") or "").lower(),
+            )
+        )
+    else:
+        rows.sort(
+            key=lambda row: (
+                row.get("manual_rank") is None,
+                int(row["manual_rank"]) if row.get("manual_rank") is not None else 9999,
+                str(row.get("device_name") or "").lower(),
+            )
+        )
+
+    offset = max(page - 1, 0) * page_size
+    has_price_filter = min_price is not None or max_price is not None
+
+    if has_price_filter:
+        all_cards = await cards_by_ids(row["device_id"] for row in rows)
+        filtered_rows = []
+        for row in rows:
+            card = all_cards.get(row["device_id"])
+            if not card:
+                continue
+            inr_price = price_in_inr(card.get("price"), card.get("currency"))
+            if inr_price is None:
+                continue
+            if min_price is not None and inr_price < min_price:
+                continue
+            if max_price is not None and inr_price > max_price:
+                continue
+            filtered_rows.append((row, card))
+        total = len(filtered_rows)
+        page_entries = filtered_rows[offset : offset + page_size]
+        items: List[dict] = []
+        for idx, (row, card) in enumerate(page_entries):
+            pos = offset + idx + 1
+            items.append(
+                {
+                    "rank": pos if (ranking == "auto" or brand or has_price_filter) else row.get("manual_rank"),
+                    "manual_rank": row.get("manual_rank"),
+                    "auto_rank": pos if ranking == "auto" else row.get("auto_rank"),
+                    "rank_locked": row.get("rank_locked", False),
+                    "category_score": as_float(row.get("category_score")),
+                    "overall_score": as_float(row.get("overall_score")),
+                    "device": card,
+                }
+            )
+        return items, pagination_meta(page, page_size, total)
+
+    total = len(rows)
+    page_rows = rows[offset : offset + page_size]
+    cards = await cards_by_ids(row["device_id"] for row in page_rows)
+    items = []
+    for idx, row in enumerate(page_rows):
         card = cards.get(row["device_id"])
         if not card:
             continue
+        pos = offset + idx + 1
         items.append(
             {
-                "rank": row.get("auto_rank") if ranking == "auto" else row.get("manual_rank"),
+                "rank": pos if (ranking == "auto" or brand) else row.get("manual_rank"),
                 "manual_rank": row.get("manual_rank"),
-                "auto_rank": row.get("auto_rank"),
+                "auto_rank": pos if ranking == "auto" else row.get("auto_rank"),
                 "rank_locked": row.get("rank_locked", False),
                 "category_score": as_float(row.get("category_score")),
                 "overall_score": as_float(row.get("overall_score")),
                 "device": card,
             }
         )
-    return items, pagination_meta(page, page_size, view.total or 0)
+    return items, pagination_meta(page, page_size, total)
 
 
 async def batch_cards_by_ids(ids: List[str]) -> List[Optional[dict]]:

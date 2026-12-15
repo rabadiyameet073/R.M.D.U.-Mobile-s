@@ -8,7 +8,7 @@ model and adds no transport concerns of its own.
 
 from __future__ import annotations
 
-from typing import Any, Dict
+from typing import Any, Dict, Optional
 
 from services import site_service
 
@@ -29,9 +29,18 @@ async def category_page(
     page: int,
     page_size: int,
     ranking: str,
+    brand: Optional[str] = None,
+    min_price: Optional[float] = None,
+    max_price: Optional[float] = None,
 ) -> Dict[str, Any]:
     return await site_service.category_page(
-        identifier, page=page, page_size=page_size, ranking=ranking
+        identifier,
+        page=page,
+        page_size=page_size,
+        ranking=ranking,
+        brand=brand,
+        min_price=min_price,
+        max_price=max_price,
     )
 
 

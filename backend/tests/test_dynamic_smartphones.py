@@ -652,3 +652,101 @@ def test_compare_tied_winners_booleans_and_mixed_currency(client, admin_headers)
     # Equal build_score across all 3 rows marks has_diff=False cleanly.
     assert rows["build_score"]["has_diff"] is False
     assert all(cell["status"] == "equal" for cell in rows["build_score"]["values"])
+
+
+def test_category_auto_rank_tiebreak_filtering_and_inr_price_bounds(client, admin_headers):
+    """Category auto-ranking breaks ties by overall_score, keeps category scores when filtered, and normalizes USD->INR."""
+    _category(client, admin_headers, "Gaming Guru", "gaming-guru", 1)
+
+    alpha = client.post(
+        f"{API}/admin/devices",
+        headers=admin_headers,
+        json={
+            "name": "Alpha Tie Perf Low Overall",
+            "brand_name": "AlphaBrand",
+            "price": 75000,
+            "currency": "INR",
+            "is_active": True,
+            "scores": {
+                "performance_score": 98.0,
+                "camera_score": 60.0,
+                "battery_score": 60.0,
+                "display_score": 60.0,
+                "value_score": 60.0,
+                "build_score": 60.0,
+                "software_score": 60.0,
+            },
+            "categories": [{"category_slug": "gaming-guru", "rank": 2}],
+        },
+    ).json()
+    beta = client.post(
+        f"{API}/admin/devices",
+        headers=admin_headers,
+        json={
+            "name": "Zulu Tie Perf High Overall",
+            "brand_name": "BetaBrand",
+            "price": 85000,
+            "currency": "INR",
+            "is_active": True,
+            "scores": {
+                "performance_score": 98.0,
+                "camera_score": 95.0,
+                "battery_score": 95.0,
+                "display_score": 95.0,
+                "value_score": 95.0,
+                "build_score": 95.0,
+                "software_score": 95.0,
+            },
+            "categories": [{"category_slug": "gaming-guru", "rank": 1}],
+        },
+    ).json()
+    usd_flagship = client.post(
+        f"{API}/admin/devices",
+        headers=admin_headers,
+        json={
+            "name": "USD Gaming Beast",
+            "brand_name": "GammaBrand",
+            "price": 699,
+            "currency": "USD",
+            "is_active": True,
+            "scores": {
+                "performance_score": 95.0,
+                "camera_score": 78.0,
+                "battery_score": 86.0,
+                "display_score": 88.0,
+                "value_score": 88.0,
+                "build_score": 84.0,
+                "software_score": 84.0,
+            },
+            "categories": [{"category_slug": "gaming-guru", "rank": 3}],
+        },
+    ).json()
+
+    # Auto ranking breaks 98.0 tie by overall_score DESC (Beta > Alpha > USD Beast) with sequential ranks 1, 2, 3.
+    auto_page = client.get(f"{API}/site/categories/gaming-guru?ranking=auto").json()
+    assert [row["device"]["id"] for row in auto_page["devices"]] == [beta["id"], alpha["id"], usd_flagship["id"]]
+    assert [row["rank"] for row in auto_page["devices"]] == [1, 2, 3]
+
+    # Home payload uses matching auto lead phone (#1 Beta).
+    home_cats = client.get(f"{API}/site/home").json()["categories"]
+    assert home_cats[0]["devices"][0]["device"]["id"] == beta["id"]
+
+    # $699 USD (~₹59k) must NOT leak into max_price=10000 on either /devices or /site/categories.
+    under_10k_devices = client.get(f"{API}/devices?max_price=10000&sort=score_desc").json()["items"]
+    assert under_10k_devices == []
+    under_10k_cat = client.get(f"{API}/site/categories/gaming-guru?ranking=auto&max_price=10000").json()["devices"]
+    assert under_10k_cat == []
+
+    # Filtering category above ₹50,000 keeps $699 USD (~₹59k) and preserves auto performance ranking.
+    above_50k_cat = client.get(
+        f"{API}/site/categories/gaming-guru?ranking=auto&min_price=50000"
+    ).json()["devices"]
+    assert [row["device"]["id"] for row in above_50k_cat] == [beta["id"], alpha["id"], usd_flagship["id"]]
+
+    # Filtering category by Brand preserves auto ranking and returns rank 1 within slice.
+    brand_filtered = client.get(
+        f"{API}/site/categories/gaming-guru?ranking=auto&brand=AlphaBrand"
+    ).json()["devices"]
+    assert len(brand_filtered) == 1
+    assert brand_filtered[0]["device"]["id"] == alpha["id"]
+    assert brand_filtered[0]["rank"] == 1

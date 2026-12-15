@@ -22,6 +22,7 @@ from core.utils import (
     in_filter,
     offset_for,
     pagination_meta,
+    price_in_inr,
 )
 from schemas.catalog import (
     DeviceCard,
@@ -180,13 +181,6 @@ async def list_devices(
             if not allowed_ids:
                 return {"items": [], "meta": pagination_meta(page, page_size, 0)}
             filters["id"] = in_filter(allowed_ids)
-        if min_price is not None or max_price is not None:
-            price_filters = []
-            if min_price is not None:
-                price_filters.append(f"gte.{min_price:.2f}")
-            if max_price is not None:
-                price_filters.append(f"lte.{max_price:.2f}")
-            filters["price"] = price_filters
         if five_g is not None:
             filters["device_specs.five_g"] = f"is.{str(five_g).lower()}"
             inner_specs = True
@@ -239,6 +233,46 @@ async def list_devices(
             inner_scores = True
         if featured is not None:
             filters["is_featured"] = f"is.{str(featured).lower()}"
+
+        need_inr_price_pass = (
+            min_price is not None
+            or max_price is not None
+            or sort in ("price_asc", "price_desc")
+        )
+        if need_inr_price_pass:
+            result = await db.select(
+                "devices",
+                columns=device_select(
+                    inner_specs=inner_specs, inner_brand=inner_brand, inner_scores=inner_scores
+                ),
+                filters=filters,
+                order=SORT_MAP[sort],
+                limit=1000,
+                offset=0,
+                count=False,
+            )
+            shaped = [shape_device(row) for row in result.rows]
+            if min_price is not None or max_price is not None:
+                filtered_items = []
+                for item in shaped:
+                    inr_val = price_in_inr(item.get("price"), item.get("currency"))
+                    if inr_val is None:
+                        continue
+                    if min_price is not None and inr_val < min_price:
+                        continue
+                    if max_price is not None and inr_val > max_price:
+                        continue
+                    filtered_items.append(item)
+                shaped = filtered_items
+            if sort == "price_asc":
+                shaped.sort(key=lambda d: (price_in_inr(d.get("price"), d.get("currency")) is None, price_in_inr(d.get("price"), d.get("currency")) or 0.0))
+            elif sort == "price_desc":
+                shaped.sort(key=lambda d: (price_in_inr(d.get("price"), d.get("currency")) is None, -(price_in_inr(d.get("price"), d.get("currency")) or 0.0)))
+            offset = offset_for(page, page_size)
+            return {
+                "items": shaped[offset : offset + page_size],
+                "meta": pagination_meta(page, page_size, len(shaped)),
+            }
 
         result = await db.select(
             "devices",
