@@ -284,7 +284,7 @@ async def _apply_manual_category_ranking(
     candidates: List[dict],
     category_key: Optional[str],
 ) -> None:
-    """Sort advisor candidates by curated `device_categories.manual_rank` when requested."""
+    """Sort advisor candidates by curated `vw_category_device_ranks.manual_rank` when requested."""
     slug = ADVISOR_CATEGORY_TO_SLUG.get(category_key or "")
     if not slug or not candidates:
         return
@@ -304,7 +304,7 @@ async def _apply_manual_category_ranking(
         if not cat_row:
             return
         rows = await db.select(
-            "device_categories",
+            "vw_category_device_ranks",
             columns="device_id,manual_rank",
             filters={
                 "category_id": f"eq.{cat_row['id']}",
@@ -676,16 +676,27 @@ async def chat_advisor(
         reply = llm_output.get("reply", "")
         # Build picks matching approved candidates
         cand_map = {c["device"]["slug"]: c for c in approved_candidates}
-        for p in llm_output.get("picks", []):
+        llm_picks = list(llm_output.get("picks", []))
+        if is_manual_mode:
+            llm_picks.sort(
+                key=lambda item: (
+                    (cand_map.get(item.get("slug")) or {}).get("manual_rank") is None,
+                    (cand_map.get(item.get("slug")) or {}).get("manual_rank") or 9999,
+                )
+            )
+        for idx, p in enumerate(llm_picks):
             slug = p.get("slug")
             cand = cand_map.get(slug)
             if not cand:
                 continue
+            reason_text = p.get("reason", "")
+            if is_manual_mode and cand.get("manual_rank") and not reason_text.startswith("Manual rank #"):
+                reason_text = f"Manual rank #{cand['manual_rank']} — {reason_text}"[:160]
             picks.append(
                 AdvisorPickItem(
-                    role=p.get("role", "alternative"),
+                    role=("best" if idx == 0 else "alternative") if is_manual_mode else p.get("role", "alternative"),
                     device=DeviceCard(**cand["device"]),
-                    reason=p.get("reason", ""),
+                    reason=reason_text,
                     trade_off=p.get("trade_off", "") or "",
                     over_budget=cand.get("over_budget", False),
                     price_stale=cand.get("price_stale", True),

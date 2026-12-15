@@ -257,7 +257,7 @@ async def test_advisor_manual_vs_auto_ranking_mode():
         return None
 
     async def fake_select(table, **kwargs):
-        if table == "device_categories":
+        if table == "vw_category_device_ranks":
             return SimpleNamespace(
                 rows=[
                     {"device_id": iqoo["id"], "manual_rank": 1},
