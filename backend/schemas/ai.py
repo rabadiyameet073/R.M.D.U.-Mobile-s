@@ -105,6 +105,7 @@ class AdvisorFilters(APIModel):
     preferred_brands: List[str] = Field(default_factory=list, max_length=5)
     preferred_os: Literal["android", "ios", "any"] = "any"
     must_have_features: List[str] = Field(default_factory=list, max_length=6)
+    ranking_mode: Literal["auto", "manual"] = "auto"
 
     @field_validator("must_have_features", mode="before")
     @classmethod

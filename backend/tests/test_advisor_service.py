@@ -220,3 +220,79 @@ async def test_no_second_llm_call_when_needs_set_or_no_match():
         assert len(res.picks) == 0
         # If call 1 intent was run or rule fallback, call 2 explanation was definitely NOT run
         assert mock_llm.call_count <= 1
+
+
+@pytest.mark.asyncio
+async def test_advisor_manual_vs_auto_ranking_mode():
+    from types import SimpleNamespace
+
+    realme = {
+        "id": "8adba245-316a-49eb-98d9-d152131c33c0",
+        "brand_id": "b-realme",
+        "name": "Realme GT 8 Pro",
+        "slug": "realme-gt-8-pro",
+        "price": 72999.0,
+        "is_active": True,
+        "specs": {"processor_name": "Snapdragon 8 Elite Gen 5", "refresh_rate_hz": 144},
+        "scores": {"overall_score": 93.7, "performance_score": 95.72, "value_score": 92.64},
+    }
+    iqoo = {
+        "id": "31e50652-14e7-4d31-90b4-72a3fa4fc815",
+        "brand_id": "b-iqoo",
+        "name": "iQOO 15",
+        "slug": "iqoo-15",
+        "price": 85999.0,
+        "is_active": True,
+        "specs": {"processor_name": "Snapdragon 8 Elite Gen 5", "refresh_rate_hz": 144},
+        "scores": {"overall_score": 91.24, "performance_score": 94.51, "value_score": 87.43},
+    }
+    recs = [
+        {"device": dict(realme), "match_score": 93.63},
+        {"device": dict(iqoo), "match_score": 91.84},
+    ]
+
+    async def fake_select_one(table, **kwargs):
+        if table == "categories":
+            return {"id": "cat-gaming"}
+        return None
+
+    async def fake_select(table, **kwargs):
+        if table == "device_categories":
+            return SimpleNamespace(
+                rows=[
+                    {"device_id": iqoo["id"], "manual_rank": 1},
+                    {"device_id": realme["id"], "manual_rank": 4},
+                ]
+            )
+        return SimpleNamespace(rows=[])
+
+    # 1. Default auto mode: Realme wins on real score
+    auto_req = AdvisorChatRequest(
+        message="best gaming phone above 50000",
+        ui_filters=AdvisorFilters(budget_min=50000, budget_max=150000, category="gaming", ranking_mode="auto"),
+    )
+    with patch("services.advisor_service.recommend", AsyncMock(return_value={"items": [dict(x) for x in recs]})), \
+         patch("services.advisor_service._get_or_create_session", AsyncMock(return_value=("tok1", "s1", []))), \
+         patch("services.advisor_service._enrich_candidates", AsyncMock()), \
+         patch("services.advisor_service._save_turn_best_effort", AsyncMock()), \
+         patch("services.advisor_service.chat_json", AsyncMock(return_value=None)):
+        auto_res = await advisor_service.chat_advisor(auto_req)
+        assert auto_res.filters.ranking_mode == "auto"
+        assert [p.device.slug for p in auto_res.picks] == ["realme-gt-8-pro", "iqoo-15"]
+
+    # 2. Manual mode: iQOO (#1 manual_rank) surfaces first ahead of Realme (#4 manual_rank)
+    manual_req = AdvisorChatRequest(
+        message="best gaming phone above 50000",
+        ui_filters=AdvisorFilters(budget_min=50000, budget_max=150000, category="gaming", ranking_mode="manual"),
+    )
+    with patch("services.advisor_service.recommend", AsyncMock(return_value={"items": [dict(x) for x in recs]})), \
+         patch("services.advisor_service._get_or_create_session", AsyncMock(return_value=("tok2", "s2", []))), \
+         patch("services.advisor_service._enrich_candidates", AsyncMock()), \
+         patch("services.advisor_service._save_turn_best_effort", AsyncMock()), \
+         patch("services.advisor_service.chat_json", AsyncMock(return_value=None)), \
+         patch("core.db.db.select_one", side_effect=fake_select_one), \
+         patch("core.db.db.select", side_effect=fake_select):
+        manual_res = await advisor_service.chat_advisor(manual_req)
+        assert manual_res.filters.ranking_mode == "manual"
+        assert [p.device.slug for p in manual_res.picks] == ["iqoo-15", "realme-gt-8-pro"]
+        assert "Manual rank #1" in manual_res.picks[0].reason

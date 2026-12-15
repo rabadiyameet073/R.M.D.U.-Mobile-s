@@ -60,6 +60,13 @@ CATEGORY_TO_PRIORITY: Dict[str, Priority] = {
     "battery": "battery",
     "all-rounder": "all-rounder",
 }
+ADVISOR_CATEGORY_TO_SLUG: Dict[str, str] = {
+    "budget": "budget-killer",
+    "gaming": "gaming-guru",
+    "camera": "camera-champ",
+    "battery": "battery-boss",
+    "all-rounder": "goat",
+}
 PRIORITY_TO_CATEGORY: Dict[str, str] = {value: key for key, value in CATEGORY_TO_PRIORITY.items()}
 
 
@@ -273,6 +280,62 @@ def _to_candidate_llm_json(candidate: dict) -> dict:
     }
 
 
+async def _apply_manual_category_ranking(
+    candidates: List[dict],
+    category_key: Optional[str],
+) -> None:
+    """Sort advisor candidates by curated `device_categories.manual_rank` when requested."""
+    slug = ADVISOR_CATEGORY_TO_SLUG.get(category_key or "")
+    if not slug or not candidates:
+        return
+    device_ids = [
+        str(c["device"]["id"])
+        for c in candidates
+        if isinstance(c.get("device"), dict) and c["device"].get("id")
+    ]
+    if not device_ids:
+        return
+    try:
+        cat_row = await db.select_one(
+            "categories",
+            columns="id",
+            filters={"slug": f"eq.{slug}", "is_active": "is.true"},
+        )
+        if not cat_row:
+            return
+        rows = await db.select(
+            "device_categories",
+            columns="device_id,manual_rank",
+            filters={
+                "category_id": f"eq.{cat_row['id']}",
+                "device_id": in_filter(device_ids),
+            },
+            limit=max(20, len(device_ids)),
+        )
+        manual_map = {
+            str(r["device_id"]): int(r["manual_rank"])
+            for r in rows.rows
+            if r.get("device_id") and r.get("manual_rank") is not None
+        }
+        if not manual_map:
+            return
+        for c in candidates:
+            did = str((c.get("device") or {}).get("id") or "")
+            if did in manual_map:
+                c["manual_rank"] = manual_map[did]
+        candidates.sort(
+            key=lambda item: (
+                item.get("manual_rank") is None,
+                item.get("manual_rank") if item.get("manual_rank") is not None else 9999,
+                -(item.get("match_score") or 0.0),
+            )
+        )
+        for idx, item in enumerate(candidates, start=1):
+            item["category_rank"] = idx
+    except DataAccessError as exc:
+        logger.warning("Could not load manual_rank for advisor (%s); keeping score order.", exc)
+
+
 def _build_template_answer(
     filters: AdvisorFilters,
     candidates: List[dict],
@@ -280,11 +343,12 @@ def _build_template_answer(
 ) -> Tuple[str, List[AdvisorPickItem]]:
     """Deterministic fallback built directly from database records."""
     cat_label = (labels or {}).get(filters.category or "all-rounder", "top")
+    mode_suffix = " (manual ranking)" if filters.ranking_mode == "manual" else " (ranked by benchmark scores)"
     if filters.budget_max:
         budget_str = f"₹{int(filters.budget_max):,}"
-        reply = f"Here are the best {cat_label} phones around {budget_str} in our catalog."
+        reply = f"Here are the best {cat_label} phones around {budget_str}{mode_suffix}."
     else:
-        reply = f"Here are the best {cat_label} phones in our catalog."
+        reply = f"Here are the best {cat_label} phones in our catalog{mode_suffix}."
 
     picks: List[AdvisorPickItem] = []
     category = filters.category or "all-rounder"
@@ -299,7 +363,9 @@ def _build_template_answer(
         if category == "gaming":
             proc = specs.get("processor_name") or "Powerful chipset"
             hz = specs.get("refresh_rate_hz")
-            reason = f"{proc}, {hz}Hz smooth display." if hz else f"{proc} for gaming performance."
+            perf = as_float(scores.get("performance_score"))
+            perf_text = f" · Perf {perf:.0f}/100" if perf else ""
+            reason = f"{proc}, {hz}Hz display{perf_text}." if hz else f"{proc} for gaming{perf_text}."
         elif category == "camera":
             mp = specs.get("camera_primary_mp") or 50
             ois = " with OIS stabilization" if specs.get("has_ois") else ""
@@ -309,11 +375,15 @@ def _build_template_answer(
             w = specs.get("charging_watt")
             reason = f"{mah}mAh battery, {w}W fast charging." if w else f"{mah}mAh long lasting battery."
         elif category == "budget":
-            vfm = as_float(scores.get("value_score")) or 8.5
-            reason = f"Value score {vfm:.1f}/10."
+            vfm = as_float(scores.get("value_score")) or 80.0
+            scale = 100 if vfm > 10 else 10
+            reason = f"Value score {vfm:.0f}/{scale}." if scale == 100 else f"Value score {vfm:.1f}/10."
         else:
             ov = as_float(scores.get("overall_score")) or 80.0
             reason = f"Overall score {ov:.0f}/100."
+
+        if filters.ranking_mode == "manual" and c.get("manual_rank"):
+            reason = f"Manual rank #{c['manual_rank']} — {reason}"
 
         cons = c.get("cons") or []
         trade_off = cons[0] if cons else ""
@@ -469,6 +539,7 @@ async def chat_advisor(
 
     # 5. Candidate retrieval via recommendation engine
     priority_key = CATEGORY_TO_PRIORITY.get(merged_filters.category, "all-rounder")
+    is_manual_mode = merged_filters.ranking_mode == "manual"
     rec_req = RecommendationRequest(
         budget_min=merged_filters.budget_min or 0.0,
         budget_max=merged_filters.budget_max or 200000.0,
@@ -477,13 +548,14 @@ async def chat_advisor(
         preferred_brands=merged_filters.preferred_brands,
         require_five_g="has_5g" in merged_filters.must_have_features,
         require_nfc="has_nfc" in merged_filters.must_have_features,
-        limit=10,
+        limit=20 if is_manual_mode else 10,
     )
 
     rec_result = await recommend(rec_req, user_id=user.id if user else None, persist=False)
     raw_recs = rec_result.get("items") or rec_result.get("recommendations") or []
 
     # Apply strict hard filters in code
+    pool_limit = 20 if is_manual_mode else settings.advisor_max_candidates
     approved_candidates: List[dict] = []
     for item in raw_recs:
         dev = item.get("device") or {}
@@ -504,8 +576,12 @@ async def chat_advisor(
                 "price_stale": _is_price_stale(dev),
             }
         )
-        if len(approved_candidates) >= settings.advisor_max_candidates:
+        if len(approved_candidates) >= pool_limit:
             break
+
+    if is_manual_mode and approved_candidates:
+        await _apply_manual_category_ranking(approved_candidates, merged_filters.category)
+        approved_candidates = approved_candidates[: settings.advisor_max_candidates]
 
     # Stretch band (only if approved_candidates is empty and budget_max was set)
     if not approved_candidates and merged_filters.budget_max:

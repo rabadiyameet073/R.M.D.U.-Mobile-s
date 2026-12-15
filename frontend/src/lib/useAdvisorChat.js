@@ -45,6 +45,7 @@ export function useAdvisorChat() {
 
   const [isOpen, setIsOpen] = useState(false);
   const [turns, setTurns] = useState([]);
+  const [rankingMode, setRankingMode] = useState('auto');
   const messages = useMemo(() => [welcome, ...turns], [welcome, turns]);
   const [status, setStatus] = useState('idle'); // 'idle' | 'sending' | 'error'
   const [errorMessage, setErrorMessage] = useState(null);
@@ -110,7 +111,10 @@ export function useAdvisorChat() {
         const payload = {
           session_token: sessionToken || undefined,
           message: trimmed,
-          ui_filters: uiFilters || undefined,
+          ui_filters: {
+            ...(uiFilters || {}),
+            ranking_mode: uiFilters?.ranking_mode || rankingMode,
+          },
         };
 
         const res = await apiPost('/ai/advisor/chat', payload, {
@@ -170,7 +174,63 @@ export function useAdvisorChat() {
         }
       }
     },
-    [sessionToken, status, settings, advisorCopy.offline]
+    [sessionToken, status, rankingMode, settings, advisorCopy.offline]
+  );
+
+  const toggleRankingMode = useCallback(
+    async (nextMode) => {
+      const normalized = nextMode === 'manual' ? 'manual' : 'auto';
+      setRankingMode(normalized);
+      if (status === 'sending') return;
+      const lastUserTurn = [...turns].reverse().find((t) => t.role === 'user');
+      const hasAssistantPicks = turns.some((t) => t.role === 'assistant' && t.picks?.length);
+      if (!lastUserTurn || !hasAssistantPicks) return;
+
+      cancelRequest();
+      setStatus('sending');
+      setErrorMessage(null);
+      const controller = new AbortController();
+      abortControllerRef.current = controller;
+      try {
+        const res = await apiPost(
+          '/ai/advisor/chat',
+          {
+            session_token: sessionToken || undefined,
+            message: lastUserTurn.content,
+            ui_filters: { ranking_mode: normalized },
+          },
+          { signal: controller.signal },
+        );
+        if (res.session_token && res.session_token !== sessionToken) {
+          setSessionToken(res.session_token);
+        }
+        setTurns((prev) => [
+          ...prev,
+          {
+            id: `a-rank-${Date.now()}`,
+            role: 'assistant',
+            content: res.reply || '',
+            picks: res.picks || [],
+            chips: res.chips || [],
+            needs: res.needs || null,
+            degraded: res.degraded || false,
+            no_match: res.no_match || false,
+          },
+        ]);
+        setStatus('idle');
+      } catch (err) {
+        if (err.name === 'AbortError') {
+          setStatus('idle');
+          return;
+        }
+        setStatus('idle');
+      } finally {
+        if (abortControllerRef.current === controller) {
+          abortControllerRef.current = null;
+        }
+      }
+    },
+    [status, turns, sessionToken, cancelRequest],
   );
 
   const openChat = useCallback(() => setIsOpen(true), []);
@@ -193,6 +253,8 @@ export function useAdvisorChat() {
     messages,
     status,
     errorMessage,
+    rankingMode,
+    toggleRankingMode,
     sendMessage,
     cancelRequest,
     resetSession,

@@ -190,6 +190,89 @@ body.has-compare-tray .advisor-launcher-btn {
   background: rgba(255, 255, 255, 0.08);
 }
 
+/* ── Manual vs Benchmark Ranking Sub-bar ─────────────────── */
+.advisor-mode-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding: 0.55rem 1.25rem;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+  background: rgba(12, 12, 14, 0.75);
+}
+
+.advisor-mode-caption {
+  font-size: 0.72rem;
+  letter-spacing: 0.04em;
+  color: var(--text-muted);
+}
+
+.advisor-ranking-toggle {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  min-height: 30px;
+  padding: 0.25rem 0.65rem;
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  background: rgba(255, 255, 255, 0.03);
+  color: rgba(244, 241, 234, 0.8);
+  font-family: var(--ff-classic);
+  font-size: 0.62rem;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  cursor: pointer;
+  user-select: none;
+  transition: border-color 0.2s ease, background-color 0.2s ease, color 0.2s ease;
+}
+
+.advisor-ranking-toggle::after {
+  content: '';
+  position: absolute;
+  inset: -6px;
+}
+
+.advisor-ranking-toggle:hover {
+  border-color: var(--accent, #c9a96e);
+  color: #ffffff;
+}
+
+.advisor-ranking-toggle.is-active {
+  border-color: var(--accent, #c9a96e);
+  background: rgba(201, 169, 110, 0.14);
+  color: var(--cream, #f4f1ea);
+}
+
+.advisor-ranking-checkbox {
+  position: absolute;
+  opacity: 0;
+  width: 1px;
+  height: 1px;
+  pointer-events: none;
+}
+
+.advisor-ranking-toggle:has(.advisor-ranking-checkbox:focus-visible) {
+  outline: 2px solid var(--accent, #c9a96e);
+  outline-offset: 2px;
+}
+
+.advisor-ranking-box {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 14px;
+  height: 14px;
+  border: 1px solid rgba(255, 255, 255, 0.45);
+  background: transparent;
+  color: #080808;
+  flex-shrink: 0;
+}
+
+.advisor-ranking-toggle.is-active .advisor-ranking-box {
+  border-color: var(--accent, #c9a96e);
+  background: var(--accent, #c9a96e);
+}
+
 /* ── Feed & Messages ────────────────────────────────────── */
 .advisor-feed {
   flex: 1;

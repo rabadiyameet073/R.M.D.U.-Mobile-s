@@ -382,8 +382,14 @@ def merge_filters(
     brands = list(existing.preferred_brands) if existing else []
     os_pref = existing.preferred_os if existing else "any"
     features = list(existing.must_have_features) if existing else []
+    ranking_mode = existing.ranking_mode if existing else "auto"
 
     # 1. Apply conversational follow-ups on top of memory
+    if "manual rank" in msg or "manual order" in msg or "editorial rank" in msg:
+        ranking_mode = "manual"
+    elif "auto rank" in msg or "score rank" in msg or "benchmark rank" in msg:
+        ranking_mode = "auto"
+
     if any(phrase in msg for phrase in ("cheaper", "aur sasta", "something cheaper", "kam budget", "less expensive")):
         if b_max is not None and b_max > 0:
             b_max = round(b_max * 0.8)
@@ -425,6 +431,8 @@ def merge_filters(
             os_pref = ui_filters.preferred_os
         if ui_filters.must_have_features:
             features = ui_filters.must_have_features
+        if ui_filters.ranking_mode in ("auto", "manual"):
+            ranking_mode = ui_filters.ranking_mode
 
     return AdvisorFilters(
         budget_min=b_min,
@@ -433,4 +441,5 @@ def merge_filters(
         preferred_brands=brands[:5],
         preferred_os=os_pref,
         must_have_features=features[:6],
+        ranking_mode=ranking_mode,
     )

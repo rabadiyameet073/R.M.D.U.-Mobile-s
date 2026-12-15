@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { X, Send } from 'lucide-react';
+import { Check, Send, X } from 'lucide-react';
 import AdvisorMessage from './AdvisorMessage';
+import RmduLoader from '../common/RmduLoader';
 import '../../styles/advisor.css';
 
 export default function AdvisorPanel({
@@ -8,10 +9,13 @@ export default function AdvisorPanel({
   onClose,
   messages,
   status,
+  rankingMode = 'auto',
+  onToggleRankingMode,
   sendMessage,
   cancelRequest,
   resetSession,
 }) {
+  const isManualRanking = rankingMode === 'manual';
   const [inputText, setInputText] = useState('');
   const messagesEndRef = useRef(null);
   const dialogRef = useRef(null);
@@ -135,10 +139,41 @@ export default function AdvisorPanel({
               title="Close assistant (Esc)"
               aria-label="Close assistant"
             >
-              <X size={16} />
+              <X size={16} color="currentColor" aria-hidden="true" />
             </button>
           </div>
         </header>
+
+        {/* Manual vs Benchmark Score Ranking Toggle */}
+        <div className="advisor-mode-bar">
+          <span className="advisor-mode-caption">
+            {isManualRanking ? 'Curated manual order' : 'Benchmark score order'}
+          </span>
+          <label
+            className={`advisor-ranking-toggle${isManualRanking ? ' is-active' : ''}`}
+            title={
+              isManualRanking
+                ? 'Using curated manual category ranks — untick for score-based ranking'
+                : 'Using real benchmark scores — tick on for manual editorial order'
+            }
+          >
+            <input
+              type="checkbox"
+              className="advisor-ranking-checkbox"
+              checked={isManualRanking}
+              disabled={isSending}
+              onChange={(e) =>
+                onToggleRankingMode?.(e.target.checked ? 'manual' : 'auto')
+              }
+            />
+            <span className="advisor-ranking-box" aria-hidden="true">
+              {isManualRanking ? (
+                <Check size={10} color="currentColor" strokeWidth={2.6} aria-hidden="true" />
+              ) : null}
+            </span>
+            <span>Manual Ranking</span>
+          </label>
+        </div>
 
         {/* Message Feed */}
         <div
@@ -159,11 +194,7 @@ export default function AdvisorPanel({
           {isSending ? (
             <div className="advisor-message-wrapper is-assistant">
               <div className="advisor-bubble advisor-bubble--assistant">
-                <div className="advisor-typing-indicator" aria-label="Assistant is searching catalog">
-                  <span />
-                  <span />
-                  <span />
-                </div>
+                <RmduLoader variant="compact" size="sm" label="Consulting live catalog…" />
               </div>
             </div>
           ) : null}

@@ -38,6 +38,7 @@ export default function DynamicPhoneSection({
   const [activeCategory, setActiveCategory] = useState(initialCategory);
   const [activeTier, setActiveTier] = useState('all');
   const [activeBrand, setActiveBrand] = useState('all');
+  const [rankingMode, setRankingMode] = useState('auto');
   const [page, setPage] = useState(1);
 
   useEffect(() => {
@@ -59,14 +60,15 @@ export default function DynamicPhoneSection({
   });
   const brands = Array.isArray(apiBrands) ? apiBrands : [];
 
-  /* Default view honors admin manual ranking via `/site/categories/{slug}`.
-   * Selecting a brand or price tier queries `/devices` server-side for that category. */
+  /* Default view ranks by real benchmark scores (`ranking=auto`); ticking
+   * Manual Ranking ON switches live to editorial `ranking=manual`. Selecting a
+   * company or price tier filters via `/devices` ordered by score or featured. */
   const rankedMode =
     activeCategory !== 'all' && activeTier === 'all' && activeBrand === 'all';
 
   const ranked = useApi(
     rankedMode ? `/site/categories/${encodeURIComponent(activeCategory)}` : null,
-    { params: { page, page_size: PAGE_SIZE } },
+    { params: { ranking: rankingMode, page, page_size: PAGE_SIZE } },
   );
   const filtered = useApi(rankedMode ? null : '/devices', {
     params: {
@@ -74,7 +76,7 @@ export default function DynamicPhoneSection({
       brand: activeBrand !== 'all' ? activeBrand : undefined,
       min_price: tier?.min,
       max_price: tier?.max,
-      sort: 'featured',
+      sort: rankingMode === 'manual' ? 'featured' : 'score_desc',
       page,
       page_size: PAGE_SIZE,
     },
@@ -86,18 +88,24 @@ export default function DynamicPhoneSection({
     if (rankedMode) {
       return (data.devices || [])
         .filter((row) => row.device)
-        .map((row) => ({ ...row.device, rank: row.rank ?? row.manual_rank ?? null }));
+        .map((row) => ({
+          ...row.device,
+          rank:
+            row.rank ??
+            (rankingMode === 'auto' ? row.auto_rank : row.manual_rank) ??
+            null,
+        }));
     }
     return data.items || [];
-  }, [data, rankedMode]);
+  }, [data, rankedMode, rankingMode]);
 
   const gridRef = useRef(null);
   const meta = data?.meta || null;
   const resolvedName = categoryName || data?.name || (lockedCategory ? initialCategory : 'Curated Collection');
   const hasFilters = activeTier !== 'all' || activeBrand !== 'all';
   const gridSignature = useMemo(
-    () => (devices.length ? `${page}:${devices.map((d) => d.id || d.slug).join('|')}` : ''),
-    [devices, page],
+    () => (devices.length ? `${rankingMode}:${page}:${devices.map((d) => d.id || d.slug).join('|')}` : ''),
+    [devices, page, rankingMode],
   );
 
   useLuxuryGridMotion(gridRef, gridSignature);
@@ -109,6 +117,11 @@ export default function DynamicPhoneSection({
 
   const handleBrandChange = (brandId) => {
     setActiveBrand(brandId);
+    setPage(1);
+  };
+
+  const handleRankingModeChange = (nextMode) => {
+    setRankingMode(nextMode === 'manual' ? 'manual' : 'auto');
     setPage(1);
   };
 
@@ -141,6 +154,9 @@ export default function DynamicPhoneSection({
             tierOptions={tierOptions}
             tierValue={activeTier}
             onTierChange={handleTierChange}
+            showRankingToggle={lockedCategory}
+            rankingMode={rankingMode}
+            onRankingModeChange={handleRankingModeChange}
             idPrefix="collection"
           />
         </div>

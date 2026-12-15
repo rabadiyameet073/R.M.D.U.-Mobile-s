@@ -12,6 +12,8 @@ export default function AdvisorLauncher() {
     closeChat,
     messages,
     status,
+    rankingMode,
+    toggleRankingMode,
     sendMessage,
     cancelRequest,
     resetSession,
@@ -48,6 +50,8 @@ export default function AdvisorLauncher() {
         onClose={handleClose}
         messages={messages}
         status={status}
+        rankingMode={rankingMode}
+        onToggleRankingMode={toggleRankingMode}
         sendMessage={sendMessage}
         cancelRequest={cancelRequest}
         resetSession={resetSession}

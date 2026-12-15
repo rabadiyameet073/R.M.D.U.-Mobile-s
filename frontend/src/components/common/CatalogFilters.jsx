@@ -246,7 +246,7 @@ export function BrandFilterDropdown({
   );
 }
 
-/** Combined Company (Brand + logo) & Price filter controls. */
+/** Combined Company (Brand + logo), Price, and optional Manual Ranking tick controls. */
 export default function CatalogFilters({
   brands = [],
   brandsLoading = false,
@@ -255,13 +255,46 @@ export default function CatalogFilters({
   tierOptions = [],
   tierValue = 'all',
   onTierChange,
+  showRankingToggle = false,
+  rankingMode = 'auto',
+  onRankingModeChange,
   idPrefix = 'catalog',
 }) {
   const priceId = `${idPrefix}-price-filter`;
   const brandId = `${idPrefix}-brand-filter`;
+  const rankId = `${idPrefix}-manual-ranking`;
+  const isManual = rankingMode === 'manual';
 
   return (
     <div className="collection-bar-filter">
+      {showRankingToggle ? (
+        <label
+          htmlFor={rankId}
+          className={`collection-ranking-toggle${isManual ? ' is-active' : ''}`}
+          title={
+            isManual
+              ? 'Showing curated Manual Ranking — untick for Benchmark Score order'
+              : 'Showing Benchmark Score order — tick on for curated Manual Ranking'
+          }
+        >
+          <input
+            id={rankId}
+            type="checkbox"
+            className="collection-ranking-checkbox"
+            checked={isManual}
+            onChange={(event) =>
+              onRankingModeChange?.(event.target.checked ? 'manual' : 'auto')
+            }
+          />
+          <span className="collection-ranking-box" aria-hidden="true">
+            {isManual ? (
+              <Check size={11} color="currentColor" strokeWidth={2.5} aria-hidden="true" />
+            ) : null}
+          </span>
+          <span className="collection-ranking-label">Manual Ranking</span>
+        </label>
+      ) : null}
+
       <BrandFilterDropdown
         id={brandId}
         brands={brands}
