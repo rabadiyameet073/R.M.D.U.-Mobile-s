@@ -13,7 +13,6 @@
 
 import React from 'react';
 import { categoryHref } from '../../lib/api';
-import RmduLoader from '../common/RmduLoader';
 
 /**
  * Shared essential links for the slide-out navigation drawer.
@@ -33,21 +32,19 @@ export function buildSidebarLinks(categories = [], { includeHome = false } = {})
   ];
 }
 
-export function Preloader({ containerRef, curtainRef, logoRef, barRef, orbitRef, logoImg }) {
+export function Preloader({ containerRef, curtainRef, logoRef, barRef, logoImg }) {
   return (
     <div className="preloader" id="preloader" ref={containerRef}>
       <div className="preloader-curtain" ref={curtainRef} aria-hidden="true" />
-      <RmduLoader variant="crest" size="lg" orbitRef={orbitRef}>
-        <img
-          src={logoImg}
-          alt="RMDU"
-          width="500"
-          height="500"
-          className="preloader-logo-img"
-          id="preloader-logo"
-          ref={logoRef}
-        />
-      </RmduLoader>
+      <img
+        src={logoImg}
+        alt="RMDU"
+        width="500"
+        height="500"
+        className="preloader-logo-img"
+        id="preloader-logo"
+        ref={logoRef}
+      />
       <div className="preloader-bar" id="preloader-bar" ref={barRef}></div>
     </div>
   );

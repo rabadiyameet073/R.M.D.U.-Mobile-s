@@ -178,26 +178,9 @@ video {
   position: absolute;
   inset: 0;
   z-index: 0;
-  background: radial-gradient(circle at 50% 45%, #161411 0%, var(--bg-primary) 72%);
+  background: radial-gradient(circle at 50% 45%, #14120f 0%, var(--bg-primary) 72%);
   pointer-events: none;
   will-change: opacity;
-}
-
-.rmdu-preloader-crest {
-  position: relative;
-  z-index: 1;
-  display: grid;
-  place-items: center;
-  width: clamp(190px, 28vw, 272px);
-  height: clamp(190px, 28vw, 272px);
-}
-
-.rmdu-preloader-orbit {
-  position: absolute;
-  inset: 0;
-  pointer-events: none;
-  color: var(--cream);
-  will-change: transform, opacity;
 }
 
 .preloader-logo-img {
@@ -205,7 +188,7 @@ video {
   z-index: 1;
   width: auto;
   height: auto;
-  max-width: clamp(108px, 17vw, 176px);
+  max-width: clamp(120px, 20vw, 200px);
   object-fit: contain;
   filter: brightness(1.08);
   will-change: transform, opacity;

@@ -177,7 +177,7 @@ function App() {
   return (
     <CompareProvider>
       <ErrorBoundary resetKey={routeKey}>
-        <div key={routeKey} className="route-stage-enter">
+        <div key={routeKey} className={route.kind === 'home' ? undefined : 'route-stage-enter'}>
           {renderPublicView()}
         </div>
       </ErrorBoundary>

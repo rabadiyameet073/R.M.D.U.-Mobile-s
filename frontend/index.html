@@ -69,51 +69,17 @@
     <div id="root">
       <div
         class="preloader"
-        style="position:fixed;inset:0;z-index:10000;background:#000;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1.65rem"
+        style="position:fixed;inset:0;z-index:10000;background:radial-gradient(circle at 50% 45%,#14120f 0%,#000 72%);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1.65rem"
         aria-label="Loading RMDU Mobiles"
       >
-        <div
-          style="position:relative;display:grid;place-items:center;width:clamp(190px,28vw,272px);height:clamp(190px,28vw,272px)"
-        >
-          <svg
-            viewBox="0 0 120 120"
-            fill="none"
-            aria-hidden="true"
-            style="position:absolute;inset:0;width:100%;height:100%;pointer-events:none;color:#f4f1ea"
-          >
-            <circle cx="60" cy="60" r="50" stroke="currentColor" stroke-width="0.75" opacity="0.16" />
-          </svg>
-          <svg
-            viewBox="0 0 120 120"
-            fill="none"
-            aria-hidden="true"
-            style="position:absolute;inset:0;width:100%;height:100%;pointer-events:none;animation:rmdu-boot-orbit 2.8s cubic-bezier(.55,.15,.25,.85) infinite"
-          >
-            <path d="M 60 6 A 54 54 0 0 1 114 60" stroke="#c9a96e" stroke-width="1.6" />
-            <path d="M 60 114 A 54 54 0 0 1 6 60" stroke="#c9a96e" stroke-width="1.6" />
-          </svg>
-          <svg
-            viewBox="0 0 120 120"
-            fill="none"
-            aria-hidden="true"
-            style="position:absolute;inset:0;width:100%;height:100%;pointer-events:none;color:#f4f1ea;animation:rmdu-boot-orbit 5.4s linear infinite reverse"
-          >
-            <path d="M 28.9 28.9 A 44 44 0 0 1 85.4 24.1" stroke="currentColor" stroke-width="1.15" opacity="0.58" />
-            <path d="M 91.1 91.1 A 44 44 0 0 1 34.6 95.9" stroke="currentColor" stroke-width="1.15" opacity="0.58" />
-          </svg>
-          <style>
-            @keyframes rmdu-boot-orbit { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
-            @media (prefers-reduced-motion: reduce) { svg { animation: none !important; } }
-          </style>
-          <img
-            src="/media/logo.png"
-            alt="RMDU Mobiles"
-            width="500"
-            height="500"
-            style="position:relative;z-index:1;max-width:clamp(108px,17vw,176px);width:auto;height:auto;object-fit:contain"
-          />
-        </div>
-        <div style="width:136px;height:1px;background:rgba(201,169,110,0.28)"></div>
+        <img
+          src="/media/logo.png"
+          alt="RMDU Mobiles"
+          width="500"
+          height="500"
+          style="max-width:clamp(120px,20vw,200px);width:auto;height:auto;object-fit:contain;filter:brightness(1.08)"
+        />
+        <div style="width:136px;height:1px;background:rgba(201,169,110,0.22)"></div>
       </div>
     </div>
     <script type="module" src="/src/main.jsx"></script>

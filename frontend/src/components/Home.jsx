@@ -39,7 +39,6 @@ export default function Home() {
   const preloaderCurtainRef = useRef(null);
   const preloaderLogoRef = useRef(null);
   const preloaderBarRef = useRef(null);
-  const preloaderOrbitRef = useRef(null);
   const headerRef = useRef(null);
   const navLogoImgRef = useRef(null);
   const cursorDotRef = useRef(null);
@@ -136,7 +135,6 @@ export default function Home() {
     const preloaderCurtain = preloaderCurtainRef.current;
     const preloaderLogo = preloaderLogoRef.current;
     const preloaderBar = preloaderBarRef.current;
-    const preloaderOrbit = preloaderOrbitRef.current;
     const header = headerRef.current;
     const navLogoImg = navLogoImgRef.current;
 
@@ -194,10 +192,14 @@ export default function Home() {
         ];
         gsap.set(header, { opacity: 0 });
         gsap.set(heroRevealTargets, { opacity: 0 });
-        gsap.set(preloaderLogo, { scale: 0.88, y: 10, opacity: 0, force3D: true });
-        if (preloaderOrbit) {
-          gsap.set(preloaderOrbit, { scale: 0.84, opacity: 0, force3D: true });
-        }
+        /* Keep an already-painted SSR boot logo visible so React mount never flickers it out. */
+        const logoAlreadyPainted = Boolean(preloaderLogo.complete && preloaderLogo.naturalWidth > 0);
+        gsap.set(preloaderLogo, {
+          scale: logoAlreadyPainted ? 1 : 0.92,
+          y: 0,
+          opacity: logoAlreadyPainted ? 1 : 0,
+          force3D: true,
+        });
         gsap.set(preloaderBar, {
           scaleX: 0,
           opacity: 0,
@@ -215,34 +217,20 @@ export default function Home() {
               scale: 1,
               y: 0,
               opacity: 1,
-              duration: 0.70,
+              duration: logoAlreadyPainted ? 0.35 : 0.65,
               ease: 'power3.out',
               force3D: true,
-            });
-          if (preloaderOrbit) {
-            activeIntroTL.to(
-              preloaderOrbit,
-              {
-                scale: 1,
-                opacity: 1,
-                duration: 0.78,
-                ease: 'power3.out',
-                force3D: true,
-              },
-              '<',
-            );
-          }
-          activeIntroTL
+            })
             .to(
               preloaderBar,
               {
                 scaleX: 1,
                 opacity: 0.9,
-                duration: 0.60,
+                duration: 0.58,
                 ease: 'power2.out',
                 force3D: true,
               },
-              '-=0.45',
+              logoAlreadyPainted ? '<' : '-=0.40',
             )
             .to({}, { duration: 0.38 });
 
@@ -271,21 +259,7 @@ export default function Home() {
                 duration: 0.28,
                 ease: 'power2.inOut',
                 force3D: true,
-              });
-            if (preloaderOrbit) {
-              activeFlyTL.to(
-                preloaderOrbit,
-                {
-                  opacity: 0,
-                  scale: 1.14,
-                  duration: 0.34,
-                  ease: 'power2.inOut',
-                  force3D: true,
-                },
-                '<',
-              );
-            }
-            activeFlyTL
+              })
               .to(
                 preloaderLogo,
                 {
@@ -837,7 +811,6 @@ export default function Home() {
         curtainRef={preloaderCurtainRef}
         logoRef={preloaderLogoRef}
         barRef={preloaderBarRef}
-        orbitRef={preloaderOrbitRef}
         logoImg={logoImg}
       />
 
