@@ -1873,44 +1873,48 @@ body[data-page='home'] .rrmc-carousel-nav-item button {
   border-top: none;
 }
 
-/* Upper-Footer Showcase Band — Rolls-Royce `#151515` Explore Further parity */
+/* Upper-Footer Editorial Band — compact, text-only bespoke architectural pillars */
 .footer-showcase-band {
   width: 100%;
   background: #151515;
   border-top: 1px solid rgba(255, 255, 255, 0.08);
+  border-bottom: 1px solid rgba(201, 169, 110, 0.14);
 }
 
 .footer-showcase-inner {
   width: 100%;
   max-width: calc(var(--page-max) + (var(--page-gutter) * 2));
   margin: 0 auto;
-  padding: clamp(3.4rem, 7vh, 5.25rem) var(--page-gutter) clamp(3.2rem, 6.5vh, 4.75rem);
+  padding: clamp(2rem, 4.1vh, 2.95rem) var(--page-gutter) clamp(2.1rem, 4.3vh, 3.1rem);
 }
 
 .footer-showcase-header {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
   text-align: center;
-  max-width: 720px;
-  margin: 0 auto clamp(2.2rem, 4.5vh, 3.35rem);
+  max-width: 680px;
+  margin: 0 auto clamp(1.35rem, 2.6vh, 1.95rem);
 }
 
 .footer-showcase-title {
   font-family: var(--ff-heading);
-  font-size: clamp(1.125rem, 1.35vw, 1.3125rem);
+  font-size: clamp(0.95rem, 1.15vw, 1.125rem);
   font-weight: 400;
-  letter-spacing: 0.16em;
-  line-height: 1.5;
+  letter-spacing: 0.22em;
+  line-height: 1.45;
   text-transform: uppercase;
   color: #ffffff;
-  margin: 0 0 0.5rem;
+  margin: 0 0 0.28rem;
 }
 
 .footer-showcase-subtitle {
-  font-size: 0.875rem;
+  font-size: 0.75rem;
   font-weight: 300;
-  letter-spacing: 0.06em;
-  line-height: 1.8;
+  letter-spacing: 0.14em;
+  line-height: 1.5;
   text-transform: uppercase;
-  color: rgba(244, 241, 234, 0.72);
+  color: rgba(201, 169, 110, 0.78);
   margin: 0;
 }
 
@@ -1940,7 +1944,7 @@ body[data-page='home'] .rrmc-carousel-nav-item button {
 .footer-features {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 1rem;
+  gap: clamp(1.25rem, 2.4vw, 2.4rem);
   width: 100%;
   padding: 0;
 }
@@ -1954,40 +1958,27 @@ body[data-page='home'] .rrmc-carousel-nav-item button {
   margin: 0;
 }
 
-.footer-feature-media {
-  position: relative;
-  width: 100%;
-  aspect-ratio: 16 / 10;
-  overflow: hidden;
-  background: #0d0d0f;
-}
-
-.footer-feature-media::after {
-  content: '';
-  position: absolute;
-  inset: 0;
-  background: linear-gradient(to top, rgba(21, 21, 21, 0.48) 0%, transparent 48%);
-  pointer-events: none;
-}
-
-.footer-feature-media img {
-  display: block;
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-  opacity: 0.9;
-  transition: transform 0.65s var(--ease-luxury), opacity 0.45s ease;
-  will-change: transform, opacity;
-}
-
 .footer-feature-body {
   flex: 1;
-  padding: 1.5rem 1.5rem clamp(2.1rem, 4vh, 2.9rem);
-  border-left: 1px solid #7c7c7c;
+  padding: 0.15rem 0.75rem 0.25rem 1.25rem;
+  border-left: 1px solid rgba(255, 255, 255, 0.22);
   transition: border-color 0.4s var(--ease-luxury);
 }
 
+.footer-feature-index {
+  display: block;
+  font-family: var(--ff-heading);
+  font-size: 0.625rem;
+  font-weight: 500;
+  letter-spacing: 0.26em;
+  line-height: 1;
+  color: rgba(201, 169, 110, 0.72);
+  margin: 0 0 0.48rem;
+  transition: color 0.35s var(--ease-luxury);
+}
+
 .footer-feature-link {
+  display: block;
   color: inherit;
   text-decoration: none;
 }
@@ -2005,43 +1996,65 @@ body[data-page='home'] .rrmc-carousel-nav-item button {
 
 .footer-feature-card:has(.footer-feature-link:focus-visible) {
   outline: 2px solid var(--accent);
-  outline-offset: 4px;
+  outline-offset: 6px;
 }
 
 .footer-feature-card h3 {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.65rem;
   font-family: var(--ff-heading);
-  font-size: 1rem;
+  font-size: 0.875rem;
   font-weight: 400;
-  letter-spacing: 0.145em;
-  line-height: 1.6;
+  letter-spacing: 0.16em;
+  line-height: 1.45;
   text-transform: uppercase;
   color: #ffffff;
-  margin: 0 0 0.7rem;
-  transition: opacity 0.4s ease;
+  margin: 0 0 0.45rem;
+  transition: color 0.35s ease;
+}
+
+.footer-feature-arrow {
+  font-size: 0.85rem;
+  letter-spacing: 0;
+  color: rgba(201, 169, 110, 0.68);
+  opacity: 0.75;
+  transform: translate3d(0, 0, 0);
+  transition: transform 0.38s var(--ease-luxury), color 0.35s var(--ease-luxury), opacity 0.35s ease;
+  flex-shrink: 0;
 }
 
 .footer-feature-card p {
-  font-size: 0.875rem;
+  font-size: 0.8125rem;
   font-weight: 300;
-  letter-spacing: 0.03em;
-  color: rgba(244, 241, 234, 0.78);
-  line-height: 1.58;
+  letter-spacing: 0.025em;
+  color: rgba(244, 241, 234, 0.7);
+  line-height: 1.55;
   margin: 0;
-  transition: opacity 0.4s ease;
-}
-
-.footer-feature-card:hover .footer-feature-media img {
-  transform: scale(1.045);
-  opacity: 0.74;
+  transition: color 0.35s ease;
 }
 
 .footer-feature-card:hover .footer-feature-body {
   border-left-color: var(--accent);
 }
 
-.footer-feature-card:hover h3,
+.footer-feature-card:hover .footer-feature-index {
+  color: var(--accent);
+}
+
+.footer-feature-card:hover .footer-feature-arrow {
+  color: var(--accent);
+  opacity: 1;
+  transform: translate3d(4px, 0, 0);
+}
+
+.footer-feature-card:hover h3 {
+  color: var(--cream);
+}
+
 .footer-feature-card:hover p {
-  opacity: 0.78;
+  color: rgba(244, 241, 234, 0.9);
 }
 
 /* Centered crest at top of revealed footer */
@@ -2637,12 +2650,8 @@ body[data-page='home'] .rrmc-carousel-nav-item button {
 
   .footer-features {
     grid-template-columns: 1fr;
-    gap: 2.25rem;
+    gap: 1.5rem;
     padding: 0;
-  }
-
-  .footer-feature-media {
-    aspect-ratio: 16 / 9;
   }
 
   .footer-feature-card {
@@ -2650,7 +2659,7 @@ body[data-page='home'] .rrmc-carousel-nav-item button {
   }
 
   .footer-feature-body {
-    padding: 1.25rem 1rem 1.75rem 1.15rem;
+    padding: 0.15rem 0.5rem 0.2rem 1.05rem;
   }
 
   .footer-link-rows {
@@ -2724,11 +2733,11 @@ body[data-page='home'] .rrmc-carousel-nav-item button {
   }
 
   .footer-showcase-inner {
-    padding: 2.6rem var(--space-sm) 2.5rem;
+    padding: 1.75rem var(--space-sm) 1.85rem;
   }
 
   .footer-feature-body {
-    padding: 1.1rem 0.85rem 1.5rem 1rem;
+    padding: 0.1rem 0.35rem 0.15rem 0.95rem;
   }
 
   .footer-logo-section {

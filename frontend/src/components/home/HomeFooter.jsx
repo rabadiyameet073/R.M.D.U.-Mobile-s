@@ -34,11 +34,6 @@ const SOCIAL_ICONS = {
 
 const asList = (value) => (Array.isArray(value) ? value : []);
 
-const SHOWCASE_MEDIA_FALLBACKS = [
-  '/media/posters/goat.webp',
-  '/media/posters/camera.webp',
-  '/media/posters/bgv3.webp',
-];
 const SHOWCASE_HREF_FALLBACKS = ['/search?sort=score_desc', '/#categories', '/#trust'];
 
 export function FooterEditorialBand({ features, title, subtitle }) {
@@ -56,22 +51,25 @@ export function FooterEditorialBand({ features, title, subtitle }) {
 
         <div className="footer-features">
           {items.map((card, index) => {
-            const mediaSrc = card.image || SHOWCASE_MEDIA_FALLBACKS[index % SHOWCASE_MEDIA_FALLBACKS.length];
             const cardHref = card.href || SHOWCASE_HREF_FALLBACKS[index % SHOWCASE_HREF_FALLBACKS.length];
+            const indexLabel = String(index + 1).padStart(2, '0');
             return (
               <article className="footer-feature-card" key={card.title || index}>
-                {mediaSrc ? (
-                  <div className="footer-feature-media" aria-hidden="true">
-                    <img src={mediaSrc} alt="" loading="lazy" decoding="async" />
-                  </div>
-                ) : null}
                 <div className="footer-feature-body">
+                  <span className="footer-feature-index" aria-hidden="true">
+                    {indexLabel}
+                  </span>
                   {cardHref ? (
                     <a className="footer-feature-link" href={cardHref} aria-label={card.title}>
-                      <h3>{card.title}</h3>
+                      <h3>
+                        <span>{card.title}</span>
+                        <span className="footer-feature-arrow" aria-hidden="true">→</span>
+                      </h3>
                     </a>
                   ) : (
-                    <h3>{card.title}</h3>
+                    <h3>
+                      <span>{card.title}</span>
+                    </h3>
                   )}
                   <p>{card.body}</p>
                 </div>

@@ -540,7 +540,7 @@ function SectionFormEditor({ sectionKey, doc, onChange }) {
             variant="ghost"
             size="sm"
             onClick={() =>
-              onChange({ ...doc, features: [...features, { title: '', body: '', image: '', href: '' }] })
+              onChange({ ...doc, features: [...features, { title: '', body: '', href: '' }] })
             }
           >
             Add pillar
@@ -571,19 +571,7 @@ function SectionFormEditor({ sectionKey, doc, onChange }) {
                 }
               />
             </Field>
-            <Field label="Image URL">
-              <TextInput
-                value={item.image || ''}
-                onChange={(v) =>
-                  onChange({
-                    ...doc,
-                    features: features.map((f, i) => (i === idx ? { ...f, image: v } : f)),
-                  })
-                }
-                placeholder="/media/posters/goat.webp"
-              />
-            </Field>
-            <Field label="Link Href">
+            <Field label="Link Href" span={2}>
               <TextInput
                 value={item.href || ''}
                 onChange={(v) =>

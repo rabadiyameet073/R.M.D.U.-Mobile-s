@@ -116,21 +116,18 @@ DEFAULT_SETTINGS: Dict[str, Any] = {
                 "title": "Data-Backed Buying Advice",
                 "body": "Every recommendation is based on practical testing, performance benchmarks, "
                 "and transparent evaluation criteria.",
-                "image": "/media/posters/goat.webp",
                 "href": "/search?sort=score_desc",
             },
             {
                 "title": "Category-Specific Expertise",
                 "body": "From value devices to flagship performers, we map each model to real user "
                 "needs and budgets.",
-                "image": "/media/posters/camera.webp",
                 "href": "/#categories",
             },
             {
                 "title": "Independent & Transparent",
                 "body": "No paid rankings, no hidden influence. Just clear, unbiased guidance to help "
                 "you buy with confidence.",
-                "image": "/media/posters/bgv3.webp",
                 "href": "/#trust",
             },
         ],

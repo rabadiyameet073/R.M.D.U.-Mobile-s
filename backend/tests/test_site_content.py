@@ -106,7 +106,7 @@ def test_default_footer_links_are_curated_non_category_sections():
                     assert len(parts) >= 2
 
 
-def test_default_footer_showcase_has_editorial_media_and_destinations():
+def test_default_footer_showcase_has_editorial_pillars_and_destinations():
     footer = DEFAULT_SETTINGS["footer"]
     assert footer["showcase_title"].strip()
     assert footer["showcase_subtitle"].strip()
@@ -115,5 +115,5 @@ def test_default_footer_showcase_has_editorial_media_and_destinations():
     for pillar in pillars:
         assert pillar["title"].strip()
         assert pillar["body"].strip()
-        assert pillar["image"].startswith("/media/")
+        assert "image" not in pillar
         assert pillar["href"].startswith("/")
