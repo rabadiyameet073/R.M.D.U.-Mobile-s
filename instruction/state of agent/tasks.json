@@ -691,7 +691,7 @@
         "Architected persistent local SQLite engine (backend/core/sqlite_db.py) operating at backend/data/rmdu_local.db with WAL mode and foreign keys enabled",
         "Configured automatic schema initialization and seeding with 8 brands, 5 categories, 7 flagship devices (specs, scores, pros/cons, ranks), site settings, rules, and views",
         "Integrated transparent fallback gateway in backend/core/db.py: intercepts upstream 502/503 ConnectError and routes reads, writes, and RPCs to local SQLite with cooldown caching",
-        "Unlocked Admin Console write surface with per-operator HMAC token authentication (meet:meet2026, admin:rmdu2026) and break-glass shared key in .env",
+        "Unlocked Admin Console write surface with per-operator HMAC token authentication (meet:<secret>, admin:<secret>) and break-glass shared key in .env",
         "Verified all 8 Admin Console views (Stats, Products, Categories, Site Content, Brands, Reviews, Rules, Audit Log) return HTTP 200 OK",
         "Verified real-time sync between Admin mutations (device creation, spec editing, price updates, hero copy updates, soft-deletions) and live public storefront feeds",
         "Ensured 100% verification gate compliance: 106 backend tests passing, ruff linting clean, and frontend production build built in under 4 seconds"
