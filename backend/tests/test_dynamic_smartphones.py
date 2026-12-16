@@ -1,14 +1,34 @@
-"""Tests for dynamic smartphone catalogue ingestion and admin CRUD."""
+"""The V1 flow, end to end through the API: admin writes → public reads.
+
+Every test runs against its own empty, temporary SQLite database (the gateway's
+offline store), and creates the rows it asserts on through the admin API. The
+suite therefore no longer depends on whatever a developer's local database
+happens to contain, and it runs the same way in CI.
+"""
 
 from __future__ import annotations
 
 import pytest
 from starlette.testclient import TestClient
 
-from main import app
 from core import admin_auth
 from core.config import settings
 from core.db import db
+from core.sqlite_db import sqlite_storage
+from main import app
+
+API = settings.api_prefix
+
+
+@pytest.fixture(autouse=True)
+def isolated_store(tmp_path, monkeypatch):
+    """Route every query to a fresh SQLite file for the duration of one test."""
+    monkeypatch.setattr(sqlite_storage, "db_path", tmp_path / "rmdu_test.db")
+    monkeypatch.setattr(sqlite_storage, "_initialized", False)
+    # Treat the data plane as offline for the whole test, so nothing is sent to
+    # the network (the suite's SUPABASE_URL is a placeholder anyway).
+    monkeypatch.setattr(db, "_offline_until", float("inf"))
+    yield
 
 
 @pytest.fixture
@@ -25,39 +45,80 @@ def admin_headers(monkeypatch):
     return {"X-Admin-Token": token_obj["token"]}
 
 
-@pytest.mark.asyncio
-async def test_catalogue_contains_seeded_smartphones():
-    """Verify that database gateway reads the ingested recommendations."""
-    devices = await db.select("devices", filters={"is_active": "is.true"}, limit=100, count=True)
-    assert devices.total >= 60, f"Expected at least 60 active devices, got {devices.total}"
-
-    categories = await db.select("categories", filters={"is_active": "is.true"})
-    assert len(categories.rows) >= 5
-
-    rankings = await db.select("device_categories", limit=200, count=True)
-    assert rankings.total >= 100, f"Expected at least 100 category rankings, got {rankings.total}"
+def _category(client, headers, name, slug, order):
+    res = client.post(
+        f"{API}/admin/categories",
+        json={"name": name, "slug": slug, "icon": "gamepad", "color_hex": "#8B5CF6", "display_order": order},
+        headers=headers,
+    )
+    assert res.status_code == 201, res.text
+    return res.json()
 
 
-def test_public_devices_endpoint_returns_dynamic_catalogue(client):
-    """Verify GET /api/v1/devices returns the rich list of smartphones."""
-    response = client.get(f"{settings.api_prefix}/devices?page_size=20")
+def _phone(client, headers, name, price, *, categories=(), score=80.0):
+    payload = {
+        "name": name,
+        "brand_name": "TestBrand",
+        "price": price,
+        "currency": "INR",
+        "is_active": True,
+        "specs": {"processor_name": "Test SoC", "battery_mah": 5000, "five_g": True},
+        "scores": {
+            "performance_score": score,
+            "camera_score": score,
+            "battery_score": score,
+            "display_score": score,
+            "value_score": score,
+            "build_score": score,
+            "software_score": score,
+        },
+        "categories": [{"category_slug": slug, "rank": rank} for slug, rank in categories],
+    }
+    res = client.post(f"{API}/admin/devices", json=payload, headers=headers)
+    assert res.status_code == 201, res.text
+    return res.json()
+
+
+def test_admin_created_phones_are_listed_publicly(client, admin_headers):
+    """Phones saved in the console are what `GET /devices` returns, nothing else."""
+    assert client.get(f"{API}/devices").json()["meta"]["total"] == 0
+
+    for index in range(3):
+        _phone(client, admin_headers, f"V1 Phone {index}", 15000 + index * 1000)
+
+    response = client.get(f"{API}/devices?page_size=20")
     assert response.status_code == 200
     data = response.json()
-    assert "items" in data
-    assert "meta" in data
-    assert data["meta"]["total"] >= 60
-    assert len(data["items"]) == 20
-
+    assert data["meta"]["total"] == 3
     first = data["items"][0]
-    assert "name" in first
-    assert "price" in first
-    assert "overall_score" in first
-    assert "key_specs" in first
-    assert "brand" in first
+    for field in ("name", "price", "overall_score", "key_specs", "brand"):
+        assert field in first
+    assert first["brand"]["name"] == "TestBrand"
+
+
+def test_category_tab_and_page_use_admin_assignment_and_rank(client, admin_headers):
+    """A phone assigned in the console appears under that category, in admin order."""
+    _category(client, admin_headers, "Gaming Guru", "gaming-guru", 1)
+    low = _phone(client, admin_headers, "Ranked Second", 20000, categories=[("gaming-guru", 1)], score=95)
+    top = _phone(client, admin_headers, "Ranked First", 25000, categories=[("gaming-guru", 1)], score=60)
+    _phone(client, admin_headers, "Not In Category", 22000)
+
+    # The catalogue filter used by the category tabs.
+    filtered = client.get(f"{API}/devices?category=gaming-guru&page_size=20").json()
+    assert {item["name"] for item in filtered["items"]} == {"Ranked First", "Ranked Second"}
+
+    # The ranked page: the later placement at rank 1 pushed the other to rank 2,
+    # regardless of score.
+    page = client.get(f"{API}/site/categories/gaming-guru").json()
+    order = [row["device"]["id"] for row in page["devices"]]
+    assert order == [top["id"], low["id"]]
+
+    categories = client.get(f"{API}/categories").json()
+    assert [row["slug"] for row in categories] == ["gaming-guru"]
 
 
 def test_admin_dynamic_phone_lifecycle(client, admin_headers):
-    """Verify end-to-end admin lifecycle: Add phone -> Query frontend -> Deactivate -> Permanent delete."""
+    """Add phone -> visible publicly -> deactivate -> hidden -> permanent delete."""
     device_payload = {
         "name": "RMDU Apex Test Edition 5G",
         "brand_name": "OnePlus",
@@ -66,15 +127,7 @@ def test_admin_dynamic_phone_lifecycle(client, admin_headers):
         "model_number": "RMDU-APEX-01",
         "is_active": True,
         "is_featured": False,
-        "extra": {
-            "budget_tier": "20k-30k",
-            "budget_tiers": ["₹20,001–₹30,000"],
-            "retail_notes": "Special test edition unit",
-            "retail_search": {
-                "amazon": "https://amazon.in/s?k=oneplus",
-                "flipkart": "https://flipkart.com/search?q=oneplus",
-            },
-        },
+        "extra": {"retail_notes": "Special test edition unit"},
         "specs": {
             "processor_name": "Snapdragon 8s Gen 3",
             "battery_mah": 5500,
@@ -104,49 +157,24 @@ def test_admin_dynamic_phone_lifecycle(client, admin_headers):
         "ussd_codes": [],
     }
 
-    # 1. Create phone via Admin API
-    create_res = client.post(
-        f"{settings.api_prefix}/admin/devices",
-        json=device_payload,
-        headers=admin_headers,
-    )
+    create_res = client.post(f"{API}/admin/devices", json=device_payload, headers=admin_headers)
     assert create_res.status_code == 201, f"Failed create: {create_res.text}"
     created = create_res.json()
     device_id = created["id"]
     assert created["name"] == "RMDU Apex Test Edition 5G"
-    assert created["extra"]["budget_tier"] == "20k-30k"
 
-    # 2. Verify it is visible in public storefront
-    pub_res = client.get(f"{settings.api_prefix}/devices/{created['slug']}")
+    pub_res = client.get(f"{API}/devices/{created['slug']}")
     assert pub_res.status_code == 200
-    pub_data = pub_res.json()
-    assert pub_data["name"] == "RMDU Apex Test Edition 5G"
-    assert pub_data["extra"]["budget_tier"] == "20k-30k"
+    assert pub_res.json()["extra"]["retail_notes"] == "Special test edition unit"
 
-    # 3. Soft-deactivate via admin
-    deact_res = client.delete(
-        f"{settings.api_prefix}/admin/devices/{device_id}",
-        headers=admin_headers,
-    )
+    deact_res = client.delete(f"{API}/admin/devices/{device_id}", headers=admin_headers)
     assert deact_res.status_code == 200
     assert deact_res.json()["is_active"] is False
+    assert client.get(f"{API}/devices/{created['slug']}").status_code == 404
 
-    # 4. Public storefront should now return 404 for inactive device
-    pub_after = client.get(f"{settings.api_prefix}/devices/{created['slug']}")
-    assert pub_after.status_code == 404
-
-    # 5. Permanently remove from database via ?permanent=true
-    perm_res = client.delete(
-        f"{settings.api_prefix}/admin/devices/{device_id}?permanent=true",
-        headers=admin_headers,
-    )
+    perm_res = client.delete(f"{API}/admin/devices/{device_id}?permanent=true", headers=admin_headers)
     assert perm_res.status_code == 200
     assert perm_res.json()["name"] == "RMDU Apex Test Edition 5G"
 
-    # 6. Admin GET should now also return 404 (completely purged from DB)
-    admin_after = client.get(
-        f"{settings.api_prefix}/admin/devices/{device_id}",
-        headers=admin_headers,
-    )
+    admin_after = client.get(f"{API}/admin/devices/{device_id}", headers=admin_headers)
     assert admin_after.status_code == 404
-

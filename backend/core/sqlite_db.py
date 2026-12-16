@@ -1173,11 +1173,8 @@ class SqliteStorage:
                 GROUP BY b.id;
                 """)
 
-                # ── Seed Check & Population ───────────────────────────────
-                brand_count = conn.execute("SELECT COUNT(*) FROM brands").fetchone()[0]
-                if brand_count == 0:
-                    logger.info("Local SQLite is empty; seeding initial demo catalog...")
-                    self._seed_data(conn)
+                # ── Seed Check & Population (Disabled: clean database) ────
+                # Auto-seeding disabled so tables remain clean and empty.
         finally:
             conn.close()
 
@@ -1223,156 +1220,8 @@ class SqliteStorage:
                 rule,
             )
 
-        # 5. Devices & Relations
-        for dev in SEED_DEVICES:
-            dev_id = dev["id"]
-            brand_id = brand_map[dev["brand"]]
-            colors_json = json.dumps(dev["colors"])
-            gallery_json = json.dumps([dev["image_url"]])
-
-            conn.execute(
-                """
-                INSERT INTO devices (
-                    id, brand_id, name, slug, model_number, launch_date, price,
-                    currency, image_url, gallery_urls, color_options, is_featured,
-                    is_active, overall_score, version
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, 'INR', ?, ?, ?, ?, 1, ?, 1)
-                """,
-                (
-                    dev_id,
-                    brand_id,
-                    dev["name"],
-                    dev["slug"],
-                    dev["model_number"],
-                    dev["launch_date"],
-                    dev["price"],
-                    dev["image_url"],
-                    gallery_json,
-                    colors_json,
-                    dev["is_featured"],
-                    dev["overall_score"],
-                ),
-            )
-
-            # Specs
-            sp = dev["specs"]
-            cam_feats = json.dumps(sp.get("camera_features", []))
-            conn.execute(
-                """
-                INSERT INTO device_specs (
-                    id, device_id, processor_name, processor_brand, process_node, cpu_cores,
-                    gpu_name, antutu_score, geekbench_single, geekbench_multi, ram_gb, storage_gb,
-                    storage_type, display_size_inch, display_resolution, display_type,
-                    refresh_rate_hz, peak_brightness_nit, protection, camera_primary_mp,
-                    camera_ultra_mp, camera_tele_mp, camera_front_mp, camera_features,
-                    video_max_res, battery_mah, charging_watt, wireless_watt, five_g, nfc,
-                    os, ui_layer, guaranteed_updates, weight_grams, ip_rating
-                ) VALUES (
-                    ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?,
-                    ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?
-                )
-                """,
-                (
-                    f"spec-{dev_id}",
-                    dev_id,
-                    sp.get("processor_name"),
-                    sp.get("processor_brand"),
-                    sp.get("process_node"),
-                    sp.get("cpu_cores"),
-                    sp.get("gpu_name"),
-                    sp.get("antutu_score"),
-                    sp.get("geekbench_single", 0),
-                    sp.get("geekbench_multi", 0),
-                    sp.get("ram_gb"),
-                    sp.get("storage_gb"),
-                    sp.get("storage_type"),
-                    sp.get("display_size_inch"),
-                    sp.get("display_resolution"),
-                    sp.get("display_type"),
-                    sp.get("refresh_rate_hz"),
-                    sp.get("peak_brightness_nit"),
-                    sp.get("protection"),
-                    sp.get("camera_primary_mp"),
-                    sp.get("camera_ultra_mp"),
-                    sp.get("camera_tele_mp"),
-                    sp.get("camera_front_mp"),
-                    cam_feats,
-                    sp.get("video_max_res"),
-                    sp.get("battery_mah"),
-                    sp.get("charging_watt"),
-                    sp.get("wireless_watt", 0),
-                    sp.get("five_g", 1),
-                    sp.get("nfc", 1),
-                    sp.get("os"),
-                    sp.get("ui_layer"),
-                    sp.get("guaranteed_updates"),
-                    sp.get("weight_grams"),
-                    sp.get("ip_rating"),
-                ),
-            )
-
-            # Scores
-            sc = dev["scores"]
-            conn.execute(
-                """
-                INSERT INTO device_scores (
-                    id, device_id, performance_score, camera_score, battery_score,
-                    display_score, value_score, build_score, software_score, overall_score
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-                """,
-                (
-                    f"score-{dev_id}",
-                    dev_id,
-                    sc.get("performance_score"),
-                    sc.get("camera_score"),
-                    sc.get("battery_score"),
-                    sc.get("display_score"),
-                    sc.get("value_score"),
-                    sc.get("build_score"),
-                    sc.get("software_score"),
-                    sc.get("overall_score"),
-                ),
-            )
-
-            # Pros and Cons
-            for p_type, p_desc, p_imp, p_ord in dev.get("pros_cons", []):
-                conn.execute(
-                    """
-                    INSERT INTO device_pros_cons (
-                        id, device_id, type, description, importance, display_order
-                    ) VALUES (?, ?, ?, ?, ?, ?)
-                    """,
-                    (str(uuid.uuid4()), dev_id, p_type, p_desc, p_imp, p_ord),
-                )
-
-            # Ranks
-            for cat_id, rank_num, just in dev.get("ranks", []):
-                conn.execute(
-                    """
-                    INSERT INTO device_categories (
-                        id, device_id, category_id, manual_rank, auto_rank, rank_locked, justification
-                    ) VALUES (?, ?, ?, ?, ?, 1, ?)
-                    """,
-                    (str(uuid.uuid4()), dev_id, cat_id, rank_num, rank_num, just),
-                )
-
-        logger.info("Local SQLite seed populated successfully.")
-
-        try:
-            device_count = conn.execute("SELECT COUNT(*) FROM devices").fetchone()[0]
-            if device_count < 20:
-                scripts_dir = Path(__file__).resolve().parent.parent / "scripts"
-                seeder_file = scripts_dir / "seed_smartphones.py"
-                if seeder_file.exists():
-                    import importlib.util
-                    spec = importlib.util.spec_from_file_location("seed_smartphones", seeder_file)
-                    if spec and spec.loader:
-                        mod = importlib.util.module_from_spec(spec)
-                        spec.loader.exec_module(mod)
-                        if hasattr(mod, "run_seeder"):
-                            mod.run_seeder()
-        except Exception as exc:
-            logger.debug("Automatic catalogue expansion deferred: %s", exc)
+        # 5. Devices & Relations seeding removed per clean database requirement.
+        logger.info("Local SQLite base seed completed.")
 
     # ── CRUD Operations ───────────────────────────────────────────────────────
 

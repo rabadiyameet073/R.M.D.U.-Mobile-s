@@ -2,6 +2,7 @@ import React, { Suspense, useEffect, lazy } from 'react';
 
 import CategoryPage from './components/CategoryPage';
 import DevicePage from './components/DevicePage';
+import ErrorBoundary from './components/ErrorBoundary';
 import Home from './components/Home';
 import SearchPage from './components/SearchPage';
 import SiteNav from './components/SiteNav';
@@ -41,9 +42,11 @@ function App() {
 
   if (route.kind === 'admin') {
     return (
-      <Suspense fallback={<ConsoleSplash />}>
-        <AdminApp />
-      </Suspense>
+      <ErrorBoundary resetKey={`${route.section}:${route.param || ''}`}>
+        <Suspense fallback={<ConsoleSplash />}>
+          <AdminApp />
+        </Suspense>
+      </ErrorBoundary>
     );
   }
 
@@ -63,14 +66,21 @@ function App() {
     return <Home />;
   };
 
+  const routeKey = `${route.kind}:${route.slug || route.identifier || route.query || ''}`;
+
   return (
     <CompareProvider>
-      {renderPublicView()}
-      <ComparisonDrawer />
-      <ComparisonModal />
-      <Suspense fallback={null}>
-        <AdvisorLauncher />
-      </Suspense>
+      <ErrorBoundary resetKey={routeKey}>{renderPublicView()}</ErrorBoundary>
+      {/* Overlays fail silently on their own; they must never take the page down. */}
+      <ErrorBoundary silent resetKey={routeKey}>
+        <ComparisonDrawer />
+        <ComparisonModal />
+      </ErrorBoundary>
+      <ErrorBoundary silent>
+        <Suspense fallback={null}>
+          <AdvisorLauncher />
+        </Suspense>
+      </ErrorBoundary>
     </CompareProvider>
   );
 }

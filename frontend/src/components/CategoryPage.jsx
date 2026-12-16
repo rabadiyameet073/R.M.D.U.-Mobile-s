@@ -15,6 +15,7 @@ import SiteNav from './SiteNav';
 import DynamicPhoneSection from './sections/DynamicPhoneSection';
 import HomeFooter from './home/HomeFooter';
 import AiMatchmakerModal from './quiz/AiMatchmakerModal';
+import CategoryIcon from './common/CategoryIcon';
 import { breadcrumbJsonLd, useDocumentHead } from '../lib/head';
 import { useApi } from '../lib/useApi';
 
@@ -105,7 +106,16 @@ export default function CategoryPage({ slug }) {
 
             <div className="hero-content">
               <p className="hero-subtitle">
-                {data?.icon ? `${data.icon} ` : ''}RMDU CATEGORY · VERIFIED BENCHMARKS
+                {data ? (
+                  <CategoryIcon
+                    slug={data.slug}
+                    name={data.name}
+                    icon={data.icon}
+                    size={14}
+                    className="inline-block mr-1.5 align-[-2px]"
+                  />
+                ) : null}
+                RMDU CATEGORY · VERIFIED BENCHMARKS
               </p>
               <h1 className="hero-title hero-title--live">{data?.name || slug}</h1>
               <p className="hero-description">

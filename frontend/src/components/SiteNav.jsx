@@ -15,30 +15,24 @@ import { Search, ChevronDown } from 'lucide-react';
 
 import { categoryHref } from '../lib/api';
 import { useApi } from '../lib/useApi';
+import { useSiteSettings } from '../lib/useSiteSettings';
 import logoImg from '/media/logo.png';
 
-const STATIC_LINKS = [
-  { label: 'Search Catalog', tag: 'Full Index', href: '/search' },
-  { label: 'Storefront', tag: 'Overview', href: '/' },
-  { label: 'About Us', tag: 'Transparency', href: '/#trust' },
-  { label: 'Exclusive Offers', tag: 'Curated Deals', href: '/#offers' },
-  { label: 'Contact Support', tag: 'Inquiries', href: 'mailto:contact@rmdumobile.com' },
-];
-
 export default function SiteNav({ action }) {
+  /* Menu entries after the categories, and the drawer note, are the `nav`
+   * setting (Admin → Site content). */
+  const { settings } = useSiteSettings();
+  const nav = settings.nav || {};
+  const extraLinks = Array.isArray(nav.links) ? nav.links : [];
+
   const [isMenuOpen, setIsMenuOpen] = useState(false);
   const [isDropdownOpen, setIsDropdownOpen] = useState(false);
   const dropdownRef = useRef(null);
 
-  /* Fetch live categories from backend / database */
+  /* Live categories only: while they load (or if the API is down) the menu
+   * simply lists none, rather than links to pages that may not exist. */
   const { data: apiCategories } = useApi('/categories');
-  const categories = apiCategories || [
-    { id: 'cat-budget-killer', name: 'Budget Killer', slug: 'budget-killer' },
-    { id: 'cat-flagship-killer', name: 'Flagship Killer', slug: 'flagship-killer' },
-    { id: 'cat-battery-monster', name: 'Battery Monster', slug: 'battery-monster' },
-    { id: 'cat-camera-champ', name: 'Camera Champ', slug: 'camera-champ' },
-    { id: 'cat-gaming-guru', name: 'Gaming Guru', slug: 'gaming-guru' },
-  ];
+  const categories = apiCategories || [];
 
   /* Close dropdown when clicking outside */
   useEffect(() => {
@@ -63,12 +57,12 @@ export default function SiteNav({ action }) {
 
   /* Prepare complete links for the slide-out drawer */
   const drawerLinks = [
-    ...categories.map((cat, idx) => ({
+    ...categories.map((cat) => ({
       label: cat.name,
       tag: cat.slug?.replace(/-/g, ' ') || 'Category',
       href: categoryHref(cat),
     })),
-    ...STATIC_LINKS,
+    ...extraLinks,
   ];
 
   return (
@@ -206,9 +200,7 @@ export default function SiteNav({ action }) {
           ))}
         </ul>
 
-        <div className="sidebar-footer-note">
-          Independent Mobile Intelligence · Zero Paid Influence
-        </div>
+        {nav.drawer_note ? <div className="sidebar-footer-note">{nav.drawer_note}</div> : null}
       </aside>
     </>
   );

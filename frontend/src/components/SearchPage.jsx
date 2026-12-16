@@ -9,7 +9,6 @@
 
 import React, { useEffect, useState } from 'react';
 
-import bgv4 from '/media/bgv4.mp4';
 import LazyVideo from './LazyVideo';
 import DataState, { EmptyState } from './DataState';
 import Pager from './Pager';
@@ -20,6 +19,7 @@ import { searchHref } from '../lib/api';
 import { useDocumentHead } from '../lib/head';
 import { navigate } from '../lib/router';
 import { useApi } from '../lib/useApi';
+import { useSiteSettings } from '../lib/useSiteSettings';
 
 const PAGE_SIZE = 12;
 
@@ -36,6 +36,7 @@ export default function SearchPage({ initialQuery = '' }) {
   const [draft, setDraft] = useState(initialQuery);
   const [sort, setSort] = useState('relevance');
   const [page, setPage] = useState(1);
+  const { settings } = useSiteSettings();
 
   /* The URL is the source of truth: back/forward and an in-page submit both
    * land here through this effect, so there is one code path for "run a new
@@ -82,12 +83,14 @@ export default function SearchPage({ initialQuery = '' }) {
       {/* ── Exact Cinematic Hero Section matching Home Page with Relative Search Title ── */}
       <section className="section hero-section search-hero-exact" id="hero" style={{ minHeight: '65vh' }}>
         <div className="hero-bg">
-          <LazyVideo className="section-video" src={bgv4} priority />
+          <LazyVideo className="section-video" src={settings.media?.search} priority />
         </div>
         <div className="section-overlay hero-gradient" />
 
         <div className="hero-content" style={{ maxWidth: '840px', width: '100%' }}>
-          <p className="hero-subtitle">LIVE SEARCH · 105 SMARTPHONES</p>
+          <p className="hero-subtitle">
+            LIVE SEARCH{typeof meta?.total === 'number' ? ` · ${meta.total} ${query ? 'MATCHES' : 'SMARTPHONES'}` : ''}
+          </p>
           <h1 className="hero-title hero-title--live">
             {query ? `SEARCH: ${query}` : 'FIND YOUR DEVICE'}
           </h1>
