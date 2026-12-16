@@ -1,0 +1,5 @@
+/* Imported before global.css, so the site's own rules win wherever a class
+ * name means something in both. Preflight is disabled in tailwind.config.js. */
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
