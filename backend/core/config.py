@@ -10,6 +10,14 @@ from typing import Dict, List, Optional
 from pydantic import AliasChoices, Field, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
+# Shortest admin secret accepted (roughly 96 bits when random).
+MIN_SECRET_LENGTH = 16
+# Values that were published in earlier versions of this repository (docs,
+# .env.example, OpenAPI text). They are refused whatever their length.
+KNOWN_WEAK_SECRETS = frozenset(
+    {"rmdu-admin-secret-2026", "rmdu", "rmdu2026", "meet2026", "admin", "password", "changeme"}
+)
+
 
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(
@@ -72,13 +80,22 @@ class Settings(BaseSettings):
     # operator exchanges their pair for a short-lived signed token at
     # POST /admin/session, and every audit row they write carries their name.
     # The shared ADMIN_API_KEY keeps working as a break-glass credential.
-    admin_operators: str = Field("rmdu:rmdu,admin:rmdu2026,meet:meet2026", validation_alias="ADMIN_OPERATORS")
+    # No default: an operator only exists when the environment names one.
+    admin_operators: str = Field("", validation_alias="ADMIN_OPERATORS")
     admin_token_ttl_minutes: int = Field(480, validation_alias="ADMIN_TOKEN_TTL_MINUTES")
     # HMAC key for the operator tokens. Falls back to ADMIN_API_KEY so a single
     # configured secret is enough to get started; rotating it revokes every
     # outstanding operator token at once.
     admin_signing_key: str = Field("", validation_alias="ADMIN_SIGNING_KEY")
+    # The local SQLite store (backend/data/rmdu_local.db) that answers when
+    # Supabase is unreachable. Development convenience only: in production a
+    # Supabase outage must fail loudly, not serve and accept writes into a file
+    # on one server. `None` = on in development, off in production; production
+    # refuses to start if it is forced on.
+    local_fallback: Optional[bool] = Field(default=None, validation_alias="LOCAL_FALLBACK")
     request_timeout: float = Field(20.0, validation_alias="REQUEST_TIMEOUT")
+    # Supabase Storage bucket for admin uploads (created by migration 13).
+    media_bucket: str = Field("media", validation_alias="MEDIA_BUCKET")
     # Extra attempts for a transient upstream failure. Reads are retried on any
     # transport/5xx error; writes only when the connection never opened.
     upstream_retries: int = Field(2, validation_alias="UPSTREAM_RETRIES")
@@ -218,6 +235,46 @@ class Settings(BaseSettings):
             )
 
     @property
+    def local_fallback_enabled(self) -> bool:
+        if self.local_fallback is None:
+            return not self.is_production
+        return bool(self.local_fallback)
+
+    def check_secrets(self) -> List[str]:
+        """Audit the admin credentials and production-only switches.
+
+        Returns the problems found. In production any problem stops the
+        process, because each one is a way into the admin surface; elsewhere
+        the caller logs them so a developer sees them on every start.
+        No secret value is ever part of a message.
+        """
+        problems: List[str] = []
+
+        def weak(secret: str) -> bool:
+            return len(secret) < MIN_SECRET_LENGTH or secret.lower() in KNOWN_WEAK_SECRETS
+
+        if self.admin_api_key.strip() and weak(self.admin_api_key.strip()):
+            problems.append(
+                f"ADMIN_API_KEY is weak or publicly known; use at least {MIN_SECRET_LENGTH} random characters"
+            )
+        if self.admin_signing_key.strip() and weak(self.admin_signing_key.strip()):
+            problems.append(
+                f"ADMIN_SIGNING_KEY is weak or publicly known; use at least {MIN_SECRET_LENGTH} random characters"
+            )
+        for name, secret in self.admin_operator_secrets.items():
+            if weak(secret) or secret.lower() == name.lower():
+                problems.append(
+                    f"ADMIN_OPERATORS: the secret for '{name}' is weak or publicly known; "
+                    f"use at least {MIN_SECRET_LENGTH} random characters"
+                )
+        if self.is_production and self.local_fallback_enabled:
+            problems.append("LOCAL_FALLBACK must be off in production")
+
+        if problems and self.is_production:
+            raise RuntimeError("Refusing to start: " + "; ".join(problems))
+        return problems
+
+    @property
     def admin_operator_secrets(self) -> Dict[str, str]:
         """Parse `ADMIN_OPERATORS` (`name:secret,name:secret`) into a mapping."""
         pairs: Dict[str, str] = {}
@@ -258,6 +315,10 @@ class Settings(BaseSettings):
     @property
     def rest_url(self) -> str:
         return f"{self.supabase_url.rstrip('/')}/rest/v1"
+
+    @property
+    def storage_url(self) -> str:
+        return f"{self.supabase_url.rstrip('/')}/storage/v1"
 
     @property
     def auth_url(self) -> str:

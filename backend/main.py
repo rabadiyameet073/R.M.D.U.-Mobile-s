@@ -120,6 +120,14 @@ async def lifespan(_: FastAPI):
     topology_warning = settings.check_rate_limit_topology()
     if topology_warning:
         logger.warning(topology_warning)
+    # Weak or published admin secrets, or the SQLite fallback, stop production
+    # here; in development every start prints them until they are fixed.
+    for problem in settings.check_secrets():
+        logger.warning("SECURITY: %s", problem)
+    if settings.is_production and "*" in settings.allowed_hosts_list:
+        logger.warning("SECURITY: ALLOWED_HOSTS is '*'; list the real domains in production")
+    if settings.local_fallback_enabled:
+        logger.warning("Local SQLite fallback is ON (development only; LOCAL_FALLBACK=false to disable)")
     logger.info(
         "Starting RMDU API v%s env=%s db=%s ai=%s admin=%s operators=%d",
         APP_VERSION,
@@ -418,7 +426,7 @@ def custom_openapi():
             "type": "apiKey",
             "in": "header",
             "name": "X-Admin-Key",
-            "description": "Administrative API Key (`rmdu-admin-secret-2026`). Unlocks all admin endpoints.",
+            "description": "Break-glass shared admin key (the ADMIN_API_KEY value). Unlocks all admin endpoints.",
         },
         "AdminTokenAuth": {
             "type": "apiKey",
