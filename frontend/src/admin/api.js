@@ -186,6 +186,70 @@ export async function api(path, options = {}) {
 }
 
 /**
+ * Upload one file to Supabase Storage and return its public URL.
+ *
+ * The backend checks the kind, type and size and returns a one-time signed URL;
+ * the file then goes straight to Storage (it never passes through the API).
+ * `kind`: device-image | brand-logo | site-image | site-video.
+ */
+export async function uploadMedia(file, kind) {
+  const ticket = await api('/admin/media/upload-url', {
+    method: 'POST',
+    admin: true,
+    body: {
+      kind,
+      filename: file.name,
+      content_type: file.type || 'application/octet-stream',
+      size_bytes: file.size,
+    },
+  });
+  let response;
+  try {
+    response = await fetch(ticket.upload_url, {
+      method: ticket.method || 'PUT',
+      headers: ticket.headers || {},
+      body: file,
+    });
+  } catch (error) {
+    throw new ApiError('The upload could not reach Storage.', {
+      code: 'upload_network_error',
+      details: { cause: String(error) },
+    });
+  }
+  if (!response.ok) {
+    const text = await response.text();
+    throw new ApiError(`Storage refused the file (HTTP ${response.status}).`, {
+      status: response.status,
+      code: 'upload_failed',
+      details: safeJson(text),
+    });
+  }
+  return ticket.public_url;
+}
+
+/** GET an admin-only file (CSV template) and hand it to the browser as a download. */
+export async function downloadAdminFile(path, filename) {
+  const headers = {};
+  const token = getAdminToken();
+  const key = getAdminKey();
+  if (token) headers['X-Admin-Token'] = token;
+  else if (key) headers['X-Admin-Key'] = key;
+  const response = await fetch(`${API_BASE}${path}`, { headers });
+  if (!response.ok) {
+    throw new ApiError(`Download failed (HTTP ${response.status}).`, { status: response.status, code: 'http_error' });
+  }
+  const url = URL.createObjectURL(await response.blob());
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = filename;
+  link.click();
+  URL.revokeObjectURL(url);
+}
+
+/** Where the backend serves its interactive docs (same host as the API). */
+export const API_DOCS_URL = `${API_BASE.replace(/\/api\/v\d+$/, '')}/docs`;
+
+/**
  * Exchange an operator secret for a short-lived token.
  *
  * The token, not the secret, is what every later request carries, so the secret

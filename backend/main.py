@@ -36,6 +36,7 @@ from routers import (
     admin_content,
     admin_session,
     admin_site,
+    admin_tools,
     ai,
     brands,
     categories,
@@ -367,6 +368,7 @@ for module in (
     admin_session,
     admin_content,
     admin_site,
+    admin_tools,
 ):
     app.include_router(module.router, prefix=settings.api_prefix)
 

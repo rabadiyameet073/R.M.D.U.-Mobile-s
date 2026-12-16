@@ -12,6 +12,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Check, X } from 'lucide-react';
 
 import { api, loadSchemas } from '../api';
+import MediaUpload from '../MediaUpload';
 import {
   DEVICE_FIELDS,
   SCORE_FIELDS,
@@ -106,7 +107,10 @@ export default function DeviceEditor({ deviceId, navigate, notify, refreshStats 
     };
   }, [deviceId, creating, reloadTick]);
 
-  const set = (patch) => setForm((prev) => ({ ...prev, ...patch }));
+  /* `patch` is an object, or a function of the current form (used when several
+   * async uploads append to the same list). */
+  const set = (patch) =>
+    setForm((prev) => ({ ...prev, ...(typeof patch === 'function' ? patch(prev) : patch) }));
   const setSpec = (key, value) =>
     setForm((prev) => ({ ...prev, specs: { ...prev.specs, [key]: value } }));
   const setScore = (key, value) =>
@@ -666,6 +670,29 @@ function RootField({ field, form, set, brandOptions }) {
           case 'tags':
             return (
               <TagList value={value} onChange={(next) => set({ [field.key]: next })} />
+            );
+          case 'image':
+            return (
+              <div className="adm-media-field">
+                <TextInput
+                  value={value}
+                  onChange={(next) => set({ [field.key]: next })}
+                  placeholder="https://…"
+                />
+                <MediaUpload kind="device-image" onUploaded={(url) => set({ [field.key]: url })} />
+              </div>
+            );
+          case 'images':
+            return (
+              <div className="adm-media-field adm-media-field--stack">
+                <TagList value={value} onChange={(next) => set({ [field.key]: next })} />
+                <MediaUpload
+                  kind="device-image"
+                  label="Upload photos"
+                  multiple
+                  onUploaded={(url) => set((current) => ({ [field.key]: [...(current[field.key] || []), url] }))}
+                />
+              </div>
             );
           case 'select':
             return (

@@ -427,3 +427,56 @@ class SiteSettingOut(APIModel):
 
 class SiteSettingsOut(APIModel):
     items: List[SiteSettingOut] = Field(default_factory=list)
+
+
+# ── media upload (Supabase Storage, migration 13) ──────────────
+class MediaUploadRequest(APIModel):
+    kind: Literal["device-image", "brand-logo", "site-image", "site-video"]
+    filename: str = Field(min_length=1, max_length=200)
+    content_type: str = Field(min_length=3, max_length=100)
+    size_bytes: int = Field(gt=0)
+
+
+class MediaUploadOut(APIModel):
+    upload_url: str
+    method: str
+    headers: Dict[str, str]
+    path: str
+    public_url: str
+    max_bytes: int
+
+
+# ── bulk device import ─────────────────────────────────────────
+class DeviceImportRequest(APIModel):
+    # One of the two: CSV text (header row first) or already-shaped rows.
+    csv: Optional[str] = Field(default=None, max_length=5_000_000)
+    rows: Optional[List[Dict[str, Any]]] = None
+    # Safe by default: a dry run validates and writes nothing.
+    dry_run: bool = True
+    # Imported devices are drafts (hidden) unless the operator asks to publish.
+    publish: bool = False
+
+    @model_validator(mode="after")
+    def _one_source(self) -> "DeviceImportRequest":
+        if (self.csv is None) == (self.rows is None):
+            raise ValueError("send either 'csv' or 'rows'")
+        return self
+
+
+class DeviceImportRow(APIModel):
+    row: int
+    name: Optional[str] = None
+    slug: Optional[str] = None
+    status: Literal["valid", "invalid", "created", "failed"]
+    errors: List[str] = Field(default_factory=list)
+    device_id: Optional[str] = None
+
+
+class DeviceImportOut(APIModel):
+    dry_run: bool
+    total: int
+    valid: int
+    invalid: int
+    created: int = 0
+    failed: int = 0
+    rows: List[DeviceImportRow]

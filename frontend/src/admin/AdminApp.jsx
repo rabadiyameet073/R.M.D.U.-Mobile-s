@@ -14,6 +14,7 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 
 import {
+  API_DOCS_URL,
   api,
   clearAdminCredential,
   getAdminToken,
@@ -36,12 +37,14 @@ import BrandsSection from './sections/Brands';
 import ReviewsSection from './sections/Reviews';
 import RulesSection from './sections/Rules';
 import AuditSection from './sections/Audit';
+import ImportSection from './sections/Import';
 
 import './admin.css';
 
 const NAV = [
   { id: 'overview', label: 'Overview', hint: 'Catalog health' },
   { id: 'products', label: 'Products', hint: 'Create, edit, publish' },
+  { id: 'import', label: 'Import', hint: 'Bulk add from CSV' },
   { id: 'categories', label: 'Categories', hint: 'Ordering and ranks' },
   { id: 'content', label: 'Site content', hint: 'Hero, nav, footer copy' },
   { id: 'brands', label: 'Brands', hint: 'Manufacturers' },
@@ -235,7 +238,7 @@ export default function AdminApp() {
           <div className="adm-topbar__meta">
             <span className="adm-dot" />
             <a
-              href="http://127.0.0.1:8000/docs"
+              href={API_DOCS_URL}
               target="_blank"
               rel="noopener noreferrer"
               className="adm-link"
@@ -265,6 +268,10 @@ export default function AdminApp() {
             notify={notify}
             refreshStats={refreshStats}
           />
+        ) : null}
+
+        {section === 'import' ? (
+          <ImportSection notify={notify} refreshStats={refreshStats} navigate={go} />
         ) : null}
 
         {section === 'categories' ? (
@@ -325,14 +332,14 @@ function LoginGate({ error, busy, onSubmit }) {
               onChange={setOperator}
               autoFocus
               autoComplete="username"
-              placeholder="Operator name (e.g. rmdu)"
+              placeholder="Operator name"
             />
             <TextInput
               value={secret}
               onChange={setSecret}
               type="password"
               autoComplete="current-password"
-              placeholder="Operator secret (e.g. rmdu)"
+              placeholder="Operator secret"
             />
           </>
         ) : (

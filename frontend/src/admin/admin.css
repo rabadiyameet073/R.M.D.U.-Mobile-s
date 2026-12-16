@@ -1289,3 +1289,46 @@ code {
     white-space: nowrap;
   }
 }
+
+/* ── media upload (MediaUpload.jsx) ─────────────────────────── */
+.adm-upload {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.adm-upload__error {
+  color: var(--adm-bad);
+  font-size: 0.78rem;
+}
+
+.adm-media-field {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.adm-media-field > :first-child {
+  flex: 1;
+}
+
+.adm-media-field--stack {
+  flex-direction: column;
+  align-items: stretch;
+}
+
+/* ── bulk import (Import.jsx) ───────────────────────────────── */
+.adm-import-actions {
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+  align-items: center;
+}
+
+.adm-import-errors {
+  margin: 0;
+  padding-left: 16px;
+  color: var(--adm-bad);
+  font-size: 0.8rem;
+}
