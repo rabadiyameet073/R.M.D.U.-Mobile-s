@@ -161,15 +161,14 @@ export function useDocumentHead({
   }, [fitTitle(title, { brandSuffix }), brandSuffix, description, path, image, type, noindex, JSON.stringify(jsonLd || null)]);
 }
 
-/** JSON-LD for the site itself, used by the home page. */
-export function websiteJsonLd() {
+/** JSON-LD for the site itself, used by the home page (copy from the `site` setting). */
+export function websiteJsonLd(site = {}) {
   return {
     '@context': 'https://schema.org',
     '@type': 'WebSite',
-    name: 'RMDU Mobiles',
+    name: site.name || 'RMDU Mobiles',
     url: siteOrigin(),
-    description:
-      "RMDU Mobiles — don't just upgrade your phone, upgrade your statement. Honest, score-driven phone recommendations for the Indian market.",
+    description: site.description || undefined,
     potentialAction: {
       '@type': 'SearchAction',
       target: `${siteOrigin()}/search/{search_term_string}`,

@@ -1,15 +1,10 @@
 import React, { useEffect, useRef, useState } from 'react';
 import gsap from 'gsap';
 import { ScrollTrigger } from 'gsap/ScrollTrigger';
-import { Sparkles, Microscope, Scale, Target } from 'lucide-react';
+import { Sparkles } from 'lucide-react';
 
 import logoImg from '/media/logo.png';
 import logo2Img from '/media/logo_2_bg_fornav.png';
-import bgv5 from '/media/bgv5.mp4';
-import bgv3 from '/media/bgv3.mp4';
-import bgv4 from '/media/bgv4.mp4';
-import bgv2 from '/media/bgv2.mp4';
-import offerVid from '/media/offer.mp4';
 
 import FeaturedPhones from './sections/FeaturedPhones';
 import LiveCategories from './sections/LiveCategories';
@@ -22,6 +17,8 @@ import { categoryHref, searchHref } from '../lib/api';
 import { useDocumentHead, websiteJsonLd } from '../lib/head';
 import { navigate } from '../lib/router';
 import { useApi } from '../lib/useApi';
+import { iconFor } from '../lib/icons';
+import { primeSiteSettings } from '../lib/useSiteSettings';
 
 gsap.registerPlugin(ScrollTrigger);
 
@@ -54,25 +51,29 @@ export default function Home() {
    * in the console therefore changes this page with no rebuild. */
   const { data: home, loading: homeLoading, error: homeError, refetch: reloadHome } = useApi('/site/home');
   const siteSettings = home?.settings || {};
+  primeSiteSettings(home?.settings);
+  /* Every string and video below is a `site_settings` row (Admin → Site
+   * content); defaults live in backend/services/site_defaults.py. */
+  const site = siteSettings.site || {};
+  const media = siteSettings.media || {};
   const heroCopy = siteSettings.hero || {};
+  const problem = siteSettings.problem || {};
+  const collection = siteSettings.collection || {};
+  const trust = siteSettings.trust || {};
+  const offers = siteSettings.offers || {};
+  const navCopy = siteSettings.nav || {};
   const categories = home?.categories || [];
   const featured = home?.featured || [];
   const stats = home?.stats || {};
 
   /* The shell is one document for every route, so the home page has to claim its
-   * own title, description and structured data or a deep link inherits them.
-   * The copy comes from the `site` / `hero` settings rows, not from this file. */
-  const siteName = siteSettings.site?.name || 'RMDU Mobiles';
-  const siteTagline = siteSettings.site?.tagline || 'Find the right phone, not the newest one.';
-
+   * own title, description and structured data or a deep link inherits them. */
   useDocumentHead({
-    title: `${siteName} — ${siteTagline}`,
+    title: site.name ? `${site.name} — ${site.tagline || ''}` : undefined,
     brandSuffix: false,
-    description:
-      heroCopy.subtitle ||
-      'Score-driven phone recommendations for the Indian market. Real benchmarks, zero brand deals, and one clear answer to which phone you should actually buy.',
+    description: site.description,
     path: '/',
-    jsonLd: websiteJsonLd(),
+    jsonLd: websiteJsonLd(site),
   });
 
   useEffect(() => {
@@ -555,9 +556,7 @@ export default function Home() {
       href: categoryHref(category),
       tag: category.device_count ? `${category.device_count} devices` : 'Guide',
     })),
-    { label: 'Smartphones Index', href: '#smartphones', tag: '105 Models' },
-    { label: 'Search Phones', href: '/search', tag: 'Find' },
-    { label: 'Contact Us', href: '#footer', tag: 'Support' },
+    ...(Array.isArray(navCopy.links) ? navCopy.links : []),
   ];
 
   /* ── Section dot click handler ── */
@@ -579,6 +578,7 @@ export default function Home() {
         barRef={preloaderBarRef}
         tagRef={preloaderTagRef}
         logoImg={logoImg}
+        tagline={site.preloader_tagline}
       />
 
       <CustomCursor dotRef={cursorDotRef} ringRef={cursorRingRef} />
@@ -604,7 +604,12 @@ export default function Home() {
         onHome={scrollToHero}
       />
 
-      <HomeSidebar isMenuOpen={isMenuOpen} onToggle={handleMenuToggle} links={menuLinks} />
+      <HomeSidebar
+        isMenuOpen={isMenuOpen}
+        onToggle={handleMenuToggle}
+        links={menuLinks}
+        note={navCopy.drawer_note}
+      />
 
       {/* ═══ Main Content ═══ */}
       <main id="main-content" className="main-content">
@@ -612,26 +617,30 @@ export default function Home() {
         {/* ─── SECTION 1: HERO ─── */}
         <section className="section hero-section" id="hero">
           <div className="hero-bg">
-            <LazyVideo src={bgv5} className="section-video" priority />
+            <LazyVideo src={media.hero} className="section-video" priority />
           </div>
           <div className="section-overlay hero-gradient"></div>
 
           <div className="hero-content">
-            <p className="hero-subtitle">{heroCopy.eyebrow || "Don't Just Upgrade Your Phone"}</p>
-            <h1 className="hero-title hero-title--live">{heroCopy.title || 'Upgrade Your Statement'}</h1>
-            <p className="hero-description">{heroCopy.subtitle || 'Honest guidance. Full transparency. Zero bias.'}</p>
+            <p className="hero-subtitle">{heroCopy.eyebrow}</p>
+            <h1 className="hero-title hero-title--live">{heroCopy.title}</h1>
+            <p className="hero-description">{heroCopy.subtitle}</p>
             <div className="hero-actions">
-              <a href={heroCopy.primary_cta?.href || '#problem'} className="btn-cta magnetic-btn">
-                {heroCopy.primary_cta?.label || 'Discover More'} <span className="arrow">→</span>
-              </a>
-              <button
-                type="button"
-                onClick={() => setIsQuizOpen(true)}
-                className="btn-quiz-hero"
-                aria-label="Open AI Recommendation Quiz"
-              >
-                <Sparkles size={14} className="inline-block mr-1.5" /> AI Recommendation Quiz
-              </button>
+              {heroCopy.primary_cta?.label ? (
+                <a href={heroCopy.primary_cta.href || '#problem'} className="btn-cta magnetic-btn">
+                  {heroCopy.primary_cta.label} <span className="arrow">→</span>
+                </a>
+              ) : null}
+              {heroCopy.quiz_cta_label ? (
+                <button
+                  type="button"
+                  onClick={() => setIsQuizOpen(true)}
+                  className="btn-quiz-hero"
+                  aria-label={heroCopy.quiz_cta_label}
+                >
+                  <Sparkles size={14} className="inline-block mr-1.5" /> {heroCopy.quiz_cta_label}
+                </button>
+              ) : null}
             </div>
           </div>
 
@@ -644,35 +653,43 @@ export default function Home() {
         {/* ─── SECTION 2: THE PROBLEM ─── */}
         <section className="section" id="problem">
           <div className="section-bg">
-            <LazyVideo src={bgv3} className="section-video" />
+            <LazyVideo src={media.problem} className="section-video" />
           </div>
           <div className="section-overlay dark-gradient"></div>
 
           <div className="section-content text-left pl-lg">
-            <p className="section-label reveal">The Problem</p>
+            <p className="section-label reveal">{problem.label}</p>
             <h2 className="section-title reveal reveal-delay-1">
-              Mobile Buying Is<br /><span className="highlight">Broken</span>
+              {problem.title}
+              {problem.highlight ? (
+                <>
+                  <br />
+                  <span className="highlight">{problem.highlight}</span>
+                </>
+              ) : null}
             </h2>
             <div className="divider-line reveal reveal-delay-2"></div>
-            <p className="section-description reveal reveal-delay-3">
-              Shopkeepers push phones with the highest margins, not the best fit for you. Specs are confusing, reviews are paid, and real-world performance rarely matches marketing claims.
-            </p>
-            <p className="section-description reveal reveal-delay-4 mt-sm">
-              RMDU cuts through the noise with benchmark-driven, zero-bias recommendations — so you get the right phone, not the most profitable one.
-            </p>
+            {(Array.isArray(problem.paragraphs) ? problem.paragraphs : []).map((text, index) => (
+              <p
+                key={index}
+                className={`section-description reveal reveal-delay-${Math.min(index + 3, 4)}${index ? ' mt-sm' : ''}`}
+              >
+                {text}
+              </p>
+            ))}
           </div>
         </section>
 
         {/* ─── SECTION 3: CATEGORIES ─── */}
         <section className="section section-categories" id="categories">
           <div className="section-bg">
-            <LazyVideo src={bgv4} className="section-video" />
+            <LazyVideo src={media.collection} className="section-video" />
           </div>
           <div className="section-overlay dark-gradient"></div>
 
           <div className="section-content full-width text-center">
-            <p className="section-label reveal">The Collection</p>
-            <h2 className="section-title reveal reveal-delay-1">Explore The Range</h2>
+            <p className="section-label reveal">{collection.label}</p>
+            <h2 className="section-title reveal reveal-delay-1">{collection.title}</h2>
             <div className="title-underline center reveal reveal-delay-1"></div>
 
             <div className="mt-md">
@@ -689,14 +706,14 @@ export default function Home() {
               loading={homeLoading}
               error={homeError}
               onRetry={reloadHome}
-              eyebrow="Live from the catalog"
-              title="Trending picks"
+              eyebrow={collection.featured_eyebrow}
+              title={collection.featured_title}
               subtitle={
                 stats.devices
                   ? `${stats.devices} devices across ${stats.categories} categories — ranked by how they actually perform.`
                   : undefined
               }
-              action={{ label: 'Search the catalog', href: '/search' }}
+              action={collection.featured_action?.label ? collection.featured_action : undefined}
             />
           </div>
         </section>
@@ -712,72 +729,76 @@ export default function Home() {
         {/* ─── SECTION 5: TRUST ─── */}
         <section className="section" id="trust">
           <div className="section-bg">
-            <LazyVideo src={bgv2} className="section-video" />
+            <LazyVideo src={media.trust} className="section-video" />
           </div>
           <div className="section-overlay dark-gradient"></div>
 
           <div className="section-content text-center" style={{ margin: '0 auto' }}>
-            <p className="section-label reveal">Why RMDU</p>
-            <h2 className="section-title reveal reveal-delay-1">100% Data. 0% Bias.</h2>
+            <p className="section-label reveal">{trust.label}</p>
+            <h2 className="section-title reveal reveal-delay-1">{trust.title}</h2>
             <div className="title-underline center reveal reveal-delay-1"></div>
 
             <div className="trust-features mt-md">
-              <div className="trust-feature reveal reveal-delay-2">
-                <span className="trust-feature-icon">
-                  <Microscope size={28} strokeWidth={1.5} />
-                </span>
-                <h4>Benchmark-Driven</h4>
-                <p>Real-world tests, not marketing specs.</p>
-              </div>
-              <div className="trust-feature reveal reveal-delay-3">
-                <span className="trust-feature-icon">
-                  <Scale size={28} strokeWidth={1.5} />
-                </span>
-                <h4>Zero Brand Partnerships</h4>
-                <p>We don't take money from brands. Ever.</p>
-              </div>
-              <div className="trust-feature reveal reveal-delay-4">
-                <span className="trust-feature-icon">
-                  <Target size={28} strokeWidth={1.5} />
-                </span>
-                <h4>Tailored For You</h4>
-                <p>Matched to how you actually use your phone.</p>
-              </div>
+              {(Array.isArray(trust.features) ? trust.features : []).map((feature, index) => {
+                const Icon = iconFor(feature.icon);
+                return (
+                  <div
+                    className={`trust-feature reveal reveal-delay-${Math.min(index + 2, 4)}`}
+                    key={feature.title || index}
+                  >
+                    <span className="trust-feature-icon">
+                      <Icon size={28} strokeWidth={1.5} />
+                    </span>
+                    <h4>{feature.title}</h4>
+                    <p>{feature.body}</p>
+                  </div>
+                );
+              })}
             </div>
 
-            <div className="mt-lg reveal reveal-delay-4">
-              <a href="#categories" className="btn-cta magnetic-btn" style={{ opacity: 1 }}>
-                Discover More <span className="arrow">→</span>
-              </a>
-            </div>
+            {trust.cta?.label ? (
+              <div className="mt-lg reveal reveal-delay-4">
+                <a href={trust.cta.href || '#categories'} className="btn-cta magnetic-btn" style={{ opacity: 1 }}>
+                  {trust.cta.label} <span className="arrow">→</span>
+                </a>
+              </div>
+            ) : null}
           </div>
         </section>
 
         {/* ─── SECTION 6: OFFERS ─── */}
         <section className="section" id="offers">
           <div className="section-bg">
-            <LazyVideo src={offerVid} className="section-video" />
+            <LazyVideo src={media.offers} className="section-video" />
           </div>
           <div className="section-overlay radial-gradient"></div>
 
           <div className="section-content text-center" style={{ margin: '0 auto' }}>
-            <p className="section-label reveal">Exclusive</p>
-            <h2 className="section-title reveal reveal-delay-1">Offers &amp; Deals</h2>
+            <p className="section-label reveal">{offers.label}</p>
+            <h2 className="section-title reveal reveal-delay-1">{offers.title}</h2>
             <div className="title-underline center reveal reveal-delay-1"></div>
             <p className="section-description reveal reveal-delay-2" style={{ margin: '0 auto', textAlign: 'center' }}>
-              The best prices curated by RMDU — no hidden commissions.
+              {offers.description}
             </p>
-            <div className="mt-lg reveal reveal-delay-3">
-              <button className="btn-cta-outline magnetic-btn">
-                Coming Soon <span className="arrow">→</span>
-              </button>
-            </div>
+            {offers.cta?.label ? (
+              <div className="mt-lg reveal reveal-delay-3">
+                {offers.cta.href ? (
+                  <a href={offers.cta.href} className="btn-cta-outline magnetic-btn">
+                    {offers.cta.label} <span className="arrow">→</span>
+                  </a>
+                ) : (
+                  <button type="button" className="btn-cta-outline magnetic-btn" disabled>
+                    {offers.cta.label} <span className="arrow">→</span>
+                  </button>
+                )}
+              </div>
+            ) : null}
           </div>
         </section>
 
       </main>
 
-      <HomeFooter categories={categories} logoImg={logoImg} footerNote={siteSettings.footer?.note} />
+      <HomeFooter categories={categories} logoImg={logoImg} settings={siteSettings} />
       <AiMatchmakerModal isOpen={isQuizOpen} onClose={() => setIsQuizOpen(false)} />
     </>
   );
