@@ -831,9 +831,9 @@ class SqliteStorage:
                 conn.execute("""
                 CREATE TABLE IF NOT EXISTS recommendation_rules (
                     id TEXT PRIMARY KEY,
-                    rule_name TEXT NOT NULL,
+                    rule_name TEXT NOT NULL DEFAULT '',
                     category_id TEXT REFERENCES categories(id),
-                    priority TEXT,
+                    priority TEXT UNIQUE,
                     weight_perf REAL DEFAULT 0.2,
                     weight_camera REAL DEFAULT 0.2,
                     weight_battery REAL DEFAULT 0.2,
@@ -847,6 +847,9 @@ class SqliteStorage:
                     updated_at TEXT NOT NULL DEFAULT (datetime('now'))
                 );
                 """)
+                conn.execute(
+                    "CREATE UNIQUE INDEX IF NOT EXISTS idx_recommendation_rules_priority ON recommendation_rules(priority);"
+                )
 
                 conn.execute("""
                 CREATE TABLE IF NOT EXISTS users (
@@ -1503,6 +1506,8 @@ class SqliteStorage:
             "value",
             "old_value",
             "new_value",
+            "device_ids",
+            "preferred_brands",
             "referenced_device_ids",
             "metadata",
         ):
@@ -1861,7 +1866,27 @@ class SqliteStorage:
                 return {"status": "ok"}
 
             elif function == "fn_increment_card_view":
-                return {"status": "ok", "views": 1}
+                code = str(payload.get("p_short_code") or "").strip().upper()
+                cur = conn.execute(
+                    """
+                    SELECT id, device_id, short_code, reason_summary, avoid_summary,
+                           budget_note, expires_at, view_count, created_at
+                    FROM shopkeeper_cards
+                    WHERE UPPER(short_code) = ?
+                    """,
+                    (code,),
+                )
+                row = cur.fetchone()
+                if not row:
+                    return {"status": "not_found"}
+                card = dict(row)
+                with conn:
+                    conn.execute(
+                        "UPDATE shopkeeper_cards SET view_count = COALESCE(view_count, 0) + 1 WHERE id = ?",
+                        (card["id"],),
+                    )
+                card["view_count"] = int(card.get("view_count") or 0) + 1
+                return {"status": "ok", "card": card}
 
             logger.warning("Unrecognized RPC function: %s", function)
             return {"status": "ok"}

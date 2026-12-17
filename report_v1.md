@@ -76,7 +76,20 @@ Mock files deleted: `mockData.js`, `FilterBar.jsx`, `sync_mock_data.py`, `clean_
 | Admin console cleanups | ✅ | Removed password-hint placeholders from `AdminApp.jsx` login gate; switched API Docs link to `API_DOCS_URL` |
 | Tests & CI gates | ✅ | `tests/test_admin_tools.py` (16 tests). `pytest` **187 passed**, `ruff` clean, `npm run build` passes |
 
-Still open: rotate the admin secrets; migrations 08, 09, 11, 12, 13 on live (then run the seed script and live-test upload/dry-run); Phase 6 commit; Phase 7 Vercel config.
+### 2026-12-16: Phase 6 (CI green) + Phase 7 Vercel prep & code debt
+
+| Item | Status | What changed |
+|---|---|---|
+| Phase 6 commits & CI | ✅ | 6 logical commits on `main`, obsolete ad-hoc scripts removed, GitHub Actions CI green (`ruff`, `pytest`, `vite build`) |
+| Vercel deployment config | ✅ | Added `frontend/vercel.json` (SPA rewrite + `/assets`/`/media` cache headers), `backend/vercel.json`, `backend/api/index.py` (tested against `main.app`), and production `VITE_API_BASE_URL` console guard in `admin/api.js` |
+| Serverless proxy IP hardening | ✅ | `core/security.py` `client_ip()` now supports `TRUSTED_PROXIES=*` (including `scope["client"] = None`), `x-vercel-forwarded-for`, and `x-real-ip` fallback |
+| `services/device_service.py` | ✅ | Extracted `create_device`, `update_device`, `deactivate_device`, and category-rank helpers from `routers/admin.py`; `routers/admin_tools.py` now calls `device_service.create_device` |
+| Category icon & colour pickers | ✅ | `admin/sections/Categories.jsx` now renders a Lucide icon picker (`lib/icons.js`) and `<input type="color">` swatch synced with hex input |
+| Storefront accounts, reviews, compare & retail cards | ✅ | Added `lib/useAuth.js` + bearer auth in `lib/api.js`, `/account` (`AccountPage.jsx`), device reviews & price alerts (`DevicePage.jsx`), server compare (`ComparisonModal.jsx` + `/compare/<id>` `ComparePage.jsx`), `/card/<code>` (`CardPage.jsx`), and form editors in `SiteContent.jsx` (`hero`, `trust`, `footer`, `budget_tiers`) |
+| Browser E2E + SQLite parity & overlay fixes | ✅ | Verified desktop (1280×800) & mobile (375×812) routes + Tailwind overlays in headless Edge; fixed `AdvisorLauncher` / `ComparisonDrawer` bottom-right overlap, `recommendation_rules` SQLite upsert constraint, `comparison_sessions.device_ids` JSON decoding, and `fn_increment_card_view` SQLite RPC |
+| Tests & checks | ✅ | `pytest` **190 passed**, `ruff` clean, `npm run build` passes |
+
+Still open (user/dashboard actions): rotate `.env` secrets (`0.1`); apply live Supabase migrations `08`, `09`, `11`, `12`, `13` (`0.2`) and run `seed_site_settings.py` (`0.3`); live upload/import check (`1.7`); create & configure the two Vercel projects (`3.1`–`3.6`) and run V1 acceptance (`4.1`–`4.8`).
 
 ---
 

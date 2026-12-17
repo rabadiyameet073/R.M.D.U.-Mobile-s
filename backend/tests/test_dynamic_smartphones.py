@@ -178,3 +178,66 @@ def test_admin_dynamic_phone_lifecycle(client, admin_headers):
 
     admin_after = client.get(f"{API}/admin/devices/{device_id}", headers=admin_headers)
     assert admin_after.status_code == 404
+
+
+def test_rules_compare_session_and_retail_card_roundtrip(client, admin_headers):
+    # 1. Upsert a scoring rule (verifies SQLite unique constraint on priority + rule_name default).
+    rule = client.put(
+        f"{API}/admin/rules",
+        headers=admin_headers,
+        json={
+            "priority": "all-rounder",
+            "weight_perf": 0.25,
+            "weight_camera": 0.20,
+            "weight_battery": 0.20,
+            "weight_display": 0.15,
+            "weight_value": 0.10,
+            "weight_build": 0.05,
+            "weight_software": 0.05,
+        },
+    )
+    assert rule.status_code == 200, rule.text
+
+    # 2. Create two active devices and run POST /compare -> GET /compare/{session_id}.
+    d1 = client.post(
+        f"{API}/admin/devices",
+        headers=admin_headers,
+        json={"name": "Compare Alpha", "brand_name": "Alpha", "price": 25000, "is_active": True},
+    ).json()
+    d2 = client.post(
+        f"{API}/admin/devices",
+        headers=admin_headers,
+        json={"name": "Compare Beta", "brand_name": "Beta", "price": 30000, "is_active": True},
+    ).json()
+
+    cmp_res = client.post(
+        f"{API}/compare",
+        json={"devices": [d1["id"], d2["id"]], "priority": "all-rounder", "save_session": True},
+    )
+    assert cmp_res.status_code == 200, cmp_res.text
+    session_id = cmp_res.json()["session_id"]
+    assert session_id
+
+    reopened = client.get(f"{API}/compare/{session_id}")
+    assert reopened.status_code == 200, reopened.text
+    assert [item["id"] for item in reopened.json()["devices"]] == [d1["id"], d2["id"]]
+
+    # 3. Retail card lookup increments view_count and returns the hydrated device.
+    import asyncio
+
+    asyncio.run(
+        db.insert(
+            "shopkeeper_cards",
+            {
+                "device_id": d1["id"],
+                "short_code": "CARD99",
+                "reason_summary": "Best under 25k",
+                "view_count": 2,
+            },
+        )
+    )
+    card_res = client.get(f"{API}/retail/cards/CARD99")
+    assert card_res.status_code == 200, card_res.text
+    card = card_res.json()
+    assert card["view_count"] == 3
+    assert card["device"]["id"] == d1["id"]

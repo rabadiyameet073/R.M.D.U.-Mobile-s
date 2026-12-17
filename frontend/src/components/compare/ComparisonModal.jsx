@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
-import { Check, X } from 'lucide-react';
+import { Check, Share2, X } from 'lucide-react';
 import { useCompare } from '../../lib/useCompare';
-import { formatPrice } from '../../lib/api';
+import { apiPost, compareHref, formatPrice } from '../../lib/api';
 
 const SPEC_GROUPS = [
   {
@@ -75,6 +75,33 @@ function getNestedValue(obj, path) {
 export default function ComparisonModal() {
   const { pinned, unpinDevice, isCompareModalOpen, closeCompareModal } = useCompare();
   const [highlightDiffs, setHighlightDiffs] = useState(false);
+  const [priority, setPriority] = useState('all-rounder');
+  const [sharing, setSharing] = useState(false);
+  const [serverResult, setServerResult] = useState(null);
+  const [shareError, setShareError] = useState(null);
+
+  useEffect(() => {
+    setServerResult(null);
+    setShareError(null);
+  }, [pinned, priority]);
+
+  const saveAndShare = async () => {
+    if (pinned.length < 2) return;
+    setSharing(true);
+    setShareError(null);
+    try {
+      const result = await apiPost('/compare', {
+        devices: pinned.map((d) => d.id || d.slug),
+        priority,
+        save_session: true,
+      });
+      setServerResult(result);
+    } catch (err) {
+      setShareError(err.message || 'Could not score comparison.');
+    } finally {
+      setSharing(false);
+    }
+  };
 
   useEffect(() => {
     const handleKeyDown = (e) => {
@@ -96,7 +123,7 @@ export default function ComparisonModal() {
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-6 bg-black/85 backdrop-blur-xl animate-fadeIn"
+      className="fixed inset-0 z-[10000] flex items-center justify-center p-3 sm:p-6 bg-black/85 backdrop-blur-xl animate-fadeIn"
       role="dialog"
       aria-modal="true"
       aria-label="Side-by-side device comparison"
@@ -116,7 +143,28 @@ export default function ComparisonModal() {
             </p>
           </div>
 
-          <div className="flex items-center gap-3">
+          <div className="flex items-center gap-2 flex-wrap">
+            <select
+              aria-label="Scoring priority"
+              value={priority}
+              onChange={(e) => setPriority(e.target.value)}
+              className="text-xs px-2.5 py-1.5 rounded-lg bg-white/5 text-white/80 border border-white/10"
+            >
+              <option value="all-rounder">All-rounder</option>
+              <option value="gaming">Gaming</option>
+              <option value="camera">Camera</option>
+              <option value="battery">Battery</option>
+              <option value="value">Value</option>
+            </select>
+            <button
+              type="button"
+              onClick={saveAndShare}
+              disabled={sharing || pinned.length < 2}
+              className="text-xs px-3 py-1.5 rounded-lg border border-amber-400/40 bg-amber-400/15 text-amber-300 hover:bg-amber-400/25 transition-all disabled:opacity-50"
+            >
+              <Share2 size={13} className="inline-block mr-1.5" />
+              {sharing ? 'Scoring…' : 'Score & Share'}
+            </button>
             <button
               onClick={() => setHighlightDiffs(!highlightDiffs)}
               className={`text-xs px-3 py-1.5 rounded-lg border transition-all ${
@@ -142,6 +190,28 @@ export default function ComparisonModal() {
             </button>
           </div>
         </div>
+
+        {/* Server-scored verdict banner */}
+        {serverResult || shareError ? (
+          <div className="px-6 py-3 border-b border-white/10 bg-[#14141f] flex items-center justify-between gap-4 flex-wrap text-xs">
+            {shareError ? (
+              <span className="text-red-400">{shareError}</span>
+            ) : (
+              <>
+                <span className="text-white/90">{serverResult.verdict}</span>
+                {serverResult.session_id ? (
+                  <a
+                    href={compareHref(serverResult.session_id)}
+                    onClick={closeCompareModal}
+                    className="px-3 py-1 rounded bg-amber-400 text-black font-semibold hover:bg-amber-300 transition-colors"
+                  >
+                    Open shareable scoreboard →
+                  </a>
+                ) : null}
+              </>
+            )}
+          </div>
+        ) : null}
 
         {/* Scrollable table */}
         <div className="overflow-auto flex-1 p-4 sm:p-6">

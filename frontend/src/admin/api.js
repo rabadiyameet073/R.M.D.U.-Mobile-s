@@ -21,6 +21,10 @@ const TOKEN_STORAGE = 'rmdu.admin.token';
 const OPERATOR_STORAGE = 'rmdu.admin.operator';
 const KEY_STORAGE = 'rmdu.admin.key';
 
+if (import.meta.env.PROD && !import.meta.env.VITE_API_BASE_URL) {
+  console.error('[RMDU Admin API] VITE_API_BASE_URL was not set at build time; admin API calls will fail.');
+}
+
 export const API_BASE = (import.meta.env.VITE_API_BASE_URL || DEFAULT_BASE).replace(/\/+$/, '');
 
 function readStore(name) {

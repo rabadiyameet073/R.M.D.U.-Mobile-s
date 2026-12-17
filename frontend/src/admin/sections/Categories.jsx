@@ -9,6 +9,7 @@
 import React, { useEffect, useState } from 'react';
 
 import { api } from '../api';
+import { iconFor } from '../../lib/icons';
 import {
   Badge,
   Button,
@@ -31,6 +32,22 @@ import {
 // Mirrors `--accent` in styles/global.css: a new category needs a colour before it
 // has one, and the storefront accent is the least surprising default.
 const DEFAULT_COLOR = '#c9a96e';
+
+const ICON_OPTIONS = [
+  'banknote',
+  'gamepad',
+  'camera',
+  'battery',
+  'crown',
+  'sparkles',
+  'layers',
+  'microscope',
+  'scale',
+  'target',
+  'shield',
+  'star',
+  'zap',
+];
 
 const BLANK = {
   name: '',
@@ -324,20 +341,55 @@ export default function CategoriesSection({ notify, refreshStats }) {
                 max="999"
               />
             </Field>
-            <Field label="Icon" hint="Lucide icon name">
-              <TextInput
-                value={editing.icon}
-                onChange={(value) => setEditing({ ...editing, icon: value })}
-                maxLength={50}
-                placeholder="gamepad-2"
-              />
+            <Field label="Icon" span={2} hint="Pick an icon or type any name from lib/icons.js.">
+              <div className="adm-icon-picker">
+                <div className="adm-media-field">
+                  <span className="adm-icon-preview" aria-hidden="true">
+                    {React.createElement(iconFor(editing.icon), { size: 16 })}
+                  </span>
+                  <TextInput
+                    value={editing.icon}
+                    onChange={(value) => setEditing({ ...editing, icon: value })}
+                    maxLength={50}
+                    placeholder="gamepad"
+                  />
+                </div>
+                <div className="adm-icon-grid" role="group" aria-label="Category icon choices">
+                  {ICON_OPTIONS.map((name) => {
+                    const Icon = iconFor(name);
+                    const active = (editing.icon || '').trim().toLowerCase() === name;
+                    return (
+                      <button
+                        key={name}
+                        type="button"
+                        className={cx('adm-icon-chip', active && 'is-active')}
+                        onClick={() => setEditing({ ...editing, icon: name })}
+                        title={name}
+                      >
+                        <Icon size={14} />
+                        <span>{name}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
             </Field>
-            <Field label="Colour" hint="Hex, e.g. #c9a96e">
-              <TextInput
-                value={editing.color_hex}
-                onChange={(value) => setEditing({ ...editing, color_hex: value })}
-                maxLength={7}
-              />
+            <Field label="Colour" hint="Pick a colour or enter a hex value (e.g. #c9a96e).">
+              <div className="adm-color-field">
+                <input
+                  type="color"
+                  className="adm-color-swatch"
+                  value={/^#[0-9a-f]{6}$/i.test(editing.color_hex) ? editing.color_hex : DEFAULT_COLOR}
+                  onChange={(event) => setEditing({ ...editing, color_hex: event.target.value })}
+                  aria-label="Pick category colour"
+                />
+                <TextInput
+                  value={editing.color_hex}
+                  onChange={(value) => setEditing({ ...editing, color_hex: value })}
+                  maxLength={7}
+                  placeholder="#c9a96e"
+                />
+              </div>
             </Field>
             <Field label="Description" span={2}>
               <Textarea

@@ -80,7 +80,7 @@ export default function AiMatchmakerModal({ isOpen, onClose }) {
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/85 backdrop-blur-xl animate-fadeIn"
+      className="fixed inset-0 z-[10000] flex items-center justify-center p-4 bg-black/85 backdrop-blur-xl animate-fadeIn"
       role="dialog"
       aria-modal="true"
       aria-label="Smartphone recommendation quiz"

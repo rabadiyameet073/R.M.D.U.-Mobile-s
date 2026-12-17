@@ -28,7 +28,18 @@
   backdrop-filter: blur(14px);
   -webkit-backdrop-filter: blur(14px);
   cursor: pointer;
-  transition: transform 0.22s var(--ease-out-expo), box-shadow 0.22s var(--ease-out-expo), border-color 0.22s ease, background 0.22s ease;
+  transition: transform 0.22s var(--ease-out-expo), box-shadow 0.22s var(--ease-out-expo), border-color 0.22s ease, background 0.22s ease, bottom 0.22s ease;
+}
+
+/* Keep the floating launcher clear of the pinned ComparisonDrawer tray */
+body.has-compare-tray .advisor-launcher-btn {
+  bottom: 5.5rem;
+}
+
+@media (max-width: 640px) {
+  body.has-compare-tray .advisor-launcher-btn {
+    bottom: 8rem;
+  }
 }
 
 .advisor-launcher-btn:hover {

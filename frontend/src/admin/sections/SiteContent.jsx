@@ -20,12 +20,32 @@ import {
   Loading,
   Modal,
   Notice,
+  NumberInput,
   SectionHeader,
+  Select,
   TextInput,
   Textarea,
   Toggle,
   useApi,
 } from '../ui';
+
+const FORM_KEYS = new Set(['hero', 'trust', 'footer', 'budget_tiers']);
+const SOCIAL_NETWORKS = ['youtube', 'instagram', 'linkedin', 'x'];
+const ICON_CHOICES = [
+  'banknote',
+  'gamepad',
+  'camera',
+  'battery',
+  'crown',
+  'sparkles',
+  'layers',
+  'microscope',
+  'scale',
+  'target',
+  'shield',
+  'star',
+  'zap',
+];
 
 const KEY_PATTERN = /^[a-z][a-z0-9_]{1,79}$/;
 
@@ -45,6 +65,7 @@ function formatDate(value) {
 export default function SiteContentSection({ notify }) {
   const list = useApi(() => api('/admin/site/settings', { admin: true }), []);
   const [editing, setEditing] = useState(null); // { key, value, description, is_public, version } | BLANK
+  const [editorMode, setEditorMode] = useState('json'); // 'form' | 'json'
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState(null);
   const [uploadedUrl, setUploadedUrl] = useState('');
@@ -56,6 +77,7 @@ export default function SiteContentSection({ notify }) {
     setProblem(null);
     setUploadedUrl('');
     setCopied(false);
+    setEditorMode('json');
     setEditing({ ...BLANK });
   };
 
@@ -63,6 +85,8 @@ export default function SiteContentSection({ notify }) {
     setProblem(null);
     setUploadedUrl('');
     setCopied(false);
+    const hasForm = FORM_KEYS.has(row.key);
+    setEditorMode(hasForm ? 'form' : 'json');
     setEditing({
       key: row.key,
       value: JSON.stringify(row.value ?? {}, null, 2),
@@ -70,6 +94,20 @@ export default function SiteContentSection({ notify }) {
       is_public: Boolean(row.is_public),
       version: row.version,
     });
+  };
+
+  const parsedDoc = useMemo(() => {
+    if (!editing?.value) return null;
+    try {
+      const parsed = JSON.parse(editing.value);
+      return parsed && typeof parsed === 'object' ? parsed : null;
+    } catch {
+      return null;
+    }
+  }, [editing?.value]);
+
+  const updateDoc = (nextDoc) => {
+    setEditing((prev) => (prev ? { ...prev, value: JSON.stringify(nextDoc, null, 2) } : prev));
   };
 
   const copyUrl = async () => {
@@ -255,15 +293,47 @@ export default function SiteContentSection({ notify }) {
               />
             </Field>
 
-            <Field label="Document" span={2} hint="A JSON object or array. This is what the site renders.">
-              <Textarea
-                value={editing.value}
-                onChange={(value) => setEditing({ ...editing, value })}
-                rows={14}
-                maxLength={20000}
-                spellCheck={false}
-              />
-            </Field>
+            <div className="adm-field adm-field--wide">
+              <div className="adm-card__head">
+                <span className="adm-field__label">Document</span>
+                {FORM_KEYS.has(editing.key) ? (
+                  <div className="adm-row-actions">
+                    <Button
+                      variant={editorMode === 'form' ? 'solid' : 'ghost'}
+                      size="sm"
+                      disabled={!parsedDoc}
+                      onClick={() => setEditorMode('form')}
+                    >
+                      Form editor
+                    </Button>
+                    <Button
+                      variant={editorMode === 'json' ? 'solid' : 'ghost'}
+                      size="sm"
+                      onClick={() => setEditorMode('json')}
+                    >
+                      Raw JSON
+                    </Button>
+                  </div>
+                ) : null}
+              </div>
+
+              {editorMode === 'form' && FORM_KEYS.has(editing.key) && parsedDoc ? (
+                <SectionFormEditor sectionKey={editing.key} doc={parsedDoc} onChange={updateDoc} />
+              ) : (
+                <>
+                  <Textarea
+                    value={editing.value}
+                    onChange={(value) => setEditing({ ...editing, value })}
+                    rows={14}
+                    maxLength={20000}
+                    spellCheck={false}
+                  />
+                  <span className="adm-field__hint">
+                    A JSON object or array. This is what the site renders.
+                  </span>
+                </>
+              )}
+            </div>
 
             <Field
               label="Media upload"
@@ -333,4 +403,317 @@ export default function SiteContentSection({ notify }) {
       </Modal>
     </div>
   );
+}
+
+function SectionFormEditor({ sectionKey, doc, onChange }) {
+  if (sectionKey === 'hero') {
+    const primary = doc.primary_cta || { label: '', href: '' };
+    return (
+      <div className="adm-form-grid">
+        <Field label="Eyebrow" span={2}>
+          <TextInput value={doc.eyebrow || ''} onChange={(v) => onChange({ ...doc, eyebrow: v })} />
+        </Field>
+        <Field label="Title" span={2} hint="Use a newline for a deliberate two-line heading.">
+          <Textarea value={doc.title || ''} rows={2} onChange={(v) => onChange({ ...doc, title: v })} />
+        </Field>
+        <Field label="Subtitle" span={2}>
+          <TextInput value={doc.subtitle || ''} onChange={(v) => onChange({ ...doc, subtitle: v })} />
+        </Field>
+        <Field label="Primary CTA label">
+          <TextInput
+            value={primary.label || ''}
+            onChange={(v) => onChange({ ...doc, primary_cta: { ...primary, label: v } })}
+          />
+        </Field>
+        <Field label="Primary CTA href">
+          <TextInput
+            value={primary.href || ''}
+            onChange={(v) => onChange({ ...doc, primary_cta: { ...primary, href: v } })}
+          />
+        </Field>
+        <Field label="Quiz CTA label" span={2}>
+          <TextInput
+            value={doc.quiz_cta_label || ''}
+            onChange={(v) => onChange({ ...doc, quiz_cta_label: v })}
+          />
+        </Field>
+      </div>
+    );
+  }
+
+  if (sectionKey === 'trust') {
+    const features = Array.isArray(doc.features) ? doc.features : [];
+    const cta = doc.cta || { label: '', href: '' };
+    const setFeature = (idx, patch) =>
+      onChange({
+        ...doc,
+        features: features.map((item, i) => (i === idx ? { ...item, ...patch } : item)),
+      });
+    return (
+      <div className="adm-stack">
+        <div className="adm-form-grid">
+          <Field label="Label">
+            <TextInput value={doc.label || ''} onChange={(v) => onChange({ ...doc, label: v })} />
+          </Field>
+          <Field label="Title">
+            <TextInput value={doc.title || ''} onChange={(v) => onChange({ ...doc, title: v })} />
+          </Field>
+          <Field label="CTA label">
+            <TextInput value={cta.label || ''} onChange={(v) => onChange({ ...doc, cta: { ...cta, label: v } })} />
+          </Field>
+          <Field label="CTA href">
+            <TextInput value={cta.href || ''} onChange={(v) => onChange({ ...doc, cta: { ...cta, href: v } })} />
+          </Field>
+        </div>
+
+        <div className="adm-stack">
+          <div className="adm-card__head">
+            <strong>Trust cards</strong>
+            <Button
+              variant="ghost"
+              size="sm"
+              onClick={() =>
+                onChange({ ...doc, features: [...features, { icon: 'sparkles', title: '', body: '' }] })
+              }
+            >
+              Add card
+            </Button>
+          </div>
+          {features.map((item, idx) => (
+            <div key={idx} className="adm-card adm-form-grid">
+              <Field label="Icon">
+                <Select
+                  value={item.icon || 'sparkles'}
+                  onChange={(v) => setFeature(idx, { icon: v })}
+                  options={ICON_CHOICES}
+                />
+              </Field>
+              <Field label="Title">
+                <TextInput value={item.title || ''} onChange={(v) => setFeature(idx, { title: v })} />
+              </Field>
+              <Field label="Body" span={2}>
+                <TextInput value={item.body || ''} onChange={(v) => setFeature(idx, { body: v })} />
+              </Field>
+              <div>
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  onClick={() => onChange({ ...doc, features: features.filter((_, i) => i !== idx) })}
+                >
+                  Remove card
+                </Button>
+              </div>
+            </div>
+          ))}
+        </div>
+      </div>
+    );
+  }
+
+  if (sectionKey === 'footer') {
+    const features = Array.isArray(doc.features) ? doc.features : [];
+    const links = Array.isArray(doc.links) ? doc.links : [];
+    const social = Array.isArray(doc.social) ? doc.social : [];
+    return (
+      <div className="adm-stack">
+        <Field label="Footer note" span={2}>
+          <TextInput value={doc.note || ''} onChange={(v) => onChange({ ...doc, note: v })} />
+        </Field>
+
+        <div className="adm-card__head">
+          <strong>Feature pillars</strong>
+          <Button
+            variant="ghost"
+            size="sm"
+            onClick={() => onChange({ ...doc, features: [...features, { title: '', body: '' }] })}
+          >
+            Add pillar
+          </Button>
+        </div>
+        {features.map((item, idx) => (
+          <div key={idx} className="adm-card adm-form-grid">
+            <Field label="Title" span={2}>
+              <TextInput
+                value={item.title || ''}
+                onChange={(v) =>
+                  onChange({
+                    ...doc,
+                    features: features.map((f, i) => (i === idx ? { ...f, title: v } : f)),
+                  })
+                }
+              />
+            </Field>
+            <Field label="Body" span={2}>
+              <Textarea
+                rows={2}
+                value={item.body || ''}
+                onChange={(v) =>
+                  onChange({
+                    ...doc,
+                    features: features.map((f, i) => (i === idx ? { ...f, body: v } : f)),
+                  })
+                }
+              />
+            </Field>
+            <Button
+              variant="ghost"
+              size="sm"
+              onClick={() => onChange({ ...doc, features: features.filter((_, i) => i !== idx) })}
+            >
+              Remove pillar
+            </Button>
+          </div>
+        ))}
+
+        <div className="adm-card__head">
+          <strong>Footer links</strong>
+          <Button
+            variant="ghost"
+            size="sm"
+            onClick={() => onChange({ ...doc, links: [...links, { label: '', href: '' }] })}
+          >
+            Add link
+          </Button>
+        </div>
+        {links.map((item, idx) => (
+          <div key={idx} className="adm-form-grid">
+            <Field label="Label">
+              <TextInput
+                value={item.label || ''}
+                onChange={(v) =>
+                  onChange({
+                    ...doc,
+                    links: links.map((l, i) => (i === idx ? { ...l, label: v } : l)),
+                  })
+                }
+              />
+            </Field>
+            <Field label="Href">
+              <div className="adm-media-field">
+                <TextInput
+                  value={item.href || ''}
+                  onChange={(v) =>
+                    onChange({
+                      ...doc,
+                      links: links.map((l, i) => (i === idx ? { ...l, href: v } : l)),
+                    })
+                  }
+                />
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  onClick={() => onChange({ ...doc, links: links.filter((_, i) => i !== idx) })}
+                >
+                  ×
+                </Button>
+              </div>
+            </Field>
+          </div>
+        ))}
+
+        <div className="adm-card__head">
+          <strong>Social profiles</strong>
+          <Button
+            variant="ghost"
+            size="sm"
+            onClick={() => onChange({ ...doc, social: [...social, { network: 'youtube', href: '' }] })}
+          >
+            Add social
+          </Button>
+        </div>
+        {social.map((item, idx) => (
+          <div key={idx} className="adm-form-grid">
+            <Field label="Network">
+              <Select
+                value={item.network || 'youtube'}
+                onChange={(v) =>
+                  onChange({
+                    ...doc,
+                    social: social.map((s, i) => (i === idx ? { ...s, network: v } : s)),
+                  })
+                }
+                options={SOCIAL_NETWORKS}
+              />
+            </Field>
+            <Field label="URL">
+              <div className="adm-media-field">
+                <TextInput
+                  value={item.href || ''}
+                  placeholder="https://…"
+                  onChange={(v) =>
+                    onChange({
+                      ...doc,
+                      social: social.map((s, i) => (i === idx ? { ...s, href: v } : s)),
+                    })
+                  }
+                />
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  onClick={() => onChange({ ...doc, social: social.filter((_, i) => i !== idx) })}
+                >
+                  ×
+                </Button>
+              </div>
+            </Field>
+          </div>
+        ))}
+      </div>
+    );
+  }
+
+  if (sectionKey === 'budget_tiers') {
+    const tiers = Array.isArray(doc) ? doc : [];
+    const setTier = (idx, patch) =>
+      onChange(tiers.map((t, i) => (i === idx ? { ...t, ...patch } : t)));
+    return (
+      <div className="adm-stack">
+        <div className="adm-card__head">
+          <strong>Budget tiers</strong>
+          <Button
+            variant="ghost"
+            size="sm"
+            onClick={() => onChange([...tiers, { id: '', label: '', min: 0, max: null }])}
+          >
+            Add tier
+          </Button>
+        </div>
+        {tiers.map((tier, idx) => (
+          <div key={idx} className="adm-card adm-form-grid">
+            <Field label="ID">
+              <TextInput value={tier.id || ''} onChange={(v) => setTier(idx, { id: v })} />
+            </Field>
+            <Field label="Label">
+              <TextInput value={tier.label || ''} onChange={(v) => setTier(idx, { label: v })} />
+            </Field>
+            <Field label="Min (INR)">
+              <NumberInput
+                value={tier.min ?? 0}
+                min="0"
+                onChange={(v) => setTier(idx, { min: v === '' ? 0 : Number(v) })}
+              />
+            </Field>
+            <Field label="Max (INR, blank = no cap)">
+              <NumberInput
+                value={tier.max ?? ''}
+                min="0"
+                onChange={(v) => setTier(idx, { max: v === '' ? null : Number(v) })}
+              />
+            </Field>
+            <div>
+              <Button
+                variant="ghost"
+                size="sm"
+                onClick={() => onChange(tiers.filter((_, i) => i !== idx))}
+              >
+                Remove tier
+              </Button>
+            </div>
+          </div>
+        ))}
+      </div>
+    );
+  }
+
+  return null;
 }

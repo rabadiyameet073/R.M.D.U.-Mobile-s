@@ -140,3 +140,36 @@ def test_destructive_guard(monkeypatch):
     monkeypatch.setenv("APP_ENV", "production")
     with pytest.raises(SystemExit):
         confirm_destructive("wipe", ["--confirm", "abcdref"])
+
+
+# ── Phase 7: Vercel proxy IP resolution & serverless entrypoint ────────────────
+def test_client_ip_respects_trusted_proxies_and_vercel_headers(monkeypatch):
+    from core.security import client_ip
+
+    scope = {
+        "client": ("10.0.0.5", 443),
+        "headers": [
+            (b"x-forwarded-for", b"198.51.100.7, 10.0.0.2"),
+            (b"x-real-ip", b"198.51.100.9"),
+        ],
+    }
+
+    # Untrusted peer: ignore forwarding headers to prevent spoofing.
+    monkeypatch.setattr(settings, "trusted_proxies", "")
+    assert client_ip(scope) == "10.0.0.5"
+
+    # Explicit CIDR list: walk right-to-left skipping trusted hops.
+    monkeypatch.setattr(settings, "trusted_proxies", "10.0.0.0/8")
+    assert client_ip(scope) == "198.51.100.7"
+
+    # Wildcard proxy trust (e.g. Vercel dynamic edge IPs, even when peer is None).
+    monkeypatch.setattr(settings, "trusted_proxies", "*")
+    assert client_ip({"headers": [(b"x-vercel-forwarded-for", b"203.0.113.44")]}) == "203.0.113.44"
+    assert client_ip({"headers": [(b"x-real-ip", b"203.0.113.55")]}) == "203.0.113.55"
+
+
+def test_vercel_entrypoint_exports_fastapi_app():
+    from api.index import app as vercel_app
+    from main import app as main_app
+
+    assert vercel_app is main_app

@@ -1,9 +1,16 @@
-import React from 'react';
+import React, { useEffect } from 'react';
 import { useCompare } from '../../lib/useCompare';
 import { formatPrice } from '../../lib/api';
 
 export default function ComparisonDrawer() {
   const { pinned, unpinDevice, clearPinned, openCompareModal, notice } = useCompare();
+
+  useEffect(() => {
+    document.body.classList.toggle('has-compare-tray', pinned.length > 0);
+    return () => {
+      document.body.classList.remove('has-compare-tray');
+    };
+  }, [pinned.length]);
 
   if (pinned.length === 0 && !notice) return null;
 
