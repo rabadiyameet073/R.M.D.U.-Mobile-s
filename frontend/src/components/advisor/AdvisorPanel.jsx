@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { Check, Send, X } from 'lucide-react';
 import AdvisorMessage from './AdvisorMessage';
 import RmduLoader from '../common/RmduLoader';
+import { useAnimatedPresence } from '../../lib/useAnimatedPresence';
 import '../../styles/advisor.css';
 
 export default function AdvisorPanel({
@@ -17,6 +18,7 @@ export default function AdvisorPanel({
 }) {
   const isManualRanking = rankingMode === 'manual';
   const [inputText, setInputText] = useState('');
+  const { rendered, isClosing } = useAnimatedPresence(isOpen, 240);
   const messagesEndRef = useRef(null);
   const dialogRef = useRef(null);
   const inputRef = useRef(null);
@@ -95,18 +97,18 @@ export default function AdvisorPanel({
     sendMessage(label, chipValue);
   };
 
-  if (!isOpen) return null;
+  if (!rendered) return null;
 
   return (
     <div
-      className="advisor-backdrop"
+      className={`advisor-backdrop${isClosing ? ' is-closing' : ''}`}
       onClick={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}
     >
       <section
         ref={dialogRef}
-        className="advisor-panel"
+        className={`advisor-panel${isClosing ? ' is-closing' : ''}`}
         role="dialog"
         aria-modal="true"
         aria-labelledby="advisor-panel-title"

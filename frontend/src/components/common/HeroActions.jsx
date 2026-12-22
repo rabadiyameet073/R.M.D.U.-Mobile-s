@@ -17,8 +17,14 @@ export default function HeroActions({
   quizLabel,
 }) {
   const [isQuizOpen, setIsQuizOpen] = useState(false);
+  const [hasOpenedQuiz, setHasOpenedQuiz] = useState(false);
 
   if (!primaryLabel && !quizLabel) return null;
+
+  const openQuiz = () => {
+    setHasOpenedQuiz(true);
+    setIsQuizOpen(true);
+  };
 
   return (
     <>
@@ -33,14 +39,14 @@ export default function HeroActions({
         ) : null}
 
         {quizLabel ? (
-          <button type="button" onClick={() => setIsQuizOpen(true)} className="btn-quiz-hero">
+          <button type="button" onClick={openQuiz} className="btn-quiz-hero">
             <Sparkles size={14} color="currentColor" aria-hidden="true" />
             <span>{quizLabel}</span>
           </button>
         ) : null}
       </div>
 
-      {isQuizOpen ? (
+      {hasOpenedQuiz ? (
         <Suspense fallback={null}>
           <AiMatchmakerModal isOpen={isQuizOpen} onClose={() => setIsQuizOpen(false)} />
         </Suspense>

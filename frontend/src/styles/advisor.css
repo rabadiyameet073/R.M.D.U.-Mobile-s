@@ -87,6 +87,16 @@ body.has-compare-tray .advisor-launcher-btn {
   to { opacity: 1; }
 }
 
+@keyframes advisor-fade-out {
+  from { opacity: 1; }
+  to { opacity: 0; }
+}
+
+.advisor-backdrop.is-closing {
+  animation: advisor-fade-out 0.22s var(--ease-luxury, cubic-bezier(0.22, 1, 0.36, 1)) both;
+  pointer-events: none;
+}
+
 .advisor-panel {
   position: fixed;
   bottom: 6rem;
@@ -105,17 +115,66 @@ body.has-compare-tray .advisor-launcher-btn {
   overflow: hidden;
   z-index: 9996;
   transform-origin: bottom right;
-  animation: advisor-popover-in 0.22s var(--ease-out-expo);
+  animation: advisor-popover-in 0.24s var(--ease-luxury, cubic-bezier(0.22, 1, 0.36, 1)) both;
+}
+
+.advisor-panel.is-closing {
+  animation: advisor-popover-out 0.22s var(--ease-luxury, cubic-bezier(0.22, 1, 0.36, 1)) both;
+  pointer-events: none;
 }
 
 @keyframes advisor-popover-in {
   from {
     opacity: 0;
-    transform: scale(0.96) translateY(12px);
+    transform: translate3d(0, 14px, 0) scale(0.96);
   }
   to {
     opacity: 1;
-    transform: scale(1) translateY(0);
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+@keyframes advisor-popover-out {
+  from {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  to {
+    opacity: 0;
+    transform: translate3d(0, 14px, 0) scale(0.96);
+  }
+}
+
+@keyframes advisor-sheet-in {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 32px, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+@keyframes advisor-sheet-out {
+  from {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+  to {
+    opacity: 0;
+    transform: translate3d(0, 32px, 0);
+  }
+}
+
+@keyframes advisor-msg-in {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 8px, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
   }
 }
 
@@ -305,6 +364,7 @@ body.has-compare-tray .advisor-launcher-btn {
   flex-direction: column;
   gap: 0.65rem;
   max-width: 100%;
+  animation: advisor-msg-in 0.24s var(--ease-luxury, cubic-bezier(0.22, 1, 0.36, 1)) both;
 }
 
 .advisor-message-wrapper.is-user {
@@ -699,6 +759,17 @@ body.has-compare-tray .advisor-launcher-btn {
     max-height: 100dvh;
     border-radius: 0;
     border: none;
+    transform-origin: bottom center;
+    animation: advisor-sheet-in 0.28s var(--ease-luxury, cubic-bezier(0.22, 1, 0.36, 1)) both;
+  }
+
+  .advisor-panel.is-closing {
+    animation: advisor-sheet-out 0.24s var(--ease-luxury, cubic-bezier(0.22, 1, 0.36, 1)) both;
+  }
+
+  .advisor-launcher-btn:active,
+  .advisor-chip:active {
+    transform: scale(0.97);
   }
 
   .advisor-footer {
@@ -710,7 +781,10 @@ body.has-compare-tray .advisor-launcher-btn {
 @media (prefers-reduced-motion: reduce) {
   .advisor-launcher-btn,
   .advisor-panel,
+  .advisor-panel.is-closing,
   .advisor-backdrop,
+  .advisor-backdrop.is-closing,
+  .advisor-message-wrapper,
   .advisor-chip {
     animation: none !important;
     transition: none !important;

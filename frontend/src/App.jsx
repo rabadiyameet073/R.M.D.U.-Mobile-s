@@ -67,13 +67,21 @@ registerRoutePrefetcher((target) => {
   }
 });
 
-/** Mount the heavy comparison modal chunk only after the user opens it. */
+/** Mount the heavy comparison modal chunk only after the user first opens it, then keep mounted so close animations finish. */
 function CompareOverlays() {
   const { isCompareModalOpen } = useCompare();
+  const [hasOpenedModal, setHasOpenedModal] = React.useState(false);
+
+  React.useEffect(() => {
+    if (isCompareModalOpen && !hasOpenedModal) {
+      setHasOpenedModal(true);
+    }
+  }, [isCompareModalOpen, hasOpenedModal]);
+
   return (
     <>
       <ComparisonDrawer />
-      {isCompareModalOpen ? (
+      {hasOpenedModal ? (
         <Suspense fallback={null}>
           <ComparisonModal />
         </Suspense>

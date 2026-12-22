@@ -7,11 +7,13 @@ import CompareDevicePlinths from './CompareDevicePlinths';
 import ShareLinkBar from './ShareLinkBar';
 import { useCompare } from '../../lib/useCompare';
 import { useApi } from '../../lib/useApi';
+import { useAnimatedPresence } from '../../lib/useAnimatedPresence';
 import { compareHref } from '../../lib/api';
 import { evaluateComparisonRow, SPEC_GROUPS, summarizeDeviceLeads } from '../../lib/compareUtils';
 
 export default function ComparisonModal() {
   const { pinned, unpinDevice, isCompareModalOpen, closeCompareModal } = useCompare();
+  const { rendered, isClosing } = useAnimatedPresence(isCompareModalOpen, 260);
   const [differencesOnly, setDifferencesOnly] = useState(false);
   const [highlightWinners, setHighlightWinners] = useState(true);
   const [priority, setPriority] = useState('all-rounder');
@@ -123,16 +125,19 @@ export default function ComparisonModal() {
     return () => observer.disconnect();
   }, [isCompareModalOpen, pinned.length]);
 
-  if (!isCompareModalOpen) return null;
+  if (!rendered) return null;
 
   const modalNode = (
     <div
-      className="tw-overlay fixed inset-0 z-[10000] flex items-center justify-center p-2.5 sm:p-5 bg-black/85 backdrop-blur-xl animate-fadeIn"
+      className={`compare-modal-backdrop${isClosing ? ' is-closing' : ''}`}
       role="dialog"
       aria-modal="true"
       aria-label="Side-by-side device comparison"
+      onMouseDown={(e) => {
+        if (e.target === e.currentTarget) closeCompareModal();
+      }}
     >
-      <div className="compare-modal-sheet relative w-full max-w-6xl max-h-[92vh] bg-[#111114] border border-white/15 rounded-none shadow-2xl flex flex-col overflow-hidden">
+      <div className={`compare-modal-sheet${isClosing ? ' is-closing' : ''}`}>
         {/* Clean single-row modal header + non-wrapping close button */}
         <header className="compare-modal-header">
           <div className="compare-modal-title-group">

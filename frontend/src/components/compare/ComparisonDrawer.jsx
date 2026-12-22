@@ -1,9 +1,23 @@
-import React, { useEffect } from 'react';
+import React, { useEffect, useState } from 'react';
 import { useCompare } from '../../lib/useCompare';
 import { formatPrice } from '../../lib/api';
+import { useAnimatedPresence } from '../../lib/useAnimatedPresence';
 
 export default function ComparisonDrawer() {
   const { pinned, unpinDevice, clearPinned, openCompareModal, notice } = useCompare();
+  const [lastPinned, setLastPinned] = useState(pinned);
+  const [lastNotice, setLastNotice] = useState(notice);
+
+  useEffect(() => {
+    if (pinned.length > 0) setLastPinned(pinned);
+  }, [pinned]);
+
+  useEffect(() => {
+    if (notice) setLastNotice(notice);
+  }, [notice]);
+
+  const trayPresence = useAnimatedPresence(pinned.length > 0, 260);
+  const noticePresence = useAnimatedPresence(Boolean(notice), 220);
 
   useEffect(() => {
     document.body.classList.toggle('has-compare-tray', pinned.length > 0);
@@ -12,23 +26,26 @@ export default function ComparisonDrawer() {
     };
   }, [pinned.length]);
 
-  if (pinned.length === 0 && !notice) return null;
+  const visiblePinned = pinned.length > 0 ? pinned : lastPinned;
+  const visibleNotice = notice || lastNotice;
+
+  if (!trayPresence.rendered && !noticePresence.rendered) return null;
 
   return (
     <>
-      {notice && (
+      {noticePresence.rendered && visibleNotice && (
         <aside
-          className="compare-tray-notice tw-overlay fixed top-20 left-1/2 -translate-x-1/2 z-[9995] max-w-[calc(100vw-32px)] text-center bg-[#141415]/95 text-[#f4f1ea] border border-[#c9a96e]/40 px-5 py-3 backdrop-blur-xl text-base flex items-center justify-center gap-2.5"
+          className={`compare-tray-notice${noticePresence.isClosing ? ' is-closing' : ''} tw-overlay fixed top-20 left-1/2 -translate-x-1/2 z-[9995] max-w-[calc(100vw-32px)] text-center bg-[#141415]/95 text-[#f4f1ea] border border-[#c9a96e]/40 px-5 py-3 backdrop-blur-xl text-base flex items-center justify-center gap-2.5`}
           role="status"
           aria-live="polite"
         >
-          {notice}
+          {visibleNotice}
         </aside>
       )}
 
-      {pinned.length > 0 && (
+      {trayPresence.rendered && visiblePinned.length > 0 && (
         <div
-          className="compare-tray-bar tw-overlay fixed bottom-0 left-0 right-0 z-40 bg-[#141415]/95 border-t border-white/10 backdrop-blur-2xl px-4 py-3 sm:px-14 transition-all duration-300"
+          className={`compare-tray-bar${trayPresence.isClosing ? ' is-closing' : ''} tw-overlay fixed bottom-0 left-0 right-0 z-40 bg-[#141415]/95 border-t border-white/10 backdrop-blur-2xl px-4 py-3 sm:px-14`}
           role="region"
           aria-label="Smartphone Comparison Tray"
         >
@@ -39,7 +56,7 @@ export default function ComparisonDrawer() {
                 Compare ({pinned.length}/4)
               </span>
               <div className="flex items-center gap-2">
-                {pinned.map((device, index) => (
+                {visiblePinned.map((device, index) => (
                   <div
                     key={device.id || device.slug}
                     className="compare-tray-pill flex items-center gap-2 border border-white/15 pr-2.5 shrink-0"

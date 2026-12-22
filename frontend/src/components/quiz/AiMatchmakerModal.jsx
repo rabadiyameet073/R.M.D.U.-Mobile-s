@@ -1,9 +1,10 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Sparkles, Check, X } from 'lucide-react';
 import RmduLoader from '../common/RmduLoader';
 import { formatPrice, deviceHref, apiPost } from '../../lib/api';
 import { iconFor } from '../../lib/icons';
+import { useAnimatedPresence } from '../../lib/useAnimatedPresence';
 import { useCompare } from '../../lib/useCompare';
 import { budgetTiers, useSiteSettings } from '../../lib/useSiteSettings';
 
@@ -39,12 +40,29 @@ export default function AiMatchmakerModal({ isOpen, onClose }) {
   const [budget, setBudget] = useState('20k-30k');
   const [selectedFeatures, setSelectedFeatures] = useState(['five_g']);
   const [result, setResult] = useState({ status: 'idle', items: [], error: null });
+  const { rendered, isClosing } = useAnimatedPresence(isOpen, 250);
   const { pinDevice } = useCompare();
   const { settings } = useSiteSettings();
   const priorities = Array.isArray(settings.priorities) ? settings.priorities : [];
   const tiers = budgetTiers(settings);
 
-  if (!isOpen) return null;
+  useEffect(() => {
+    if (!isOpen) return undefined;
+    document.body.style.overflow = 'hidden';
+    const onKeyDown = (event) => {
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        onClose?.();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => {
+      document.body.style.overflow = '';
+      window.removeEventListener('keydown', onKeyDown);
+    };
+  }, [isOpen, onClose]);
+
+  if (!rendered) return null;
 
   const toggleFeature = (id) => {
     setSelectedFeatures((current) =>
@@ -82,12 +100,15 @@ export default function AiMatchmakerModal({ isOpen, onClose }) {
 
   const modalNode = (
     <div
-      className="tw-overlay fixed inset-0 z-[10000] flex items-center justify-center p-4 bg-black/85 backdrop-blur-xl animate-fadeIn"
+      className={`quiz-modal-backdrop${isClosing ? ' is-closing' : ''}`}
       role="dialog"
       aria-modal="true"
       aria-label="Smartphone recommendation quiz"
+      onMouseDown={(event) => {
+        if (event.target === event.currentTarget) onClose?.();
+      }}
     >
-      <div className="relative w-full max-w-xl bg-[#141415] border border-white/15 rounded-none shadow-2xl p-5 sm:p-8 flex flex-col overflow-hidden max-h-[92vh] overflow-y-auto">
+      <div className={`quiz-modal-sheet${isClosing ? ' is-closing' : ''}`}>
         {/* Top bar */}
         <div className="flex items-center justify-between pb-4 border-b border-white/10">
           <div>
@@ -128,7 +149,7 @@ export default function AiMatchmakerModal({ isOpen, onClose }) {
 
         {/* Step 1: Priority */}
         {step === 1 && (
-          <div className="space-y-3 py-2">
+          <div key="step-1" className="quiz-step-pane space-y-3 py-2">
             <h4 className="text-lg font-normal text-white">What matters most to you in daily use?</h4>
             <div className="space-y-2 max-h-[46vh] overflow-y-auto pr-1">
               {priorities.map((p) => {
@@ -167,7 +188,7 @@ export default function AiMatchmakerModal({ isOpen, onClose }) {
 
         {/* Step 2: Budget */}
         {step === 2 && (
-          <div className="space-y-3 py-2">
+          <div key="step-2" className="quiz-step-pane space-y-3 py-2">
             <h4 className="text-lg font-normal text-white">What is your budget?</h4>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 py-2">
               {tiers.map((b) => (
@@ -200,7 +221,7 @@ export default function AiMatchmakerModal({ isOpen, onClose }) {
 
         {/* Step 3: Must-have requirements */}
         {step === 3 && (
-          <div className="space-y-3 py-2">
+          <div key="step-3" className="quiz-step-pane space-y-3 py-2">
             <h4 className="text-lg font-normal text-white">Any non-negotiable requirements?</h4>
             <div className="space-y-2 py-2">
               {FEATURES.map((f) => {
@@ -244,7 +265,7 @@ export default function AiMatchmakerModal({ isOpen, onClose }) {
 
         {/* Step 4: Results — only what the API returned */}
         {step === 4 && (
-          <div className="py-2 space-y-4">
+          <div key="step-4" className="quiz-step-pane py-2 space-y-4">
             {result.status === 'loading' ? (
               <div className="py-10">
                 <RmduLoader variant="inline" size="md" label="Scoring the catalog with your priorities…" rows={2} />
