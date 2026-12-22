@@ -41,7 +41,7 @@ export default function AdvisorPickCard({ pick }) {
       </div>
 
       <div className="advisor-pick-tile">
-        <PhoneCard device={device} className="phone-card--advisor" />
+        <PhoneCard device={device} showFeatured={false} className="phone-card--advisor" />
       </div>
 
       <div className="advisor-pick-details">

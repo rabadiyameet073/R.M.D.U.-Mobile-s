@@ -25,6 +25,14 @@ import { budgetTiers, useSiteSettings } from '../../lib/useSiteSettings';
 
 const PAGE_SIZE = 12;
 
+const CATEGORY_SCORE_META = {
+  'budget-killer': { shortLabel: 'Value', fullLabel: 'Value Score' },
+  'gaming-guru': { shortLabel: 'Perf', fullLabel: 'Performance Score' },
+  'camera-champ': { shortLabel: 'Camera', fullLabel: 'Camera Score' },
+  'battery-boss': { shortLabel: 'Battery', fullLabel: 'Battery Score' },
+  goat: { shortLabel: 'Overall', fullLabel: 'RMDU Overall Score' },
+};
+
 export default function DynamicPhoneSection({
   id = 'smartphones',
   eyebrow = '',
@@ -60,19 +68,27 @@ export default function DynamicPhoneSection({
   });
   const brands = Array.isArray(apiBrands) ? apiBrands : [];
 
-  /* Default view ranks by real benchmark scores (`ranking=auto`); ticking
-   * Manual Ranking ON switches live to editorial `ranking=manual`. Selecting a
-   * company or price tier filters via `/devices` ordered by score or featured. */
-  const rankedMode =
-    activeCategory !== 'all' && activeTier === 'all' && activeBrand === 'all';
+  /* Category pages (`lockedCategory` / activeCategory !== 'all') always query
+   * `/site/categories/{slug}` even when Brand or Price filters are selected,
+   * so score-based `auto` ranking and curated `manual` order always match the
+   * category's metric (Performance, Camera, Battery, Value, or Overall). */
+  const rankedMode = activeCategory !== 'all';
 
   const ranked = useApi(
     rankedMode ? `/site/categories/${encodeURIComponent(activeCategory)}` : null,
-    { params: { ranking: rankingMode, page, page_size: PAGE_SIZE } },
+    {
+      params: {
+        ranking: rankingMode,
+        brand: activeBrand !== 'all' ? activeBrand : undefined,
+        min_price: tier?.min,
+        max_price: tier?.max,
+        page,
+        page_size: PAGE_SIZE,
+      },
+    },
   );
   const filtered = useApi(rankedMode ? null : '/devices', {
     params: {
-      category: activeCategory !== 'all' ? activeCategory : undefined,
       brand: activeBrand !== 'all' ? activeBrand : undefined,
       min_price: tier?.min,
       max_price: tier?.max,
@@ -90,6 +106,9 @@ export default function DynamicPhoneSection({
         .filter((row) => row.device)
         .map((row) => ({
           ...row.device,
+          categoryScore: row.category_score,
+          autoRank: row.auto_rank,
+          manualRank: row.manual_rank,
           rank:
             row.rank ??
             (rankingMode === 'auto' ? row.auto_rank : row.manual_rank) ??
@@ -190,6 +209,8 @@ export default function DynamicPhoneSection({
                   key={device.id || device.slug}
                   device={device}
                   rank={rankedMode ? device.rank : null}
+                  categorySlug={activeCategory}
+                  rankingMode={rankingMode}
                   eager={idx < 6}
                 />
               ))}
@@ -227,8 +248,8 @@ function cardFacts(specs) {
   ];
 }
 
-/** One phone: photo on the pearl stage, then rank, score, key facts and price. */
-function LuxuryPhoneCard({ device, rank, eager = false }) {
+/** One phone: photo on the pearl stage, then rank, category score, key facts and price. */
+function LuxuryPhoneCard({ device, rank, categorySlug = 'all', rankingMode = 'auto', eager = false }) {
   const [imageFailed, setImageFailed] = useState(false);
   const { isPinned, togglePin } = useCompare();
 
@@ -238,6 +259,21 @@ function LuxuryPhoneCard({ device, rank, eager = false }) {
   const pinned = isPinned(device.id) || isPinned(device.slug);
   const extra = device.extra || {};
   const specs = device.key_specs || device.specs || {};
+  const scoreMeta = CATEGORY_SCORE_META[categorySlug] || null;
+  const hasCategoryScore = scoreMeta && categorySlug !== 'goat' && device.categoryScore != null;
+  const displayScore = hasCategoryScore ? device.categoryScore : device.overall_score;
+  const scoreTag = hasCategoryScore ? scoreMeta.shortLabel : null;
+  const scoreTooltip = hasCategoryScore
+    ? `${scoreMeta.fullLabel}: ${Number(displayScore).toFixed(1)}/100${device.overall_score != null ? ` · Overall Rating: ${Number(device.overall_score).toFixed(1)}/100` : ''}`
+    : 'RMDU Overall Score';
+  const stageBadge =
+    rank === 1
+      ? rankingMode === 'manual'
+        ? "Editor's #1"
+        : 'Top Ranked'
+      : !rank && device.is_featured
+        ? "Editor's pick"
+        : null;
 
   const handleCompareClick = (e) => {
     e.preventDefault();
@@ -276,7 +312,7 @@ function LuxuryPhoneCard({ device, rank, eager = false }) {
           )}
         </a>
 
-        {device.is_featured ? <span className="lux-card-featured">Editor&rsquo;s pick</span> : null}
+        {stageBadge ? <span className="lux-card-featured">{stageBadge}</span> : null}
 
         <button
           type="button"
@@ -303,9 +339,10 @@ function LuxuryPhoneCard({ device, rank, eager = false }) {
             {rank ? <span className="lux-card-rank">#{rank}</span> : null}
             {device.brand?.name || '—'}
           </span>
-          {device.overall_score ? (
-            <span className="lux-card-score" title="RMDU Benchmark Score">
-              {Number(device.overall_score).toFixed(1)}
+          {displayScore != null ? (
+            <span className="lux-card-score" title={scoreTooltip}>
+              {scoreTag ? <small className="lux-card-score-tag">{scoreTag}</small> : null}
+              {Number(displayScore).toFixed(1)}
               <small>/100</small>
             </span>
           ) : null}

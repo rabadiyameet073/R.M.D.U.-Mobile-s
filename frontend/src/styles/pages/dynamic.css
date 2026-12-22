@@ -2476,6 +2476,8 @@ body:not([data-page='home']) { scroll-snap-type: none; }
 }
 
 .lux-card-score {
+  display: inline-flex;
+  align-items: baseline;
   font-size: 1.375rem;
   font-weight: 300;
   line-height: 1;
@@ -2488,6 +2490,16 @@ body:not([data-page='home']) { scroll-snap-type: none; }
   font-weight: 400;
   color: var(--text-muted);
   margin-left: 2px;
+}
+
+.lux-card-score .lux-card-score-tag {
+  font-size: 0.625rem;
+  font-weight: 500;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: rgba(244, 241, 234, 0.56);
+  margin-left: 0;
+  margin-right: 6px;
 }
 
 .lux-card-title {

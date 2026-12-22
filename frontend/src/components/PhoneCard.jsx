@@ -52,7 +52,7 @@ function initials(name = '') {
     .toUpperCase();
 }
 
-export default function PhoneCard({ device, rank = null, secondaryScore = null, className = '' }) {
+export default function PhoneCard({ device, rank = null, secondaryScore = null, showFeatured = true, className = '' }) {
   const [imageFailed, setImageFailed] = useState(false);
   const { isPinned, togglePin } = useCompare();
   if (!device) return null;
@@ -89,7 +89,7 @@ export default function PhoneCard({ device, rank = null, secondaryScore = null, 
           )}
 
           {rank ? <span className="phone-card-rank">#{rank}</span> : null}
-          {device.is_featured ? <span className="phone-card-badge">Editor&rsquo;s pick</span> : null}
+          {showFeatured && device.is_featured ? <span className="phone-card-badge">Editor&rsquo;s pick</span> : null}
 
           <button
             type="button"
