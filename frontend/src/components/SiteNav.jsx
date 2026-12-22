@@ -14,6 +14,7 @@ import { Search, ChevronDown } from 'lucide-react';
 
 import { categoryHref } from '../lib/api';
 import { useApi } from '../lib/useApi';
+import { useAnimatedPresence } from '../lib/useAnimatedPresence';
 import { useSiteSettings } from '../lib/useSiteSettings';
 import { buildSidebarLinks, HomeSidebar, LogoSlicer } from './home/HomeChrome';
 import logoImg from '/media/logo.png';
@@ -26,6 +27,7 @@ export default function SiteNav({ action }) {
 
   const [isMenuOpen, setIsMenuOpen] = useState(false);
   const [isDropdownOpen, setIsDropdownOpen] = useState(false);
+  const dropdownPresence = useAnimatedPresence(isDropdownOpen, 210);
   const [isScrolled, setIsScrolled] = useState(
     () => typeof window !== 'undefined' && window.scrollY > 50,
   );
@@ -108,11 +110,18 @@ export default function SiteNav({ action }) {
               aria-expanded={isDropdownOpen}
             >
               <span>Categories</span>
-              <ChevronDown size={11} className="site-nav-caret inline-block" aria-hidden="true" />
+              <ChevronDown
+                size={11}
+                className={`site-nav-caret${isDropdownOpen ? ' is-open' : ''}`}
+                aria-hidden="true"
+              />
             </button>
 
-            {isDropdownOpen && (
-              <div className="site-nav-dropdown-panel" role="menu">
+            {dropdownPresence.rendered && (
+              <div
+                className={`site-nav-dropdown-panel${dropdownPresence.isClosing ? ' is-closing' : ''}`}
+                role="menu"
+              >
                 {categories.map((cat, index) => (
                   <a
                     key={cat.id || cat.slug}

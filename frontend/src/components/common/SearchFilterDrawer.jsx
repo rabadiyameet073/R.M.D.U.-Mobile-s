@@ -11,6 +11,7 @@ import React, { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Check, Cpu, RotateCcw, Search, SlidersHorizontal, X } from 'lucide-react';
 
+import { useAnimatedPresence } from '../../lib/useAnimatedPresence';
 import { BrandLogoBadge } from './CatalogFilters';
 import CategoryIcon from './CategoryIcon';
 import RmduLoader from './RmduLoader';
@@ -322,6 +323,7 @@ export default function SearchFilterDrawer({
   const [draft, setDraft] = useState(() => cloneFilters(applied));
   const [activeSection, setActiveSection] = useState('brand');
   const [brandQuery, setBrandQuery] = useState('');
+  const { rendered, isClosing } = useAnimatedPresence(isOpen, 260);
   const baseId = useId();
   const titleId = `${baseId}-title`;
   const panelId = `${baseId}-panel`;
@@ -439,7 +441,7 @@ export default function SearchFilterDrawer({
 
   const draftCount = useMemo(() => countActiveFilters(draft), [draft]);
 
-  if (!isOpen) return null;
+  if (!rendered) return null;
 
   const handleClearDraft = () => {
     setDraft(cloneFilters(DEFAULT_SEARCH_FILTERS));
@@ -830,7 +832,7 @@ export default function SearchFilterDrawer({
 
   const drawerNode = (
     <div
-      className="filter-drawer-backdrop"
+      className={`filter-drawer-backdrop${isClosing ? ' is-closing' : ''}`}
       role="presentation"
       onMouseDown={(event) => {
         if (event.target === event.currentTarget) onClose?.();
@@ -838,7 +840,7 @@ export default function SearchFilterDrawer({
     >
       <div
         ref={sheetRef}
-        className="filter-drawer-sheet"
+        className={`filter-drawer-sheet${isClosing ? ' is-closing' : ''}`}
         role="dialog"
         aria-modal="true"
         aria-labelledby={titleId}

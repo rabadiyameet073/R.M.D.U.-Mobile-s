@@ -1,13 +1,15 @@
 /**
- * Shared catalog filter toolbar (Brand with manufacturer logo + Price band).
+ * Shared catalog filter toolbar (Manual Ranking tick, Company with logo + Price band).
  *
- * Reused identically across Category pages (`DynamicPhoneSection`) and the
- * catalog Search page (`SearchPage`) so filtering stays consistent, server-driven,
- * and keyboard-accessible without duplicating brand/price UI logic.
+ * Both Company and Price use one shared animated combobox primitive (`LuxuryCombobox`)
+ * that smoothly reveals/retracts on desktop and glides as an accessible obsidian
+ * bottom-sheet on mobile screens.
  */
 
 import React, { useEffect, useId, useMemo, useRef, useState } from 'react';
-import { Check, ChevronDown, Layers } from 'lucide-react';
+import { createPortal } from 'react-dom';
+import { Check, ChevronDown, IndianRupee, Layers, X } from 'lucide-react';
+import { useAnimatedPresence } from '../../lib/useAnimatedPresence';
 
 function brandMonogram(name = '') {
   const clean = String(name).trim();
@@ -55,47 +57,67 @@ export function BrandLogoBadge({ brand }) {
   );
 }
 
-/** Accessible obsidian combobox dropdown listing active brands with logos. */
-export function BrandFilterDropdown({
-  id = 'brand-filter',
-  brands = [],
-  value = 'all',
+function PriceRangeBadge({ isAll = false }) {
+  return (
+    <span className={`brand-logo-badge ${isAll ? 'is-all' : 'is-price-badge'}`} aria-hidden="true">
+      <IndianRupee size={12} color="currentColor" />
+    </span>
+  );
+}
+
+/**
+ * Reusable accessible obsidian combobox with animated desktop popover open/close
+ * and responsive mobile bottom-sheet presentation.
+ */
+function LuxuryCombobox({
+  id,
+  label,
+  sheetTitle,
+  options = [],
+  value,
   onChange,
   loading = false,
+  renderLeading,
+  getCount,
 }) {
   const [isOpen, setIsOpen] = useState(false);
+  const { rendered, isClosing } = useAnimatedPresence(isOpen, 220);
   const [highlightedIndex, setHighlightedIndex] = useState(-1);
+  const [isMobileSheet, setIsMobileSheet] = useState(() =>
+    typeof window !== 'undefined' && Boolean(window.matchMedia?.('(max-width: 680px)').matches),
+  );
   const containerRef = useRef(null);
   const triggerRef = useRef(null);
+  const panelRef = useRef(null);
   const optionRefs = useRef([]);
   const listboxId = useId();
   const labelId = `${id}-label`;
 
-  const visibleBrands = useMemo(() => {
-    const list = Array.isArray(brands) ? brands : [];
-    return list.filter(
-      (item) => item && item.name && (typeof item.device_count !== 'number' || item.device_count > 0),
-    );
-  }, [brands]);
-
-  const options = useMemo(
-    () => [{ id: 'all', name: 'All Brands', brand: null }, ...visibleBrands.map((b) => ({ id: b.id || b.name, name: b.name, brand: b }))],
-    [visibleBrands],
-  );
+  useEffect(() => {
+    if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return undefined;
+    const mq = window.matchMedia('(max-width: 680px)');
+    const sync = () => setIsMobileSheet(mq.matches);
+    sync();
+    mq.addEventListener?.('change', sync);
+    return () => mq.removeEventListener?.('change', sync);
+  }, []);
 
   const selected =
     options.find(
       (opt) =>
         opt.id === value ||
-        (opt.brand && opt.brand.name && String(opt.brand.name).toLowerCase() === String(value).toLowerCase()),
-    ) || options[0];
+        (opt.matchValue && String(opt.matchValue).toLowerCase() === String(value).toLowerCase()),
+    ) || options[0] || { id: 'all', label: 'All' };
 
   useEffect(() => {
     if (!isOpen) return undefined;
+    if (isMobileSheet) document.body.style.overflow = 'hidden';
     const onPointerDown = (event) => {
-      if (containerRef.current && !containerRef.current.contains(event.target)) {
-        setIsOpen(false);
+      const target = event.target;
+      if (containerRef.current?.contains(target) || panelRef.current?.contains(target)) {
+        return;
       }
+      setIsOpen(false);
     };
     const onKeyDown = (event) => {
       if (event.key === 'Escape') {
@@ -106,10 +128,11 @@ export function BrandFilterDropdown({
     document.addEventListener('pointerdown', onPointerDown);
     document.addEventListener('keydown', onKeyDown);
     return () => {
+      if (isMobileSheet) document.body.style.overflow = '';
       document.removeEventListener('pointerdown', onPointerDown);
       document.removeEventListener('keydown', onKeyDown);
     };
-  }, [isOpen]);
+  }, [isOpen, isMobileSheet]);
 
   useEffect(() => {
     if (!isOpen) return;
@@ -161,17 +184,90 @@ export function BrandFilterDropdown({
       : undefined;
 
   const handleContainerBlur = (event) => {
-    if (isOpen && !containerRef.current?.contains(event.relatedTarget)) {
+    const next = event.relatedTarget;
+    if (
+      isOpen &&
+      !containerRef.current?.contains(next) &&
+      !panelRef.current?.contains(next)
+    ) {
       setIsOpen(false);
     }
   };
 
+  const menuLayer = rendered ? (
+    <>
+      <div
+        className={`lux-combobox-mobile-backdrop${isClosing ? ' is-closing' : ''}`}
+        aria-hidden="true"
+        onClick={() => setIsOpen(false)}
+      />
+      <div ref={panelRef} className={`brand-dropdown-panel${isClosing ? ' is-closing' : ''}`}>
+        <div className="brand-dropdown-sheet-head">
+          <span>{sheetTitle || `Select ${label}`}</span>
+          <button
+            type="button"
+            className="brand-dropdown-sheet-close"
+            aria-label={`Close ${label} menu`}
+            onClick={() => {
+              setIsOpen(false);
+              triggerRef.current?.focus();
+            }}
+          >
+            <X size={15} color="currentColor" aria-hidden="true" />
+          </button>
+        </div>
+        <ul
+          id={listboxId}
+          role="listbox"
+          className="brand-dropdown-list"
+          aria-labelledby={labelId}
+          tabIndex={-1}
+          onKeyDown={handleKeyDown}
+        >
+          {options.map((opt, idx) => {
+            const isSelected = opt.id === selected.id;
+            const isActive = idx === highlightedIndex;
+            const count = getCount ? getCount(opt) : null;
+            return (
+              <li
+                key={opt.id}
+                id={`${listboxId}-opt-${idx}`}
+                ref={(el) => {
+                  optionRefs.current[idx] = el;
+                }}
+                role="option"
+                aria-selected={isSelected}
+                style={{ '--opt-index': Math.min(idx, 12) }}
+                className={`brand-dropdown-option${isSelected ? ' is-selected' : ''}${isActive ? ' is-active' : ''}`}
+                onMouseEnter={() => setHighlightedIndex(idx)}
+                onClick={() => commitChoice(opt.id)}
+              >
+                <span className="brand-dropdown-option-main">
+                  {renderLeading(opt)}
+                  <span className="brand-dropdown-option-label">{opt.label}</span>
+                </span>
+                <span className="brand-dropdown-option-meta">
+                  {typeof count === 'number' && count > 0 ? (
+                    <span className="brand-dropdown-count">{count}</span>
+                  ) : null}
+                  {isSelected ? (
+                    <Check size={13} color="currentColor" className="brand-dropdown-check" aria-hidden="true" />
+                  ) : null}
+                </span>
+              </li>
+            );
+          })}
+        </ul>
+      </div>
+    </>
+  ) : null;
+
   return (
     <div className="collection-filter-group" ref={containerRef} onBlur={handleContainerBlur}>
       <span id={labelId} className="collection-filter-label">
-        Company
+        {label}
       </span>
-      <div className={`brand-dropdown ${isOpen ? 'is-open' : ''}`}>
+      <div className={`brand-dropdown${isOpen ? ' is-open' : ''}${isClosing ? ' is-closing' : ''}`}>
         <button
           ref={triggerRef}
           id={id}
@@ -182,13 +278,13 @@ export function BrandFilterDropdown({
           aria-expanded={isOpen}
           aria-controls={listboxId}
           aria-activedescendant={activeOptionId}
-          disabled={loading && !visibleBrands.length}
+          disabled={loading && options.length <= 1}
           onClick={() => setIsOpen((prev) => !prev)}
           onKeyDown={handleKeyDown}
         >
           <span className="brand-dropdown-current">
-            <BrandLogoBadge brand={selected.brand} />
-            <span className="brand-dropdown-name">{selected.name}</span>
+            {renderLeading(selected)}
+            <span className="brand-dropdown-name">{selected.label}</span>
           </span>
           <ChevronDown
             size={14}
@@ -198,55 +294,87 @@ export function BrandFilterDropdown({
           />
         </button>
 
-        {isOpen ? (
-          <ul
-            id={listboxId}
-            role="listbox"
-            className="brand-dropdown-panel"
-            aria-labelledby={labelId}
-            tabIndex={-1}
-            onKeyDown={handleKeyDown}
-          >
-            {options.map((opt, idx) => {
-              const isSelected = opt.id === selected.id;
-              const isActive = idx === highlightedIndex;
-              const count = opt.brand?.device_count;
-              return (
-                <li
-                  key={opt.id}
-                  id={`${listboxId}-opt-${idx}`}
-                  ref={(el) => {
-                    optionRefs.current[idx] = el;
-                  }}
-                  role="option"
-                  aria-selected={isSelected}
-                  className={`brand-dropdown-option${isSelected ? ' is-selected' : ''}${isActive ? ' is-active' : ''}`}
-                  onMouseEnter={() => setHighlightedIndex(idx)}
-                  onClick={() => commitChoice(opt.id)}
-                >
-                  <span className="brand-dropdown-option-main">
-                    <BrandLogoBadge brand={opt.brand} />
-                    <span className="brand-dropdown-option-label">{opt.name}</span>
-                  </span>
-                  <span className="brand-dropdown-option-meta">
-                    {typeof count === 'number' && count > 0 ? (
-                      <span className="brand-dropdown-count">{count}</span>
-                    ) : null}
-                    {isSelected ? (
-                      <Check size={13} color="currentColor" className="brand-dropdown-check" aria-hidden="true" />
-                    ) : null}
-                  </span>
-                </li>
-              );
-            })}
-          </ul>
-        ) : null}
+        {isMobileSheet && typeof document !== 'undefined'
+          ? createPortal(menuLayer, document.body)
+          : menuLayer}
       </div>
     </div>
   );
 }
 
-/** Combined Company (Brand + logo), Price, and optional Manual Ranking tick controls. */
+/** Accessible obsidian combobox dropdown listing active brands with logos. */
+export function BrandFilterDropdown({
+  id = 'brand-filter',
+  brands = [],
+  value = 'all',
+  onChange,
+  loading = false,
+}) {
+  const visibleBrands = useMemo(() => {
+    const list = Array.isArray(brands) ? brands : [];
+    return list.filter(
+      (item) => item && item.name && (typeof item.device_count !== 'number' || item.device_count > 0),
+    );
+  }, [brands]);
+
+  const options = useMemo(
+    () => [
+      { id: 'all', label: 'All Brands', brand: null },
+      ...visibleBrands.map((b) => ({
+        id: b.id || b.name,
+        label: b.name,
+        matchValue: b.name,
+        brand: b,
+      })),
+    ],
+    [visibleBrands],
+  );
+
+  return (
+    <LuxuryCombobox
+      id={id}
+      label="Company"
+      sheetTitle="Select Company"
+      options={options}
+      value={value}
+      onChange={onChange}
+      loading={loading}
+      renderLeading={(opt) => <BrandLogoBadge brand={opt.brand} />}
+      getCount={(opt) => opt.brand?.device_count}
+    />
+  );
+}
+
+/** Accessible obsidian combobox dropdown listing INR price tiers. */
+export function PriceFilterDropdown({
+  id = 'price-filter',
+  tierOptions = [],
+  value = 'all',
+  onChange,
+}) {
+  const options = useMemo(
+    () =>
+      (Array.isArray(tierOptions) ? tierOptions : []).map((tier) => ({
+        id: tier.id,
+        label: tier.label,
+      })),
+    [tierOptions],
+  );
+
+  return (
+    <LuxuryCombobox
+      id={id}
+      label="Price"
+      sheetTitle="Select Price Range"
+      options={options}
+      value={value}
+      onChange={onChange}
+      renderLeading={(opt) => <PriceRangeBadge isAll={opt.id === 'all'} />}
+    />
+  );
+}
+
+/** Combined Manual Ranking tick, Company (Brand + logo), and Price combobox controls. */
 export default function CatalogFilters({
   brands = [],
   brandsLoading = false,
@@ -303,26 +431,12 @@ export default function CatalogFilters({
         loading={brandsLoading}
       />
 
-      <div className="collection-filter-group">
-        <label htmlFor={priceId} className="collection-filter-label">
-          Price
-        </label>
-        <div className="collection-select-wrap">
-          <select
-            id={priceId}
-            className="collection-select"
-            aria-label="Filter by price range"
-            value={tierValue}
-            onChange={(event) => onTierChange?.(event.target.value)}
-          >
-            {tierOptions.map((item) => (
-              <option key={item.id} value={item.id}>
-                {item.label}
-              </option>
-            ))}
-          </select>
-        </div>
-      </div>
+      <PriceFilterDropdown
+        id={priceId}
+        tierOptions={tierOptions}
+        value={tierValue}
+        onChange={onTierChange}
+      />
     </div>
   );
 }
