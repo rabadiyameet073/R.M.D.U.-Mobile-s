@@ -32,7 +32,7 @@ export function buildSidebarLinks(categories = [], { includeHome = false } = {})
   ];
 }
 
-export function Preloader({ containerRef, curtainRef, logoRef, barRef, logoImg }) {
+export function Preloader({ containerRef, curtainRef, logoRef, barRef, tagRef, logoImg, tagline }) {
   return (
     <div className="preloader" id="preloader" ref={containerRef}>
       <div className="preloader-curtain" ref={curtainRef} aria-hidden="true" />
@@ -46,6 +46,9 @@ export function Preloader({ containerRef, curtainRef, logoRef, barRef, logoImg }
         ref={logoRef}
       />
       <div className="preloader-bar" id="preloader-bar" ref={barRef}></div>
+      <p className="preloader-tagline" id="preloader-tagline" ref={tagRef}>
+        {tagline || 'Upgrade Your Statement'}
+      </p>
     </div>
   );
 }

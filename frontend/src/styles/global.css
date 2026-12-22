@@ -178,7 +178,7 @@ video {
   position: absolute;
   inset: 0;
   z-index: 0;
-  background: radial-gradient(circle at 50% 45%, #14120f 0%, var(--bg-primary) 72%);
+  background: var(--bg-primary);
   pointer-events: none;
   will-change: opacity;
 }
@@ -230,6 +230,26 @@ video {
   100% {
     transform: translateX(100%);
   }
+}
+
+.preloader-tagline {
+  position: relative;
+  z-index: 1;
+  margin: 0;
+  padding: 0 16px;
+  font-family: var(--ff-body);
+  font-size: clamp(0.56rem, 1.35vw, 0.72rem);
+  font-weight: 400;
+  line-height: 1.4;
+  letter-spacing: clamp(0.2em, 0.8vw, 0.42em);
+  text-indent: clamp(0.2em, 0.8vw, 0.42em);
+  text-transform: uppercase;
+  color: var(--accent);
+  white-space: nowrap;
+  text-align: center;
+  opacity: 0;
+  transform: translateY(10px);
+  will-change: transform, opacity;
 }
 
 .rmdu-loader-stack {

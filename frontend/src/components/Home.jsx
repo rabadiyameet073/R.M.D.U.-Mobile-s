@@ -39,6 +39,7 @@ export default function Home() {
   const preloaderCurtainRef = useRef(null);
   const preloaderLogoRef = useRef(null);
   const preloaderBarRef = useRef(null);
+  const preloaderTagRef = useRef(null);
   const headerRef = useRef(null);
   const navLogoImgRef = useRef(null);
   const cursorDotRef = useRef(null);
@@ -135,6 +136,7 @@ export default function Home() {
     const preloaderCurtain = preloaderCurtainRef.current;
     const preloaderLogo = preloaderLogoRef.current;
     const preloaderBar = preloaderBarRef.current;
+    const preloaderTag = preloaderTagRef.current;
     const header = headerRef.current;
     const navLogoImg = navLogoImgRef.current;
 
@@ -206,6 +208,13 @@ export default function Home() {
           transformOrigin: '50% 50%',
           force3D: true,
         });
+        if (preloaderTag) {
+          gsap.set(preloaderTag, {
+            y: 10,
+            opacity: 0,
+            force3D: true,
+          });
+        }
 
         scheduleWatchdogs();
 
@@ -231,8 +240,23 @@ export default function Home() {
                 force3D: true,
               },
               logoAlreadyPainted ? '<' : '-=0.40',
-            )
-            .to({}, { duration: 0.38 });
+            );
+
+          if (preloaderTag) {
+            activeIntroTL.to(
+              preloaderTag,
+              {
+                y: 0,
+                opacity: 1,
+                duration: 0.58,
+                ease: 'power2.out',
+                force3D: true,
+              },
+              '<+=0.08',
+            );
+          }
+
+          activeIntroTL.to({}, { duration: 0.45 });
 
           activeIntroTL.add(() => {
             isFlyStarting = true;
@@ -259,19 +283,34 @@ export default function Home() {
                 duration: 0.28,
                 ease: 'power2.inOut',
                 force3D: true,
-              })
-              .to(
-                preloaderLogo,
+              });
+
+            if (preloaderTag) {
+              activeFlyTL.to(
+                preloaderTag,
                 {
-                  x: deltaX,
-                  y: deltaY,
-                  scale: targetScale,
-                  duration: 0.95,
-                  ease: 'expo.inOut',
+                  opacity: 0,
+                  y: -8,
+                  duration: 0.28,
+                  ease: 'power2.inOut',
                   force3D: true,
                 },
-                '-=0.10',
-              )
+                '<+=0.04',
+              );
+            }
+
+            activeFlyTL.to(
+              preloaderLogo,
+              {
+                x: deltaX,
+                y: deltaY,
+                scale: targetScale,
+                duration: 0.95,
+                ease: 'expo.inOut',
+                force3D: true,
+              },
+              '-=0.10',
+            )
               .to(
                 preloaderCurtain,
                 {
@@ -811,7 +850,9 @@ export default function Home() {
         curtainRef={preloaderCurtainRef}
         logoRef={preloaderLogoRef}
         barRef={preloaderBarRef}
+        tagRef={preloaderTagRef}
         logoImg={logoImg}
+        tagline={site.preloader_tagline}
       />
 
       <CustomCursor dotRef={cursorDotRef} ringRef={cursorRingRef} />
